@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetDatabaseId, lastHeardDatabaseId } from '../databaseId';
 import { fetchRunPlan, toEnginePlan } from '../planClient';
 
 const ok = (body: unknown) =>
@@ -72,5 +73,42 @@ describe('fetchRunPlan', () => {
     await expect(fetchRunPlan('n5', 'reading')).resolves.toBeNull();
     fetchMock.mockResolvedValueOnce(ok({ nope: true }));
     await expect(fetchRunPlan('n5', 'reading')).resolves.toBeNull();
+  });
+});
+
+// The plan is the last thing a run hears from the server before its
+// createRun. If that createRun then gets no answer, the run is stamped for
+// the database the page last heard from, and that has to be the one that
+// planned it, not one that answered this page before a server swap.
+describe('fetchRunPlan and the database the page last heard from', () => {
+  beforeEach(() => forgetDatabaseId());
+
+  /** An answer from the server whose database is `db`. */
+  const from = (db: string, status: number, body: unknown) =>
+    ({
+      ok: status < 400,
+      status,
+      headers: new Headers({ 'X-Kotoba-Db': db }),
+      json: () => Promise.resolve(body),
+    }) as Response;
+  const plan = {
+    newCardIds: [], seenCards: [], runBudget: 0,
+    tiers: [{ level: 5, index: 1, totalTiers: 64, size: 10, solid: 0, amnestied: 0, unreachable: 0 }],
+  };
+
+  it('reports the database that answered with the plan', async () => {
+    fetchMock.mockResolvedValueOnce(from('db-b', 200, plan));
+
+    expect(await fetchRunPlan('n5', 'reading')).not.toBeNull();
+
+    expect(lastHeardDatabaseId()).toBe('db-b');
+  });
+
+  it('reports it for an error answer too, where there is no plan', async () => {
+    fetchMock.mockResolvedValueOnce(from('db-b', 500, {}));
+
+    expect(await fetchRunPlan('n5', 'reading')).toBeNull();
+
+    expect(lastHeardDatabaseId()).toBe('db-b');
   });
 });

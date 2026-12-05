@@ -156,6 +156,12 @@ One small module holds what the page knows:
 - It can ask: `GET /api/health`, returning the id or `null`. It never throws.
 - `apiClient` reports every response it gets, whatever the status, so the
   three run calls keep that memory current.
+- The plan fetch (`fetchRunPlan`) reports its response too. It is the last
+  answer a run hears before its `createRun`, so a run whose `createRun` then
+  gets no answer is stamped for the database that planned it, even if only
+  the API server was swapped under a page that stayed open. Added after the
+  branch review, with Josh's go-ahead (2026-12-05). The other `/api` readers
+  (lists, the card loader, the stats screen) do not report.
 
 ### Stamping
 
@@ -182,6 +188,12 @@ One small module holds what the page knows:
   left alone, and so is a `v1` that holds no entries.
 - A stored element that is not an object is ignored.
 - Corrupt or unavailable storage behaves as it does today.
+- A save that fails warns `[outbox] write failed; …`, ending with what the
+  failure means where it happened, because only a failed push loses anything:
+  `entry dropped` for a push (today's words), `entries under kd.outbox.v1
+  left in place` for the takeover, `nothing sent` for a claim, and `an entry
+  already sent stays queued and will be sent again` for the save after a
+  send.
 
 ### Draining
 
