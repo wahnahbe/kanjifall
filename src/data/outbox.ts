@@ -1,5 +1,5 @@
 import type { CreateRun, EventsBatch, FinalizeRun } from '../shared/api';
-import { api } from './apiClient';
+import { api, ApiError } from './apiClient';
 
 const STORAGE_KEY = 'kd.outbox.v1';
 const CAP = 50;
@@ -60,22 +60,43 @@ function replay(entry: OutboxEntry): Promise<void> {
 }
 
 /**
- * Replays queued entries via the api, in order, stopping at the first
- * failure so later entries stay queued (and ordering is preserved for the
- * next drain) rather than being attempted out of turn.
+ * True when the server answered and will give the same answer however often
+ * the entry is replayed: any 4xx except 408 (timeout) and 429 (rate limit),
+ * which can succeed later. A network error or a 5xx is not a rejection.
  */
-export async function drainOutbox(): Promise<{ drained: number; remaining: number }> {
+function isPermanentRejection(error: unknown): error is ApiError {
+  if (!(error instanceof ApiError)) return false;
+  if (error.status === 408 || error.status === 429) return false;
+  return error.status >= 400 && error.status < 500;
+}
+
+/**
+ * Replays queued entries via the api, in order. A transient failure (network
+ * error, 5xx, 408, 429) stops the drain and leaves that entry at the head, so
+ * later entries stay queued in order for the next drain rather than being
+ * attempted out of turn. An entry the server permanently rejects is discarded
+ * with a warning instead: it would fail the same way on every drain and pin
+ * every entry behind it. `remaining` counts what is still queued; `discarded`
+ * entries are gone and are not part of it.
+ */
+export async function drainOutbox(): Promise<{ drained: number; discarded: number; remaining: number }> {
   const entries = readEntries();
   let drained = 0;
+  let discarded = 0;
   while (entries.length > 0) {
+    const entry = entries[0];
     try {
-      await replay(entries[0]);
-    } catch {
-      break;
+      await replay(entry);
+      drained += 1;
+    } catch (error) {
+      if (!isPermanentRejection(error)) break;
+      discarded += 1;
+      console.warn(
+        `kotoba outbox: discarded ${entry.kind} for run ${entry.runId}; the server rejected it with ${error.status}`,
+      );
     }
     entries.shift();
-    drained += 1;
-    writeEntries(entries); // persist progress after each success
+    writeEntries(entries); // persist progress after each entry leaves the queue
   }
-  return { drained, remaining: entries.length };
+  return { drained, discarded, remaining: entries.length };
 }

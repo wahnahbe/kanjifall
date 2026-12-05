@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { CreateRun, EventsBatch, FinalizeRun } from '../../shared/api';
 import { drainOutbox, pushOutbox, type OutboxEntry } from '../outbox';
 
@@ -110,7 +110,7 @@ describe('pushOutbox', () => {
 describe('drainOutbox', () => {
   it('is a no-op on an empty outbox', async () => {
     const result = await drainOutbox();
-    expect(result).toEqual({ drained: 0, remaining: 0 });
+    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 0 });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -122,7 +122,7 @@ describe('drainOutbox', () => {
 
     const result = await drainOutbox();
 
-    expect(result).toEqual({ drained: 3, remaining: 0 });
+    expect(result).toEqual({ drained: 3, discarded: 0, remaining: 0 });
     expect(readStored()).toEqual([]);
     expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/runs', expect.objectContaining({ method: 'POST' }));
     expect(fetchMock).toHaveBeenNthCalledWith(
@@ -147,7 +147,7 @@ describe('drainOutbox', () => {
 
     const result = await drainOutbox();
 
-    expect(result).toEqual({ drained: 1, remaining: 2 });
+    expect(result).toEqual({ drained: 1, discarded: 0, remaining: 2 });
     expect(fetchMock).toHaveBeenCalledTimes(2); // finalize never attempted
     expect(readStored()).toEqual([
       { kind: 'events', runId: 'run-1', payload: eventsPayload },
@@ -160,11 +160,11 @@ describe('drainOutbox', () => {
     pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
     fetchMock.mockResolvedValueOnce(fail(500));
     const first = await drainOutbox();
-    expect(first).toEqual({ drained: 0, remaining: 2 });
+    expect(first).toEqual({ drained: 0, discarded: 0, remaining: 2 });
 
     fetchMock.mockResolvedValue(ok());
     const second = await drainOutbox();
-    expect(second).toEqual({ drained: 2, remaining: 0 });
+    expect(second).toEqual({ drained: 2, discarded: 0, remaining: 0 });
     expect(readStored()).toEqual([]);
   });
 
@@ -176,7 +176,7 @@ describe('drainOutbox', () => {
 
     const result = await drainOutbox();
 
-    expect(result).toEqual({ drained: 0, remaining: 0 });
+    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 0 });
     expect(warn).toHaveBeenCalledWith(
       '[outbox] localStorage unavailable on read; treating as empty',
       expect.any(Error),
@@ -194,7 +194,137 @@ describe('drainOutbox', () => {
     }).not.toThrow();
 
     const result = await drainOutbox();
-    expect(result).toEqual({ drained: 0, remaining: 0 });
+    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 0 });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('drainOutbox with a permanently rejected entry', () => {
+  // A run this server has never heard of: its events and finalize 404 on
+  // every replay, however often the drain is retried.
+  const staleEvents: OutboxEntry = { kind: 'events', runId: 'stale-run', payload: eventsPayload };
+  const staleFinalize: OutboxEntry = { kind: 'finalize', runId: 'stale-run', payload: finalizePayload };
+
+  let warn: MockInstance<typeof console.warn>;
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => warn.mockRestore());
+
+  it('discards a 404 head and drains the entries queued behind it', async () => {
+    pushOutbox(staleEvents);
+    pushOutbox(staleFinalize);
+    pushOutbox({ kind: 'createRun', runId: 'run-1', payload: createRunPayload });
+    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
+    pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(url.includes('stale-run') ? fail(404) : ok()),
+    );
+
+    const result = await drainOutbox();
+
+    expect(result).toEqual({ drained: 3, discarded: 2, remaining: 0 });
+    expect(readStored()).toEqual([]);
+    expect(fetchMock.mock.calls.map(([url, init]) => `${(init as RequestInit).method} ${url}`)).toEqual([
+      'POST /api/runs/stale-run/events',
+      'PATCH /api/runs/stale-run',
+      'POST /api/runs',
+      'POST /api/runs/run-1/events',
+      'PATCH /api/runs/run-1',
+    ]);
+  });
+
+  it('warns once per discarded entry, naming its kind and run id, and not for entries that drain', async () => {
+    pushOutbox(staleEvents);
+    pushOutbox(staleFinalize);
+    pushOutbox({ kind: 'createRun', runId: 'run-1', payload: createRunPayload });
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(url.includes('stale-run') ? fail(404) : ok()),
+    );
+
+    await drainOutbox();
+
+    const messages = warn.mock.calls.map(([message]) => String(message));
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toContain('events');
+    expect(messages[0]).toContain('stale-run');
+    expect(messages[1]).toContain('finalize');
+    expect(messages[1]).toContain('stale-run');
+  });
+
+  // 408 (timeout) and 429 (rate limit) are 4xx in number only: the same
+  // request can succeed later, so they block like a 5xx instead of discarding.
+  it.each([408, 429])('keeps a %i head queued and attempts nothing behind it', async (status) => {
+    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
+    pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
+    fetchMock.mockResolvedValue(fail(status));
+
+    const result = await drainOutbox();
+
+    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 2 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(readStored()).toEqual([
+      { kind: 'events', runId: 'run-1', payload: eventsPayload },
+      { kind: 'finalize', runId: 'run-1', payload: finalizePayload },
+    ]);
+  });
+
+  it('keeps a head queued when the request never reaches the server, and attempts nothing behind it', async () => {
+    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
+    pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const result = await drainOutbox();
+
+    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 2 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(readStored()).toEqual([
+      { kind: 'events', runId: 'run-1', payload: eventsPayload },
+      { kind: 'finalize', runId: 'run-1', payload: finalizePayload },
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('a discard mid-queue is persisted and the entries after a later transient failure keep their order', async () => {
+    pushOutbox({ kind: 'createRun', runId: 'run-1', payload: createRunPayload });
+    pushOutbox(staleEvents);
+    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
+    pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('stale-run')) return Promise.resolve(fail(404));
+      if (url === '/api/runs/run-1/events') return Promise.resolve(fail(503));
+      return Promise.resolve(ok());
+    });
+
+    const result = await drainOutbox();
+
+    expect(result).toEqual({ drained: 1, discarded: 1, remaining: 2 });
+    expect(fetchMock).toHaveBeenCalledTimes(3); // finalize never attempted
+    // the stale entry does not come back, and events still precedes finalize
+    expect(readStored()).toEqual([
+      { kind: 'events', runId: 'run-1', payload: eventsPayload },
+      { kind: 'finalize', runId: 'run-1', payload: finalizePayload },
+    ]);
+  });
+
+  // Today's server answers 200 for a run it already has. Were it ever to
+  // answer 409, the run exists, so its events and finalize are still valid.
+  it('drops a createRun the server answers 409 for, and still drains that run\'s events and finalize', async () => {
+    pushOutbox({ kind: 'createRun', runId: 'run-1', payload: createRunPayload });
+    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
+    pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(url === '/api/runs' ? fail(409) : ok()),
+    );
+
+    const result = await drainOutbox();
+
+    expect(result).toEqual({ drained: 2, discarded: 1, remaining: 0 });
+    expect(readStored()).toEqual([]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/runs',
+      '/api/runs/run-1/events',
+      '/api/runs/run-1',
+    ]);
   });
 });
