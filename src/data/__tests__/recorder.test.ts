@@ -7,6 +7,7 @@ import type { AirborneWord, Card, EngineSnapshot } from '../../engine/types';
 // persist it. Real persistence is covered by outbox.test.ts.
 vi.mock('../outbox', () => ({ pushOutbox: vi.fn() }));
 
+import { forgetDatabaseId, noteDatabaseId } from '../databaseId';
 import { pushOutbox } from '../outbox';
 import { RunRecorder, type RecorderContext } from '../recorder';
 
@@ -67,6 +68,7 @@ beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
   pushOutboxMock.mockClear();
+  forgetDatabaseId(); // each test starts as a freshly loaded page: no database heard from
 });
 
 afterEach(() => {
@@ -132,6 +134,7 @@ describe('RunRecorder construction (rule 1)', () => {
         id: 'run-1', startedAt: NOW, mode: 'reading', pool: 'n5',
         appVersion: __APP_VERSION__, listVersion: 'v1',
       },
+      databaseId: null, // the bare 500 named no database and the page has heard from none
     });
   });
 });
@@ -525,5 +528,125 @@ describe('introductions (ceremony)', () => {
 
     expect(eventsBodyOf().attempts).toEqual([]);
     expect(eventsBodyOf().introductions).toHaveLength(1);
+  });
+});
+
+describe("the run's database stamp", () => {
+  /** An answer from a server whose database is `db`. */
+  const from = (db: string, status = 200) => ({
+    ok: status < 400, status, headers: new Headers({ 'X-Kotoba-Db': db }), json: () => Promise.resolve({}),
+  }) as Response;
+
+  /** The entry handed to the nth pushOutbox call (1-based). */
+  const entryOf = (n: number) => pushOutboxMock.mock.calls[n - 1][0];
+
+  const view = () => ({ words: [], snapshot: makeSnapshot({ wave: 1 }) });
+
+  /** One kill, then the wave ends: the recorder flushes one events batch. */
+  function killAndClearWave(recorder: RunRecorder): void {
+    recorder.onEvent({ type: 'wordKilled', word: makeWord(), msToKill: 500, points: 10, combo: 1, relit: false }, view());
+    recorder.onEvent({ type: 'waveCleared', wave: 1 }, view());
+  }
+
+  function endRun(recorder: RunRecorder): void {
+    recorder.onEvent({ type: 'gameOver', score: 0, wave: 1, ownedIds: [] }, view());
+  }
+
+  // The two ways a createRun can settle without any database having spoken.
+  // "An answer with no id" is what dev looks like when the API is down:
+  // Vite's proxy answers 5xx itself, and names no database.
+  const unanswered: [string, () => void][] = [
+    ['no answer', () => fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))],
+    ['an answer with no id', () => fetchMock.mockResolvedValueOnce(fail(500))],
+  ];
+
+  it('an accepted createRun stamps the run with the database that answered', async () => {
+    fetchMock
+      .mockResolvedValueOnce(from('db-a')) // createRun
+      .mockResolvedValueOnce(fail(500)); // finalize
+    const recorder = new RunRecorder(ctx);
+    await flush();
+
+    endRun(recorder);
+    await flush();
+
+    expect(pushOutboxMock).toHaveBeenCalledTimes(1);
+    expect(entryOf(1)).toMatchObject({ kind: 'finalize', databaseId: 'db-a' });
+  });
+
+  it('an error answer that names a database stamps with it', async () => {
+    noteDatabaseId(from('db-a')); // the page had heard from another database before
+    fetchMock.mockResolvedValueOnce(from('db-b', 500));
+
+    new RunRecorder(ctx);
+    await flush();
+
+    expect(entryOf(1)).toMatchObject({ kind: 'createRun', databaseId: 'db-b' });
+  });
+
+  it.each(unanswered)(
+    'createRun with %s falls back to the database the page last heard from',
+    async (_name, arrange) => {
+      noteDatabaseId(from('db-a'));
+      arrange();
+
+      new RunRecorder(ctx);
+      await flush();
+
+      expect(entryOf(1)).toMatchObject({ kind: 'createRun', databaseId: 'db-a' });
+    },
+  );
+
+  it.each(unanswered)(
+    'createRun with %s and no database heard leaves the run unstamped',
+    async (_name, arrange) => {
+      arrange();
+
+      new RunRecorder(ctx);
+      await flush();
+
+      expect(entryOf(1)).toMatchObject({ kind: 'createRun', databaseId: null });
+    },
+  );
+
+  // A run has one home, fixed when its createRun settles. A different
+  // database answering later (here with "unknown run", exactly what a test
+  // database says about a real run) must not relabel the run's entries.
+  it('every entry of a run keeps its stamp after the page hears from another database', async () => {
+    fetchMock
+      .mockResolvedValueOnce(from('db-a')) // createRun
+      .mockResolvedValueOnce(from('db-b', 404)) // events, first attempt
+      .mockResolvedValueOnce(from('db-b', 404)) // events, retried
+      .mockResolvedValueOnce(from('db-b', 404)); // finalize
+    const recorder = new RunRecorder(ctx);
+    await flush();
+
+    killAndClearWave(recorder);
+    await flush();
+    await vi.advanceTimersByTimeAsync(500);
+    endRun(recorder);
+    await flush();
+
+    expect(pushOutboxMock).toHaveBeenCalledTimes(2);
+    expect(entryOf(1)).toMatchObject({ kind: 'events', databaseId: 'db-a' });
+    expect(entryOf(2)).toMatchObject({ kind: 'finalize', databaseId: 'db-a' });
+  });
+
+  it('an unstamped run stays unstamped for all three entries', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')); // createRun, nothing heard yet
+    const recorder = new RunRecorder(ctx);
+    await flush();
+
+    noteDatabaseId(from('db-a')); // a database speaks only after the run began
+    killAndClearWave(recorder);
+    await flush();
+    endRun(recorder);
+    await flush();
+
+    expect(pushOutboxMock.mock.calls.map(([entry]) => [entry.kind, entry.databaseId])).toEqual([
+      ['createRun', null],
+      ['events', null],
+      ['finalize', null],
+    ]);
   });
 });

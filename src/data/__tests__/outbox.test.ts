@@ -10,6 +10,16 @@ function readStored(): OutboxEntry[] {
   return raw === null ? [] : (JSON.parse(raw) as OutboxEntry[]);
 }
 
+/** A queued entry, as the recorder builds one. Unstamped unless a database is given. */
+function queued(
+  kind: OutboxEntry['kind'],
+  runId: string,
+  payload: unknown,
+  databaseId: string | null = null,
+): OutboxEntry {
+  return { kind, runId, payload, databaseId };
+}
+
 const ok = () => ({ ok: true, status: 200, json: () => Promise.resolve({}) }) as Response;
 const fail = (status: number) =>
   ({ ok: false, status, json: () => Promise.reject(new Error('no body')) }) as Response;
@@ -32,34 +42,34 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('pushOutbox', () => {
   it('appends entries to localStorage in FIFO order', () => {
-    pushOutbox({ kind: 'createRun', runId: 'run-1', payload: createRunPayload });
-    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
+    pushOutbox(queued('createRun', 'run-1', createRunPayload));
+    pushOutbox(queued('events', 'run-1', eventsPayload));
 
     expect(readStored()).toEqual([
-      { kind: 'createRun', runId: 'run-1', payload: createRunPayload },
-      { kind: 'events', runId: 'run-1', payload: eventsPayload },
+      queued('createRun', 'run-1', createRunPayload),
+      queued('events', 'run-1', eventsPayload),
     ]);
   });
 
   it('treats corrupt localStorage content as an empty outbox rather than throwing', () => {
     localStorage.setItem(STORAGE_KEY, 'not valid json{{{');
 
-    expect(() => pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload })).not.toThrow();
-    expect(readStored()).toEqual([{ kind: 'events', runId: 'run-1', payload: eventsPayload }]);
+    expect(() => pushOutbox(queued('events', 'run-1', eventsPayload))).not.toThrow();
+    expect(readStored()).toEqual([queued('events', 'run-1', eventsPayload)]);
   });
 
   it('treats non-array (but validly-parsed) localStorage content as an empty outbox', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ not: 'an array' }));
 
-    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
+    pushOutbox(queued('events', 'run-1', eventsPayload));
 
-    expect(readStored()).toEqual([{ kind: 'events', runId: 'run-1', payload: eventsPayload }]);
+    expect(readStored()).toEqual([queued('events', 'run-1', eventsPayload)]);
   });
 
   it('caps the queue at 50 via repeated pushes, each dropping exactly one oldest entry (singular wording)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     for (let i = 0; i < 55; i += 1) {
-      pushOutbox({ kind: 'events', runId: `run-${i}`, payload: { i } });
+      pushOutbox(queued('events', `run-${i}`, { i }));
     }
 
     const stored = readStored();
@@ -78,11 +88,11 @@ describe('pushOutbox', () => {
     // Directly seed an already-oversized queue (as if the cap were lowered, or
     // storage was written by another tab) so ONE push overflows by 3, not 1.
     const seeded = Array.from({ length: 52 }, (_, i) => (
-      { kind: 'events' as const, runId: `seed-${i}`, payload: {} }
+      queued('events', `seed-${i}`, {})
     ));
     localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
 
-    pushOutbox({ kind: 'events', runId: 'run-new', payload: {} });
+    pushOutbox(queued('events', 'run-new', {}));
 
     expect(readStored()).toHaveLength(50);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('dropped 3 oldest entries'));
@@ -95,7 +105,7 @@ describe('pushOutbox', () => {
       throw new Error('QuotaExceededError');
     });
 
-    expect(() => pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload })).not.toThrow();
+    expect(() => pushOutbox(queued('events', 'run-1', eventsPayload))).not.toThrow();
 
     expect(warn).toHaveBeenCalledWith(
       '[outbox] write failed; entry dropped',
@@ -115,9 +125,9 @@ describe('drainOutbox', () => {
   });
 
   it('replays every entry via the api in FIFO order and empties the outbox on full success', async () => {
-    pushOutbox({ kind: 'createRun', runId: 'run-1', payload: createRunPayload });
-    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
-    pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
+    pushOutbox(queued('createRun', 'run-1', createRunPayload));
+    pushOutbox(queued('events', 'run-1', eventsPayload));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload));
     fetchMock.mockResolvedValue(ok());
 
     const result = await drainOutbox();
@@ -138,9 +148,9 @@ describe('drainOutbox', () => {
   });
 
   it('stops at the first failure, leaving the remaining entries queued in order', async () => {
-    pushOutbox({ kind: 'createRun', runId: 'run-1', payload: createRunPayload });
-    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
-    pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
+    pushOutbox(queued('createRun', 'run-1', createRunPayload));
+    pushOutbox(queued('events', 'run-1', eventsPayload));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload));
     fetchMock
       .mockResolvedValueOnce(ok()) // createRun succeeds
       .mockResolvedValueOnce(fail(500)); // events fails -> drain stops here
@@ -150,14 +160,14 @@ describe('drainOutbox', () => {
     expect(result).toEqual({ drained: 1, discarded: 0, remaining: 2 });
     expect(fetchMock).toHaveBeenCalledTimes(2); // finalize never attempted
     expect(readStored()).toEqual([
-      { kind: 'events', runId: 'run-1', payload: eventsPayload },
-      { kind: 'finalize', runId: 'run-1', payload: finalizePayload },
+      queued('events', 'run-1', eventsPayload),
+      queued('finalize', 'run-1', finalizePayload),
     ]);
   });
 
   it('a later drain resumes from where the previous one stopped', async () => {
-    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
-    pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
+    pushOutbox(queued('events', 'run-1', eventsPayload));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload));
     fetchMock.mockResolvedValueOnce(fail(500));
     const first = await drainOutbox();
     expect(first).toEqual({ drained: 0, discarded: 0, remaining: 2 });
@@ -202,8 +212,8 @@ describe('drainOutbox', () => {
 describe('drainOutbox with a permanently rejected entry', () => {
   // A run this server has never heard of: its events and finalize 404 on
   // every replay, however often the drain is retried.
-  const staleEvents: OutboxEntry = { kind: 'events', runId: 'stale-run', payload: eventsPayload };
-  const staleFinalize: OutboxEntry = { kind: 'finalize', runId: 'stale-run', payload: finalizePayload };
+  const staleEvents: OutboxEntry = queued('events', 'stale-run', eventsPayload);
+  const staleFinalize: OutboxEntry = queued('finalize', 'stale-run', finalizePayload);
 
   let warn: MockInstance<typeof console.warn>;
   beforeEach(() => {
@@ -214,9 +224,9 @@ describe('drainOutbox with a permanently rejected entry', () => {
   it('discards a 404 head and drains the entries queued behind it', async () => {
     pushOutbox(staleEvents);
     pushOutbox(staleFinalize);
-    pushOutbox({ kind: 'createRun', runId: 'run-1', payload: createRunPayload });
-    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
-    pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
+    pushOutbox(queued('createRun', 'run-1', createRunPayload));
+    pushOutbox(queued('events', 'run-1', eventsPayload));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload));
     fetchMock.mockImplementation((url: string) =>
       Promise.resolve(url.includes('stale-run') ? fail(404) : ok()),
     );
@@ -237,7 +247,7 @@ describe('drainOutbox with a permanently rejected entry', () => {
   it('warns once per discarded entry, naming its kind and run id, and not for entries that drain', async () => {
     pushOutbox(staleEvents);
     pushOutbox(staleFinalize);
-    pushOutbox({ kind: 'createRun', runId: 'run-1', payload: createRunPayload });
+    pushOutbox(queued('createRun', 'run-1', createRunPayload));
     fetchMock.mockImplementation((url: string) =>
       Promise.resolve(url.includes('stale-run') ? fail(404) : ok()),
     );
@@ -255,8 +265,8 @@ describe('drainOutbox with a permanently rejected entry', () => {
   // 408 (timeout) and 429 (rate limit) are 4xx in number only: the same
   // request can succeed later, so they block like a 5xx instead of discarding.
   it.each([408, 429])('keeps a %i head queued and attempts nothing behind it', async (status) => {
-    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
-    pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
+    pushOutbox(queued('events', 'run-1', eventsPayload));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload));
     fetchMock.mockResolvedValue(fail(status));
 
     const result = await drainOutbox();
@@ -264,14 +274,14 @@ describe('drainOutbox with a permanently rejected entry', () => {
     expect(result).toEqual({ drained: 0, discarded: 0, remaining: 2 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(readStored()).toEqual([
-      { kind: 'events', runId: 'run-1', payload: eventsPayload },
-      { kind: 'finalize', runId: 'run-1', payload: finalizePayload },
+      queued('events', 'run-1', eventsPayload),
+      queued('finalize', 'run-1', finalizePayload),
     ]);
   });
 
   it('keeps a head queued when the request never reaches the server, and attempts nothing behind it', async () => {
-    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
-    pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
+    pushOutbox(queued('events', 'run-1', eventsPayload));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload));
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
 
     const result = await drainOutbox();
@@ -279,17 +289,17 @@ describe('drainOutbox with a permanently rejected entry', () => {
     expect(result).toEqual({ drained: 0, discarded: 0, remaining: 2 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(readStored()).toEqual([
-      { kind: 'events', runId: 'run-1', payload: eventsPayload },
-      { kind: 'finalize', runId: 'run-1', payload: finalizePayload },
+      queued('events', 'run-1', eventsPayload),
+      queued('finalize', 'run-1', finalizePayload),
     ]);
     expect(warn).not.toHaveBeenCalled();
   });
 
   it('a discard mid-queue is persisted and the entries after a later transient failure keep their order', async () => {
-    pushOutbox({ kind: 'createRun', runId: 'run-1', payload: createRunPayload });
+    pushOutbox(queued('createRun', 'run-1', createRunPayload));
     pushOutbox(staleEvents);
-    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
-    pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
+    pushOutbox(queued('events', 'run-1', eventsPayload));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload));
     fetchMock.mockImplementation((url: string) => {
       if (url.includes('stale-run')) return Promise.resolve(fail(404));
       if (url === '/api/runs/run-1/events') return Promise.resolve(fail(503));
@@ -302,17 +312,17 @@ describe('drainOutbox with a permanently rejected entry', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3); // finalize never attempted
     // the stale entry does not come back, and events still precedes finalize
     expect(readStored()).toEqual([
-      { kind: 'events', runId: 'run-1', payload: eventsPayload },
-      { kind: 'finalize', runId: 'run-1', payload: finalizePayload },
+      queued('events', 'run-1', eventsPayload),
+      queued('finalize', 'run-1', finalizePayload),
     ]);
   });
 
   // Today's server answers 200 for a run it already has. Were it ever to
   // answer 409, the run exists, so its events and finalize are still valid.
   it('drops a createRun the server answers 409 for, and still drains that run\'s events and finalize', async () => {
-    pushOutbox({ kind: 'createRun', runId: 'run-1', payload: createRunPayload });
-    pushOutbox({ kind: 'events', runId: 'run-1', payload: eventsPayload });
-    pushOutbox({ kind: 'finalize', runId: 'run-1', payload: finalizePayload });
+    pushOutbox(queued('createRun', 'run-1', createRunPayload));
+    pushOutbox(queued('events', 'run-1', eventsPayload));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload));
     fetchMock.mockImplementation((url: string) =>
       Promise.resolve(url === '/api/runs' ? fail(409) : ok()),
     );

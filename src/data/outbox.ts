@@ -8,6 +8,12 @@ export interface OutboxEntry {
   kind: 'createRun' | 'events' | 'finalize';
   runId: string;
   payload: unknown;
+  /**
+   * The database this entry is for (its stamp): the id of the database that
+   * holds, or is to hold, the run. null until a database claims the entry.
+   * The recorder decides it once per run, see RunRecorder.
+   */
+  databaseId: string | null;
 }
 
 let readEntriesWarnedOnce = false;
