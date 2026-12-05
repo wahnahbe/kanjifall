@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { cardSchema } from '../data/schema';
 
+/**
+ * Every /api answer from a server that has a database open carries that
+ * database's id in this header (server/app.ts). The browser reads it to know
+ * which database it is talking to (src/data/databaseId.ts).
+ */
+export const DATABASE_ID_HEADER = 'X-Kotoba-Db';
+
 export const gameModeSchema = z.union([z.literal('reading'), z.literal('recall')]);
 
 export const createRunSchema = z.object({

@@ -4,7 +4,8 @@ import type {
   AttemptEvent, CreateRun, EventsBatch, FinalizeRun, IntroductionEvent, WrongSubmitEvent,
 } from '../shared/api';
 import { api } from './apiClient';
-import { pushOutbox } from './outbox';
+import { lastHeardDatabaseId } from './databaseId';
+import { pushOutbox, type OutboxEntry } from './outbox';
 
 export interface RecorderContext {
   runId: string; // crypto.randomUUID() from App
@@ -35,6 +36,13 @@ export class RunRecorder {
   private readonly startedWallMs: number;
   private pipeline: Promise<void> = Promise.resolve();
   private createRunFailed = false;
+  /**
+   * The database this run belongs to, or null when no database is known.
+   * Fixed once, when createRun settles (see sendCreateRun), and never
+   * revised: a run has one home, so its queued entries carry one stamp even
+   * if the page later hears from a different database.
+   */
+  private home: string | null = null;
   private attempts: AttemptEvent[] = [];
   private wrongSubmits: WrongSubmitEvent[] = [];
   private introductions: IntroductionEvent[] = [];
@@ -153,18 +161,35 @@ export class RunRecorder {
     this.pipeline = this.pipeline.then(() => this.sendEvents(batch));
   }
 
+  /**
+   * Sends createRun and, whichever way it settles, fixes the run's home: the
+   * database every entry this run queues is stamped for. apiClient has just
+   * reported the answer, so "the database the page last heard from" is the
+   * one that answered this createRun when it named itself (accepting the
+   * run, or refusing it), and otherwise whatever the page had heard from
+   * before, or nothing. "Otherwise" is a network error, and also an answer
+   * that names no database, such as Vite's proxy answering for an API that
+   * is down.
+   */
   private async sendCreateRun(payload: CreateRun): Promise<void> {
     try {
       await api.createRun(payload);
+      this.home = lastHeardDatabaseId();
     } catch {
+      this.home = lastHeardDatabaseId();
       this.createRunFailed = true;
-      pushOutbox({ kind: 'createRun', runId: this.ctx.runId, payload });
+      this.queue('createRun', payload);
     }
+  }
+
+  /** Queues a write for a later page load to replay, stamped with the run's home. */
+  private queue(kind: OutboxEntry['kind'], payload: unknown): void {
+    pushOutbox({ kind, runId: this.ctx.runId, payload, databaseId: this.home });
   }
 
   private async sendEvents(batch: EventsBatch): Promise<void> {
     if (this.createRunFailed) {
-      pushOutbox({ kind: 'events', runId: this.ctx.runId, payload: batch });
+      this.queue('events', batch);
       return;
     }
     try {
@@ -174,7 +199,7 @@ export class RunRecorder {
       try {
         await api.postEvents(this.ctx.runId, batch);
       } catch {
-        pushOutbox({ kind: 'events', runId: this.ctx.runId, payload: batch });
+        this.queue('events', batch);
       }
     }
   }
@@ -197,13 +222,13 @@ export class RunRecorder {
 
   private async sendFinalize(body: FinalizeRun): Promise<void> {
     if (this.createRunFailed) {
-      pushOutbox({ kind: 'finalize', runId: this.ctx.runId, payload: body });
+      this.queue('finalize', body);
       return;
     }
     try {
       await api.finalizeRun(this.ctx.runId, body);
     } catch {
-      pushOutbox({ kind: 'finalize', runId: this.ctx.runId, payload: body });
+      this.queue('finalize', body);
     }
   }
 }

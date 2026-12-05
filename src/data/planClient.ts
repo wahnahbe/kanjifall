@@ -1,5 +1,6 @@
 import type { EnginePlan, GameMode, SeenCardRef } from '../engine/types';
 import { runPlanSchema, type TierProgress } from '../shared/api';
+import { noteDatabaseId } from './databaseId';
 
 /**
  * Mirrors `PLAN.perWaveNewCap` in server/planConfig.ts, which is the source of
@@ -40,6 +41,12 @@ export interface FetchedPlan {
 export async function fetchRunPlan(pool: string, mode: GameMode): Promise<FetchedPlan | null> {
   try {
     const response = await fetch(`/api/plan?pool=${pool}&mode=${mode}`);
+    // The plan is the last answer a run hears before its createRun. A run
+    // whose createRun then gets no answer is stamped for the database the
+    // page last heard from, so this answer has to count: otherwise, after a
+    // server swap under an open page, the run would be stamped for the
+    // database that was there before.
+    noteDatabaseId(response);
     if (!response.ok) return null;
     const plan = runPlanSchema.parse(await response.json());
     return {

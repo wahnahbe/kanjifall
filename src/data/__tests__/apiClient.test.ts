@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CreateRun, EventsBatch, FinalizeRun } from '../../shared/api';
 import { api, ApiError } from '../apiClient';
+import { forgetDatabaseId, lastHeardDatabaseId } from '../databaseId';
 
 const ok = (body: unknown = {}) =>
   ({ ok: true, status: 200, json: () => Promise.resolve(body) }) as Response;
@@ -43,6 +44,26 @@ describe('api.createRun', () => {
     const error = await api.createRun(createRunBody).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).status).toBe(503);
+  });
+});
+
+describe('which database answered', () => {
+  const from = (db: string, status = 200) => ({
+    ok: status < 400, status, headers: new Headers({ 'X-Kotoba-Db': db }), json: () => Promise.resolve({}),
+  }) as Response;
+
+  beforeEach(() => forgetDatabaseId());
+
+  it('reports every answer to the database memory, whatever its status', async () => {
+    fetchMock.mockResolvedValueOnce(from('db-a'));
+    await api.createRun(createRunBody);
+    expect(lastHeardDatabaseId()).toBe('db-a');
+
+    // A 404 is still an answer from a database, and it is the answer that
+    // matters most: "unknown run" is only true for the database that said it.
+    fetchMock.mockResolvedValueOnce(from('db-b', 404));
+    await expect(api.postEvents('run-1', eventsBatch)).rejects.toMatchObject({ status: 404 });
+    expect(lastHeardDatabaseId()).toBe('db-b');
   });
 });
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { DataLoadError, isListPool, loadPool, type PlayablePool, type PoolId } from './data/loader';
+import { askDatabaseId } from './data/databaseId';
 import { drainOutbox } from './data/outbox';
 import { fetchRunPlan, toEnginePlan } from './data/planClient';
 import { RunRecorder } from './data/recorder';
@@ -292,13 +293,19 @@ export default function App() {
   }, [beginFromPool]);
 
   // Replays any offline-queued run/event/finalize payloads from a prior
-  // session, once at boot. Never blocks: fire-and-forget. Transient failures
-  // stay queued; entries the server permanently rejects are dropped, and
-  // drainOutbox warns about each of those itself.
+  // session, once at boot. Never blocks: fire-and-forget. The queue is shared
+  // by every server on this origin, so the page first asks which database is
+  // answering and replays only that database's entries; entries queued for
+  // another database are held, untouched, until it answers. Transient
+  // failures stay queued; entries the server permanently rejects are dropped,
+  // and drainOutbox warns about each of those itself. If the server does not
+  // answer, nothing is sent and the whole queue waits for the next load.
   useEffect(() => {
-    drainOutbox()
-      .then(({ remaining }) => {
+    askDatabaseId()
+      .then(drainOutbox)
+      .then(({ remaining, held }) => {
         if (remaining > 0) console.warn(`kotoba outbox: ${remaining} entries still pending`);
+        if (held > 0) console.info(`kotoba outbox: ${held} entries held for another database`);
       })
       .catch((error: unknown) => console.warn('kotoba outbox drain failed', error));
   }, []);
