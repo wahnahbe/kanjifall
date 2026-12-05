@@ -122,6 +122,7 @@ describe('answer flanks (answer-flanks spec)', () => {
     expect([...band.children].map((el) => el.getAttribute('data-testid')))
       .toEqual(['flank-reading', 'kana-buffer', 'flank-gloss']);
     expect(screen.getByTestId('flank-reading')).toHaveTextContent(/^あおい$/);
+    expect(screen.getByTestId('flank-reading')).toHaveAttribute('lang', 'ja');
     expect(screen.getByTestId('flank-gloss')).toHaveTextContent(/^blue$/);
   });
 

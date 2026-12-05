@@ -91,4 +91,45 @@ describe('useEngine lastWon', () => {
     act(() => { result.current.start({ mode: 'reading', cards, seed: 2, config: FAST, plan: PLAN }); });
     expect(result.current.lastWon).toBeNull();
   });
+
+  it('a miss keeps the last word won; game over clears it', async () => {
+    const host = document.createElement('div');
+    const { result } = renderHook(() => useEngine());
+    (result.current.hostRef as { current: HTMLDivElement | null }).current = host;
+
+    // Three-word wave (two new cards plus one repeat) so the kill leaves the
+    // wave open and waveStarting cannot clear lastWon. Words spawn 600ms apart
+    // and land 1s after spawning: the first is killable for ~1s, the other two
+    // are never typed, so they land at ~1.6s and ~2.2s and spend both hearts.
+    const config = {
+      ...FAST, baseWaveSize: 3, maxWaveSize: 3, lives: 2,
+      baseFallSpeed: 1, maxFallSpeed: 1, // the default maxFallSpeed (0.28) would cap it
+      baseSpawnIntervalMs: 600,
+    };
+    act(() => {
+      result.current.start({ mode: 'reading', cards, seed: 1, config, plan: PLAN });
+    });
+
+    await waitFor(() => expect(result.current.snapshot.status).toBe('waveIntro'), { timeout: 3000 });
+    const first = result.current.introCards[0];
+    const romaji = first.kana[0] === 'ねこ' ? 'neko' : 'inu';
+    act(() => { result.current.resume(); });
+    await waitFor(() => expect(result.current.snapshot.status).toBe('playing'), { timeout: 3000 });
+    expect(result.current.snapshot.lives).toBe(2);
+
+    // Kill the first word before it lands.
+    await waitFor(() => {
+      act(() => pressKeys([...romaji, 'Enter']));
+      expect(result.current.lastWon?.id).toBe(first.id);
+    }, { timeout: 900 });
+
+    // The second word lands: a heart is lost, lastWon survives the miss.
+    await waitFor(() => expect(result.current.snapshot.lives).toBe(1), { timeout: 3000 });
+    expect(result.current.snapshot.status).toBe('playing');
+    expect(result.current.lastWon?.id).toBe(first.id);
+
+    // The third lands: game over clears it.
+    await waitFor(() => expect(result.current.snapshot.status).toBe('gameOver'), { timeout: 3000 });
+    expect(result.current.lastWon).toBeNull();
+  });
 });

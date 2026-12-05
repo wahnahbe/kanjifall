@@ -53,7 +53,7 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null }: { sna
         </div>
       </div>
       <div className="hud-band">
-        <span key={`r${snapshot.kills}`} className={flankClass('reading')} data-testid="flank-reading">{lastWon?.kana[0] ?? ''}</span>
+        <span key={`r${snapshot.kills}`} className={flankClass('reading')} data-testid="flank-reading" lang="ja">{lastWon?.kana[0] ?? ''}</span>
         <div className="hud-buffer" data-testid="kana-buffer">
           <span className="hud-buffer-tick">IN</span>
           <span className="hud-buffer-kana">{snapshot.bufferKana || ' '}</span>
