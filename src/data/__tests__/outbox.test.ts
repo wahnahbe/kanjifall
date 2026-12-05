@@ -642,3 +642,58 @@ it('two drains at once end with an empty queue', async () => {
 
   expect(readStored()).toEqual([]);
 });
+
+// A failed save means different things in different places, and only one of
+// them loses anything. The console must not say "dropped" for the others.
+describe('what the console says when the queue cannot be saved', () => {
+  let warn: MockInstance<typeof console.warn>;
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => warn.mockRestore());
+
+  const failWrites = () =>
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+  const saveWarnings = () =>
+    warn.mock.calls.map(([message]) => String(message)).filter((message) => message.startsWith('[outbox] write failed'));
+
+  it('a failed takeover of kd.outbox.v1 says the old entries were left in place', async () => {
+    localStorage.setItem(
+      LEGACY_KEY,
+      JSON.stringify([{ kind: 'events', runId: 'run-old', payload: eventsPayload }]),
+    );
+    const setItem = failWrites();
+
+    await drainOutbox('db-a');
+
+    setItem.mockRestore();
+    expect(saveWarnings()).toEqual(['[outbox] write failed; entries under kd.outbox.v1 left in place']);
+  });
+
+  it('a failed claim says nothing was sent', async () => {
+    seed([queued('createRun', 'run-1', createRunPayload)]);
+    const setItem = failWrites();
+
+    await drainOutbox('db-a');
+
+    setItem.mockRestore();
+    expect(saveWarnings()).toEqual(['[outbox] write failed; nothing sent']);
+  });
+
+  it('a failed save after a send says the entry stays queued and will be sent again', async () => {
+    seed([a('events', 'run-1', eventsPayload)]);
+    fetchMock.mockResolvedValue(ok());
+    const setItem = failWrites();
+
+    const result = await drainOutbox('db-a');
+
+    setItem.mockRestore();
+    expect(result.drained).toBe(1);
+    expect(saveWarnings()).toEqual([
+      '[outbox] write failed; an entry already sent stays queued and will be sent again',
+    ]);
+    expect(readStored()).toEqual([a('events', 'run-1', eventsPayload)]);
+  });
+});

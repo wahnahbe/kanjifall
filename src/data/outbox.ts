@@ -71,7 +71,7 @@ function readEntries(): OutboxEntry[] {
     );
     if (legacy.length === 0) return entries;
     const merged = [...legacy, ...entries];
-    if (!writeEntries(merged)) return entries;
+    if (!writeEntries(merged, `entries under ${LEGACY_KEY} left in place`)) return entries;
     localStorage.removeItem(LEGACY_KEY);
     return merged;
   } catch (error) {
@@ -84,13 +84,18 @@ function readEntries(): OutboxEntry[] {
   }
 }
 
-/** Saves the queue. False when it could not be saved (storage full or unavailable). */
-function writeEntries(entries: OutboxEntry[]): boolean {
+/**
+ * Saves the queue. False when it could not be saved (storage full or
+ * unavailable), with a warning. `onFailure` finishes that warning with what
+ * the failed save means for the caller: only a failed push loses an entry, so
+ * the warning must not say "dropped" for the others.
+ */
+function writeEntries(entries: OutboxEntry[], onFailure: string): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
     return true;
   } catch (error) {
-    console.warn('[outbox] write failed; entry dropped', error);
+    console.warn(`[outbox] write failed; ${onFailure}`, error);
     return false;
   }
 }
@@ -117,7 +122,7 @@ export function pushOutbox(entry: OutboxEntry): void {
       `kotoba outbox exceeded ${CAP} entries; dropped ${overflow} oldest entr${overflow === 1 ? 'y' : 'ies'}`,
     );
   }
-  writeEntries(kept);
+  writeEntries(kept, 'entry dropped');
 }
 
 function replay(entry: OutboxEntry): Promise<void> {
@@ -187,7 +192,7 @@ export async function drainOutbox(databaseId: string | null): Promise<DrainResul
 
   if (queue.some((entry) => entry.databaseId === null)) {
     const claimed = queue.map((entry) => (entry.databaseId === null ? { ...entry, databaseId } : entry));
-    if (!writeEntries(claimed)) return result();
+    if (!writeEntries(claimed, 'nothing sent')) return result();
     queue = claimed;
   }
 
@@ -209,7 +214,10 @@ export async function drainOutbox(databaseId: string | null): Promise<DrainResul
       );
     }
     queue.splice(index, 1);
-    writeEntries(queue); // persist progress after each entry leaves the queue
+    // Persist progress after each entry leaves the queue. If that cannot be
+    // saved the drain carries on: the next load sends the entry again, and the
+    // server takes a repeat of any of the three kinds.
+    writeEntries(queue, 'an entry already sent stays queued and will be sent again');
   }
   return result();
 }
