@@ -121,20 +121,20 @@ describe('pushOutbox', () => {
 
 describe('drainOutbox', () => {
   it('is a no-op on an empty outbox', async () => {
-    const result = await drainOutbox();
-    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 0 });
+    const result = await drainOutbox('db-a');
+    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 0, held: 0 });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('replays every entry via the api in FIFO order and empties the outbox on full success', async () => {
-    pushOutbox(queued('createRun', 'run-1', createRunPayload));
-    pushOutbox(queued('events', 'run-1', eventsPayload));
-    pushOutbox(queued('finalize', 'run-1', finalizePayload));
+    pushOutbox(queued('createRun', 'run-1', createRunPayload, 'db-a'));
+    pushOutbox(queued('events', 'run-1', eventsPayload, 'db-a'));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload, 'db-a'));
     fetchMock.mockResolvedValue(ok());
 
-    const result = await drainOutbox();
+    const result = await drainOutbox('db-a');
 
-    expect(result).toEqual({ drained: 3, discarded: 0, remaining: 0 });
+    expect(result).toEqual({ drained: 3, discarded: 0, remaining: 0, held: 0 });
     expect(readStored()).toEqual([]);
     expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/runs', expect.objectContaining({ method: 'POST' }));
     expect(fetchMock).toHaveBeenNthCalledWith(
@@ -150,33 +150,33 @@ describe('drainOutbox', () => {
   });
 
   it('stops at the first failure, leaving the remaining entries queued in order', async () => {
-    pushOutbox(queued('createRun', 'run-1', createRunPayload));
-    pushOutbox(queued('events', 'run-1', eventsPayload));
-    pushOutbox(queued('finalize', 'run-1', finalizePayload));
+    pushOutbox(queued('createRun', 'run-1', createRunPayload, 'db-a'));
+    pushOutbox(queued('events', 'run-1', eventsPayload, 'db-a'));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload, 'db-a'));
     fetchMock
       .mockResolvedValueOnce(ok()) // createRun succeeds
       .mockResolvedValueOnce(fail(500)); // events fails -> drain stops here
 
-    const result = await drainOutbox();
+    const result = await drainOutbox('db-a');
 
-    expect(result).toEqual({ drained: 1, discarded: 0, remaining: 2 });
+    expect(result).toEqual({ drained: 1, discarded: 0, remaining: 2, held: 0 });
     expect(fetchMock).toHaveBeenCalledTimes(2); // finalize never attempted
     expect(readStored()).toEqual([
-      queued('events', 'run-1', eventsPayload),
-      queued('finalize', 'run-1', finalizePayload),
+      queued('events', 'run-1', eventsPayload, 'db-a'),
+      queued('finalize', 'run-1', finalizePayload, 'db-a'),
     ]);
   });
 
   it('a later drain resumes from where the previous one stopped', async () => {
-    pushOutbox(queued('events', 'run-1', eventsPayload));
-    pushOutbox(queued('finalize', 'run-1', finalizePayload));
+    pushOutbox(queued('events', 'run-1', eventsPayload, 'db-a'));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload, 'db-a'));
     fetchMock.mockResolvedValueOnce(fail(500));
-    const first = await drainOutbox();
-    expect(first).toEqual({ drained: 0, discarded: 0, remaining: 2 });
+    const first = await drainOutbox('db-a');
+    expect(first).toEqual({ drained: 0, discarded: 0, remaining: 2, held: 0 });
 
     fetchMock.mockResolvedValue(ok());
-    const second = await drainOutbox();
-    expect(second).toEqual({ drained: 2, discarded: 0, remaining: 0 });
+    const second = await drainOutbox('db-a');
+    expect(second).toEqual({ drained: 2, discarded: 0, remaining: 0, held: 0 });
     expect(readStored()).toEqual([]);
   });
 
@@ -186,9 +186,9 @@ describe('drainOutbox', () => {
       throw new Error('StorageAccessDenied');
     });
 
-    const result = await drainOutbox();
+    const result = await drainOutbox('db-a');
 
-    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 0 });
+    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 0, held: 0 });
     expect(warn).toHaveBeenCalledWith(
       '[outbox] localStorage unavailable on read; treating as empty',
       expect.any(Error),
@@ -202,11 +202,11 @@ describe('drainOutbox', () => {
     localStorage.setItem(STORAGE_KEY, '{nope}');
 
     expect(async () => {
-      await drainOutbox();
+      await drainOutbox('db-a');
     }).not.toThrow();
 
-    const result = await drainOutbox();
-    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 0 });
+    const result = await drainOutbox('db-a');
+    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 0, held: 0 });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
@@ -214,8 +214,8 @@ describe('drainOutbox', () => {
 describe('drainOutbox with a permanently rejected entry', () => {
   // A run this server has never heard of: its events and finalize 404 on
   // every replay, however often the drain is retried.
-  const staleEvents: OutboxEntry = queued('events', 'stale-run', eventsPayload);
-  const staleFinalize: OutboxEntry = queued('finalize', 'stale-run', finalizePayload);
+  const staleEvents: OutboxEntry = queued('events', 'stale-run', eventsPayload, 'db-a');
+  const staleFinalize: OutboxEntry = queued('finalize', 'stale-run', finalizePayload, 'db-a');
 
   let warn: MockInstance<typeof console.warn>;
   beforeEach(() => {
@@ -226,16 +226,16 @@ describe('drainOutbox with a permanently rejected entry', () => {
   it('discards a 404 head and drains the entries queued behind it', async () => {
     pushOutbox(staleEvents);
     pushOutbox(staleFinalize);
-    pushOutbox(queued('createRun', 'run-1', createRunPayload));
-    pushOutbox(queued('events', 'run-1', eventsPayload));
-    pushOutbox(queued('finalize', 'run-1', finalizePayload));
+    pushOutbox(queued('createRun', 'run-1', createRunPayload, 'db-a'));
+    pushOutbox(queued('events', 'run-1', eventsPayload, 'db-a'));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload, 'db-a'));
     fetchMock.mockImplementation((url: string) =>
       Promise.resolve(url.includes('stale-run') ? fail(404) : ok()),
     );
 
-    const result = await drainOutbox();
+    const result = await drainOutbox('db-a');
 
-    expect(result).toEqual({ drained: 3, discarded: 2, remaining: 0 });
+    expect(result).toEqual({ drained: 3, discarded: 2, remaining: 0, held: 0 });
     expect(readStored()).toEqual([]);
     expect(fetchMock.mock.calls.map(([url, init]) => `${(init as RequestInit).method} ${url}`)).toEqual([
       'POST /api/runs/stale-run/events',
@@ -249,12 +249,12 @@ describe('drainOutbox with a permanently rejected entry', () => {
   it('warns once per discarded entry, naming its kind and run id, and not for entries that drain', async () => {
     pushOutbox(staleEvents);
     pushOutbox(staleFinalize);
-    pushOutbox(queued('createRun', 'run-1', createRunPayload));
+    pushOutbox(queued('createRun', 'run-1', createRunPayload, 'db-a'));
     fetchMock.mockImplementation((url: string) =>
       Promise.resolve(url.includes('stale-run') ? fail(404) : ok()),
     );
 
-    await drainOutbox();
+    await drainOutbox('db-a');
 
     const messages = warn.mock.calls.map(([message]) => String(message));
     expect(messages).toHaveLength(2);
@@ -267,71 +267,71 @@ describe('drainOutbox with a permanently rejected entry', () => {
   // 408 (timeout) and 429 (rate limit) are 4xx in number only: the same
   // request can succeed later, so they block like a 5xx instead of discarding.
   it.each([408, 429])('keeps a %i head queued and attempts nothing behind it', async (status) => {
-    pushOutbox(queued('events', 'run-1', eventsPayload));
-    pushOutbox(queued('finalize', 'run-1', finalizePayload));
+    pushOutbox(queued('events', 'run-1', eventsPayload, 'db-a'));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload, 'db-a'));
     fetchMock.mockResolvedValue(fail(status));
 
-    const result = await drainOutbox();
+    const result = await drainOutbox('db-a');
 
-    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 2 });
+    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 2, held: 0 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(readStored()).toEqual([
-      queued('events', 'run-1', eventsPayload),
-      queued('finalize', 'run-1', finalizePayload),
+      queued('events', 'run-1', eventsPayload, 'db-a'),
+      queued('finalize', 'run-1', finalizePayload, 'db-a'),
     ]);
   });
 
   it('keeps a head queued when the request never reaches the server, and attempts nothing behind it', async () => {
-    pushOutbox(queued('events', 'run-1', eventsPayload));
-    pushOutbox(queued('finalize', 'run-1', finalizePayload));
+    pushOutbox(queued('events', 'run-1', eventsPayload, 'db-a'));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload, 'db-a'));
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
 
-    const result = await drainOutbox();
+    const result = await drainOutbox('db-a');
 
-    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 2 });
+    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 2, held: 0 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(readStored()).toEqual([
-      queued('events', 'run-1', eventsPayload),
-      queued('finalize', 'run-1', finalizePayload),
+      queued('events', 'run-1', eventsPayload, 'db-a'),
+      queued('finalize', 'run-1', finalizePayload, 'db-a'),
     ]);
     expect(warn).not.toHaveBeenCalled();
   });
 
   it('a discard mid-queue is persisted and the entries after a later transient failure keep their order', async () => {
-    pushOutbox(queued('createRun', 'run-1', createRunPayload));
+    pushOutbox(queued('createRun', 'run-1', createRunPayload, 'db-a'));
     pushOutbox(staleEvents);
-    pushOutbox(queued('events', 'run-1', eventsPayload));
-    pushOutbox(queued('finalize', 'run-1', finalizePayload));
+    pushOutbox(queued('events', 'run-1', eventsPayload, 'db-a'));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload, 'db-a'));
     fetchMock.mockImplementation((url: string) => {
       if (url.includes('stale-run')) return Promise.resolve(fail(404));
       if (url === '/api/runs/run-1/events') return Promise.resolve(fail(503));
       return Promise.resolve(ok());
     });
 
-    const result = await drainOutbox();
+    const result = await drainOutbox('db-a');
 
-    expect(result).toEqual({ drained: 1, discarded: 1, remaining: 2 });
+    expect(result).toEqual({ drained: 1, discarded: 1, remaining: 2, held: 0 });
     expect(fetchMock).toHaveBeenCalledTimes(3); // finalize never attempted
     // the stale entry does not come back, and events still precedes finalize
     expect(readStored()).toEqual([
-      queued('events', 'run-1', eventsPayload),
-      queued('finalize', 'run-1', finalizePayload),
+      queued('events', 'run-1', eventsPayload, 'db-a'),
+      queued('finalize', 'run-1', finalizePayload, 'db-a'),
     ]);
   });
 
   // Today's server answers 200 for a run it already has. Were it ever to
   // answer 409, the run exists, so its events and finalize are still valid.
   it('drops a createRun the server answers 409 for, and still drains that run\'s events and finalize', async () => {
-    pushOutbox(queued('createRun', 'run-1', createRunPayload));
-    pushOutbox(queued('events', 'run-1', eventsPayload));
-    pushOutbox(queued('finalize', 'run-1', finalizePayload));
+    pushOutbox(queued('createRun', 'run-1', createRunPayload, 'db-a'));
+    pushOutbox(queued('events', 'run-1', eventsPayload, 'db-a'));
+    pushOutbox(queued('finalize', 'run-1', finalizePayload, 'db-a'));
     fetchMock.mockImplementation((url: string) =>
       Promise.resolve(url === '/api/runs' ? fail(409) : ok()),
     );
 
-    const result = await drainOutbox();
+    const result = await drainOutbox('db-a');
 
-    expect(result).toEqual({ drained: 2, discarded: 1, remaining: 0 });
+    expect(result).toEqual({ drained: 2, discarded: 1, remaining: 0, held: 0 });
     expect(readStored()).toEqual([]);
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       '/api/runs',
@@ -415,7 +415,7 @@ describe('entries left under kd.outbox.v1', () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
 
-    await drainOutbox();
+    await drainOutbox('db-a');
 
     const writes = setItem.mock.calls.length + removeItem.mock.calls.length;
     setItem.mockRestore();
@@ -444,7 +444,7 @@ describe('entries left under kd.outbox.v1', () => {
     });
     fetchMock.mockResolvedValue(ok());
 
-    await drainOutbox();
+    await drainOutbox('db-a');
 
     setItem.mockRestore();
     warn.mockRestore();
@@ -474,10 +474,171 @@ describe('reading what is stored', () => {
     );
     fetchMock.mockResolvedValue(ok());
 
-    const result = await drainOutbox();
+    const result = await drainOutbox('db-a');
 
     expect(result.drained).toBe(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(readStored()).toEqual([]);
   });
+});
+
+/** Entries stamped for the database that answers in these tests, and for another one. */
+const a = (kind: OutboxEntry['kind'], runId: string, payload: unknown) => queued(kind, runId, payload, 'db-a');
+const b = (kind: OutboxEntry['kind'], runId: string, payload: unknown) => queued(kind, runId, payload, 'db-b');
+const seed = (entries: OutboxEntry[]) => localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+const requests = () =>
+  fetchMock.mock.calls.map(([url, init]) => `${(init as RequestInit).method} ${String(url)}`);
+
+describe('drainOutbox and other databases', () => {
+  let warn: MockInstance<typeof console.warn>;
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => warn.mockRestore());
+
+  it('never sends an entry stamped for another database, and does not stop at it', async () => {
+    const theirs = [b('events', 'run-b', eventsPayload), b('finalize', 'run-b', finalizePayload)];
+    seed([
+      ...theirs,
+      a('createRun', 'run-1', createRunPayload),
+      a('events', 'run-1', eventsPayload),
+      a('finalize', 'run-1', finalizePayload),
+    ]);
+    fetchMock.mockResolvedValue(ok());
+
+    const result = await drainOutbox('db-a');
+
+    expect(result).toEqual({ drained: 3, discarded: 0, remaining: 0, held: 2 });
+    expect(requests()).toEqual([
+      'POST /api/runs',
+      'POST /api/runs/run-1/events',
+      'PATCH /api/runs/run-1',
+    ]);
+    expect(readStored()).toEqual(theirs);
+  });
+
+  // The reverse hazard: this server has never heard of run-b and would answer
+  // 404 for it, which under the discard rule would delete a real run's data.
+  it('never discards an entry for another database, whatever the server would answer', async () => {
+    seed([b('events', 'run-b', eventsPayload), a('events', 'run-1', eventsPayload)]);
+    fetchMock.mockResolvedValue(fail(404));
+
+    const result = await drainOutbox('db-a');
+
+    expect(result).toEqual({ drained: 0, discarded: 1, remaining: 0, held: 1 });
+    expect(requests()).toEqual(['POST /api/runs/run-1/events']);
+    expect(readStored()).toEqual([b('events', 'run-b', eventsPayload)]);
+  });
+
+  it('entries that stay keep their order around a transient stop', async () => {
+    const b1 = b('events', 'run-b1', eventsPayload);
+    const a1 = a('events', 'run-a1', eventsPayload);
+    const b2 = b('events', 'run-b2', eventsPayload);
+    const a2 = a('events', 'run-a2', eventsPayload);
+    const a3 = a('finalize', 'run-a2', finalizePayload);
+    seed([b1, a1, b2, a2, a3]);
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(url.includes('run-a2') ? fail(503) : ok()),
+    );
+
+    const result = await drainOutbox('db-a');
+
+    expect(result).toEqual({ drained: 1, discarded: 0, remaining: 2, held: 2 });
+    expect(requests()).toEqual(['POST /api/runs/run-a1/events', 'POST /api/runs/run-a2/events']);
+    expect(readStored()).toEqual([b1, b2, a2, a3]);
+  });
+});
+
+describe('claiming unstamped entries', () => {
+  // A run queued before any server had answered the page belongs to whichever
+  // database answers next. The claim is saved first, so a drain that then
+  // fails has still settled whose run it is.
+  it('stamps every unstamped entry with the answering database before sending anything', async () => {
+    seed([
+      queued('createRun', 'run-1', createRunPayload),
+      queued('events', 'run-1', eventsPayload),
+      b('events', 'run-b', eventsPayload),
+    ]);
+    let storedAtFirstRequest: OutboxEntry[] | null = null;
+    fetchMock.mockImplementation(() => {
+      storedAtFirstRequest ??= readStored();
+      return Promise.resolve(fail(503));
+    });
+
+    const result = await drainOutbox('db-a');
+
+    expect(storedAtFirstRequest).toEqual([
+      a('createRun', 'run-1', createRunPayload),
+      a('events', 'run-1', eventsPayload),
+      b('events', 'run-b', eventsPayload),
+    ]);
+    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 2, held: 1 });
+  });
+
+  it('a run claimed and half sent is held by the next database, not discarded', async () => {
+    seed([queued('createRun', 'run-1', createRunPayload), queued('events', 'run-1', eventsPayload)]);
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(url === '/api/runs' ? ok() : fail(503)),
+    );
+    const first = await drainOutbox('db-a');
+    expect(first).toEqual({ drained: 1, discarded: 0, remaining: 1, held: 0 });
+
+    // Another database now answers on the same origin. It has no run-1.
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(fail(404));
+    const second = await drainOutbox('db-b');
+
+    expect(second).toEqual({ drained: 0, discarded: 0, remaining: 0, held: 1 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(readStored()).toEqual([a('events', 'run-1', eventsPayload)]);
+  });
+
+  // Sending before the claim is on disk could put half a run in one database
+  // and leave the rest free for another to claim.
+  it('sends nothing when the claim cannot be saved', async () => {
+    const unclaimed = [queued('createRun', 'run-1', createRunPayload)];
+    seed(unclaimed);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    fetchMock.mockResolvedValue(ok());
+
+    const result = await drainOutbox('db-a');
+
+    setItem.mockRestore();
+    warn.mockRestore();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 1, held: 0 });
+    expect(readStored()).toEqual(unclaimed);
+  });
+});
+
+describe('drainOutbox with no known database', () => {
+  it('sends nothing and stamps nothing', async () => {
+    const stored = [queued('createRun', 'run-1', createRunPayload), b('events', 'run-b', eventsPayload)];
+    seed(stored);
+    fetchMock.mockResolvedValue(ok());
+
+    const result = await drainOutbox(null);
+
+    expect(result).toEqual({ drained: 0, discarded: 0, remaining: 2, held: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(readStored()).toEqual(stored);
+  });
+});
+
+// React StrictMode runs the boot drain twice at once in dev. Each entry is
+// then sent twice (the server takes that), and nothing must be left behind.
+it('two drains at once end with an empty queue', async () => {
+  seed([
+    queued('createRun', 'run-1', createRunPayload),
+    queued('events', 'run-1', eventsPayload),
+    queued('finalize', 'run-1', finalizePayload),
+  ]);
+  fetchMock.mockResolvedValue(ok());
+
+  await Promise.all([drainOutbox('db-a'), drainOutbox('db-a')]);
+
+  expect(readStored()).toEqual([]);
 });

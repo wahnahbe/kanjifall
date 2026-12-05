@@ -137,21 +137,67 @@ function isPermanentRejection(error: unknown): error is ApiError {
   return error.status >= 400 && error.status < 500;
 }
 
+export interface DrainResult {
+  /** Entries the server accepted. */
+  drained: number;
+  /** Entries the server permanently rejected; gone, with a warning each. */
+  discarded: number;
+  /** Entries for the answering database that are still queued. */
+  remaining: number;
+  /** Entries stamped for another database: left exactly where they were. */
+  held: number;
+}
+
 /**
- * Replays queued entries via the api, in order. A transient failure (network
- * error, 5xx, 408, 429) stops the drain and leaves that entry at the head, so
- * later entries stay queued in order for the next drain rather than being
- * attempted out of turn. An entry the server permanently rejects is discarded
- * with a warning instead: it would fail the same way on every drain and pin
- * every entry behind it. `remaining` counts what is still queued; `discarded`
- * entries are gone and are not part of it.
+ * Replays the queued entries that belong to the database that is answering,
+ * in order. `databaseId` is that database's id, or null when none is known.
+ *
+ * Entries stamped for another database are never sent here: this server
+ * would answer "unknown run" for them, and under the discard rule below that
+ * would delete another database's data. They are stepped over where they sit,
+ * so they do not block the entries behind them either, and wait for their own
+ * database to answer.
+ *
+ * Unstamped entries (queued before any database had answered the page) are
+ * claimed first: stamped for this database, and saved before anything is
+ * sent, so a drain that then stops half way has still settled whose they are.
+ * If the claim cannot be saved, nothing is sent.
+ *
+ * For this database's own entries: a transient failure (network error, 5xx,
+ * 408, 429) stops the drain and leaves that entry and everything behind it
+ * queued in order, rather than attempting later entries out of turn. An entry
+ * the server permanently rejects is discarded with a warning instead: it
+ * would fail the same way on every drain and pin every entry behind it.
+ *
+ * With no known database nothing is claimed and nothing is sent; every entry
+ * counts as `remaining`.
  */
-export async function drainOutbox(): Promise<{ drained: number; discarded: number; remaining: number }> {
-  const entries = readEntries();
+export async function drainOutbox(databaseId: string | null): Promise<DrainResult> {
+  let queue = readEntries();
   let drained = 0;
   let discarded = 0;
-  while (entries.length > 0) {
-    const entry = entries[0];
+  if (databaseId === null) return { drained, discarded, remaining: queue.length, held: 0 };
+
+  const isHeld = (entry: OutboxEntry): boolean =>
+    entry.databaseId !== null && entry.databaseId !== databaseId;
+  const result = (): DrainResult => {
+    const held = queue.filter(isHeld).length;
+    return { drained, discarded, remaining: queue.length - held, held };
+  };
+
+  if (queue.some((entry) => entry.databaseId === null)) {
+    const claimed = queue.map((entry) => (entry.databaseId === null ? { ...entry, databaseId } : entry));
+    if (!writeEntries(claimed)) return result();
+    queue = claimed;
+  }
+
+  let index = 0;
+  while (index < queue.length) {
+    const entry = queue[index];
+    if (isHeld(entry)) {
+      index += 1;
+      continue;
+    }
     try {
       await replay(entry);
       drained += 1;
@@ -162,8 +208,8 @@ export async function drainOutbox(): Promise<{ drained: number; discarded: numbe
         `kotoba outbox: discarded ${entry.kind} for run ${entry.runId}; the server rejected it with ${error.status}`,
       );
     }
-    entries.shift();
-    writeEntries(entries); // persist progress after each entry leaves the queue
+    queue.splice(index, 1);
+    writeEntries(queue); // persist progress after each entry leaves the queue
   }
-  return { drained, discarded, remaining: entries.length };
+  return result();
 }
