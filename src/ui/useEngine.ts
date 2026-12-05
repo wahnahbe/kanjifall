@@ -52,6 +52,7 @@ export function useEngine() {
   const onRunEventRef = useRef<RunOptions['onEvent']>(undefined);
   const [runId, setRunId] = useState(0);
   const [introCards, setIntroCards] = useState<Card[]>([]);
+  const [lastWon, setLastWon] = useState<Card | null>(null);
 
   // Snapshot store: replaced on engine events only (words render via Pixi, not React).
   const snapshotRef = useRef<EngineSnapshot>(IDLE_SNAPSHOT);
@@ -74,6 +75,7 @@ export function useEngine() {
     });
     onRunEventRef.current = opts.onEvent;
     setIntroCards([]);
+    setLastWon(null);
     setRunId((n) => n + 1);
   }, []);
 
@@ -100,6 +102,8 @@ export function useEngine() {
       if (event.type === 'wordMissed') stage?.playMiss(event.word);
       if (event.type === 'waveCleared') stage?.playWaveClear();
       if (event.type === 'waveStarting') setIntroCards(event.newCards);
+      if (event.type === 'wordKilled') setLastWon(event.word.card);
+      if (event.type === 'waveStarting' || event.type === 'gameOver') setLastWon(null);
       try {
         playSfx(event, engine.getSnapshot());
       } catch (error) {
@@ -161,5 +165,5 @@ export function useEngine() {
     };
   }, [runId]);
 
-  return { snapshot, hostRef, start, resume, introCards };
+  return { snapshot, hostRef, start, resume, introCards, lastWon };
 }
