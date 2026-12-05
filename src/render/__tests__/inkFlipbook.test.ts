@@ -3,11 +3,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MOTION } from '../../design/motion';
 import {
-  BLOOM_ALPHA, FLOOR_INK_ALPHA, INK_LIFE_MS, INK_SHEETS, inkCellOrigin, inkFrameIndex, SPLAT_ALPHA, splatSizePx,
-  type InkClip,
+  BLOOM_ALPHA, FLOOR_INK_ALPHA, INK_LIFE_MS, INK_SHEETS, inkCellOrigin, inkFrameIndex, SLASH_GHOST_ALPHA_RATIO,
+  SLASH_INK_ALPHA, slashInkWidthPx, type InkClip,
 } from '../inkFlipbook';
 
-const CLIPS: readonly InkClip[] = ['splat', 'floor', 'bloom'];
+const CLIPS: readonly InkClip[] = ['slash', 'floor', 'bloom'];
 
 describe('inkFrameIndex', () => {
   it('walks every frame once across the life', () => {
@@ -37,22 +37,30 @@ describe('inkCellOrigin', () => {
   });
 });
 
-describe('splatSizePx', () => {
-  it('scales with the word and grows a tier every 5 combo, capped at 4 tiers', () => {
-    expect(splatSizePx(52, 0)).toBeCloseTo(52 * 4.2, 5);
-    expect(splatSizePx(52, 4)).toBeCloseTo(splatSizePx(52, 0), 5);
-    expect(splatSizePx(52, 5)).toBeCloseTo(52 * 4.2 * 1.1, 5);
-    expect(splatSizePx(52, 20)).toBeCloseTo(52 * 4.2 * 1.4, 5);
-    expect(splatSizePx(52, 500)).toBeCloseTo(splatSizePx(52, 20), 5);
+describe('slashInkWidthPx', () => {
+  it('has a floor in word-heights, so a one-kanji word still gets a real stroke', () => {
+    expect(slashInkWidthPx(52, 26, 0)).toBeCloseTo(52 * 4.6, 5);
+    // The sprite was already swept: no measured width, the floor still holds.
+    expect(slashInkWidthPx(52, 0, 0)).toBeCloseTo(52 * 4.6, 5);
+  });
+  it('stretches to overhang a wide word', () => {
+    expect(slashInkWidthPx(52, 104, 0)).toBeCloseTo(208 * 1.7, 5);
+  });
+  it('grows a tier every 5 combo, capped at 4 tiers', () => {
+    const base = slashInkWidthPx(52, 26, 0);
+    expect(slashInkWidthPx(52, 26, 4)).toBeCloseTo(base, 5);
+    expect(slashInkWidthPx(52, 26, 5)).toBeCloseTo(base * 1.08, 5);
+    expect(slashInkWidthPx(52, 26, 20)).toBeCloseTo(base * 1.32, 5);
+    expect(slashInkWidthPx(52, 26, 500)).toBeCloseTo(slashInkWidthPx(52, 26, 20), 5);
   });
 });
 
 describe('ink clip tuning', () => {
   it('plays each clip on an existing duration token', () => {
-    expect(INK_LIFE_MS).toEqual({ splat: MOTION.burstMs, floor: MOTION.slowMs, bloom: MOTION.lingerMs });
+    expect(INK_LIFE_MS).toEqual({ slash: MOTION.burstMs, floor: MOTION.slowMs, bloom: MOTION.lingerMs });
   });
   it('keeps every ink below full strength: words stay the brightest thing on the field', () => {
-    for (const alpha of [SPLAT_ALPHA, FLOOR_INK_ALPHA, BLOOM_ALPHA]) {
+    for (const alpha of [SLASH_INK_ALPHA, SLASH_INK_ALPHA * SLASH_GHOST_ALPHA_RATIO, FLOOR_INK_ALPHA, BLOOM_ALPHA]) {
       expect(alpha).toBeGreaterThan(0);
       expect(alpha).toBeLessThan(1);
     }

@@ -13,7 +13,8 @@ import { loadBrushTexture } from './brushStroke';
 import { buildFilters, filterKinds } from './filters';
 import { tryFlareTexture } from './flareTexture';
 import {
-  FLOOR_INK_ALPHA, FLOOR_INK_WIDTH_RATIO, INK_LIFE_MS, inkFrameIndex, SPLAT_ALPHA, splatSizePx,
+  FLOOR_INK_ALPHA, FLOOR_INK_WIDTH_RATIO, INK_LIFE_MS, INK_SHEETS, inkFrameIndex, SLASH_GHOST_ALPHA_RATIO,
+  SLASH_GHOST_LEAD_FRAMES, SLASH_GHOST_OFFSET_RATIO, SLASH_INK_ALPHA, slashInkWidthPx,
 } from './inkFlipbook';
 import { tryInkFrames, warmInkFrames } from './inkTextures';
 import { flareFrame, SLASH_ANGLE_RAD, SLASH_LENGTH_RATIO, SLASH_LIFE_MS, SLASH_SEED, slashFrame, slashHeightPx } from './killFx';
@@ -54,7 +55,7 @@ const DEADLINE_INSET_PX = 1;
 const FLOOR_GLOW_DISTANCE = 12;
 const FLOOR_GLOW_OUTER_STRENGTH = 3;
 const FLOOR_TEXTURE_SEED = 11;
-// Ink flipbooks (kill burst, floor impact) sit just in front of the flare and
+// Ink flipbooks (kill slash, floor impact) sit just in front of the flare and
 // the impact glow at +0.5, and behind the lapse glyph at +0.75 and everything
 // at the default 0: the words, the reveal, the slash.
 const INK_Z_INDEX = FLOOR_Z_INDEX + 0.6;
@@ -186,7 +187,7 @@ export class PixiStage {
     // silences the warm-up's duplicate rejection.
     void slashTexture().catch(() => undefined);
     tryFlareTexture();
-    warmInkFrames('splat');
+    warmInkFrames('slash');
     warmInkFrames('floor');
     this.unsubscribeSettings = subscribeSettings(() => {
       this.params = visualParams(getSettings().effects);
@@ -305,8 +306,9 @@ export class PixiStage {
   }
 
   /** Three things at once (second-pass spec §4.3): a brush slash drawn across
-   *  the word, an ink splatter that grows with combo tier (a burst of ink in
-   *  water with droplets thrown out of it), and a neon flare blooming behind.
+   *  the word (a hairline blade over a broad stroke of ink that glitches
+   *  apart), droplets thrown out of it that grow with combo tier, and a neon
+   *  flare blooming behind.
    *  Each is gated by its own visualParams number, so effects 'off' plays
    *  none of them — the word simply vanishes. Every 5th combo step adds a
    *  `×N!` flash (skipped at 'off': spec §5.1).
@@ -344,15 +346,26 @@ export class PixiStage {
         view.alpha = f.alpha * flareAlpha;
       });
     }
-    // The body of the splatter: turned and mirrored at random so the one
-    // simulated burst never reads as the same shape twice running.
-    this.pushInk('splat', SPLAT_ALPHA * inkAlpha, (ink) => {
+    // The body of the slash. Its glitch tears along horizontal bands, so the
+    // only turn that keeps it honest is a half one: the same stroke drawn
+    // from the other end. The neon fringe goes down first, under the ink.
+    const inkScale = slashInkWidthPx(wordPx, halfW, combo) / INK_SHEETS.slash.cellW;
+    const halfTurn = Math.random() < 0.5 ? Math.PI : 0;
+    const fringeDx = (Math.random() < 0.5 ? -1 : 1) * wordPx * SLASH_GHOST_OFFSET_RATIO;
+    this.pushInk('slash', SLASH_INK_ALPHA * SLASH_GHOST_ALPHA_RATIO * inkAlpha, (ghost) => {
+      ghost.anchor.set(0.5);
+      ghost.position.set(px + fringeDx, py);
+      ghost.tint = PALETTE.system;
+      ghost.blendMode = 'add';
+      ghost.scale.set(inkScale);
+      ghost.rotation = halfTurn;
+    }, SLASH_GHOST_LEAD_FRAMES);
+    this.pushInk('slash', SLASH_INK_ALPHA * inkAlpha, (ink) => {
       ink.anchor.set(0.5);
       ink.position.set(px, py);
       ink.tint = PALETTE.ink;
-      ink.scale.set(splatSizePx(wordPx, combo) / ink.texture.width);
-      if (Math.random() < 0.5) ink.scale.x = -ink.scale.x;
-      ink.rotation = Math.random() * Math.PI * 2;
+      ink.scale.set(inkScale);
+      ink.rotation = halfTurn;
     });
     if (slashAlpha > 0) {
       // Non-fatal, like the floor and the lock underline: a failed decode
@@ -638,17 +651,19 @@ export class PixiStage {
    *  over its life. `place` positions, sizes and tints it. Decoration: nothing
    *  plays at alpha 0 (effects 'off') or while the sheet is still decoding.
    *  The frames are shared, cached textures; updateFx destroys the sprite
-   *  without `texture: true`, which leaves them alone. */
-  private pushInk(clip: 'splat' | 'floor', alpha: number, place: (ink: Sprite) => void): void {
+   *  without `texture: true`, which leaves them alone. `leadFrames` runs this
+   *  copy that many frames ahead of the clock. */
+  private pushInk(clip: 'slash' | 'floor', alpha: number, place: (ink: Sprite) => void, leadFrames = 0): void {
     if (alpha <= 0) return;
     const frames = tryInkFrames(clip);
     if (frames === null) return;
-    const ink = new Sprite(frames[0]);
+    const last = frames.length - 1;
+    const ink = new Sprite(frames[Math.min(leadFrames, last)]);
     ink.zIndex = INK_Z_INDEX;
     ink.alpha = alpha;
     place(ink);
     this.pushFx(ink, INK_LIFE_MS[clip], (_view, t) => {
-      ink.texture = frames[inkFrameIndex(t, frames.length)];
+      ink.texture = frames[Math.min(inkFrameIndex(t, frames.length) + leadFrames, last)];
     });
   }
 

@@ -1,20 +1,24 @@
-"""Ink-in-water flipbooks for KanjiFall, simulated and rendered in Blender.
+"""Ink flipbooks for KanjiFall, made in Blender.
 
-Three clips come out of one gas-sim setup, each a greyscale-shaded RGBA
-flipbook the game tints with a palette token:
+Each clip is a greyscale-shaded RGBA flipbook the game tints with a palette
+token:
 
-  splat  a radial burst with trailing filaments   (kill)
+  slash  a brush stroke that glitches apart       (kill)
   floor  a plume striking the floor and spreading (word reaches the floor)
   bloom  a drop sinking and mushrooming           (acquisition ceremony)
+
+floor and bloom are ink in water, out of one gas-sim setup. slash is drawn:
+Grease Pencil bristles, authored in ink_slash.py.
 
 Run headless, one clip at a time:
 
   blender -b --factory-startup --python scripts/blender/ink_flipbooks.py -- \
-      --clip splat --quality final --stage bake,render,pack
+      --clip slash --quality final --stage bake,render,pack
 
-Stages: bake (Mantaflow cache) -> render (Cycles, one PNG per cell) ->
-pack (WebP sprite sheet + Pixi spritesheet JSON into public/fx/ink/).
-Intermediate caches and frames live in .cache/ink/ (gitignored).
+Stages: bake (Mantaflow cache; nothing to do for slash) -> render (one PNG
+per cell: Cycles for the sims, EEVEE for slash) -> pack (WebP sprite sheet +
+Pixi spritesheet JSON into public/fx/ink/). Intermediate caches and frames
+live in .cache/ink/ (gitignored).
 """
 
 import argparse
@@ -28,6 +32,9 @@ import sys
 import bpy
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ink_slash  # noqa: E402
+
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 WORK = os.path.join(REPO, ".cache", "ink")
 OUT = os.path.join(REPO, "public", "fx", "ink")
@@ -35,27 +42,24 @@ OUT = os.path.join(REPO, "public", "fx", "ink")
 FPS = 30
 
 # Per-quality knobs. `res` is Mantaflow's resolution along the domain's
-# longest axis; `cell` scales each clip's cell size.
+# longest axis; `cell` scales each sim clip's cell size; `supersample` is how
+# many times oversize the drawn clip is rendered before it is averaged down.
 QUALITY = {
-    "draft": dict(res=96, noise=False, samples=24, cell=0.5),
-    "mid": dict(res=144, noise=False, samples=32, cell=1.0),
-    "final": dict(res=224, noise=True, samples=192, cell=1.0),
-    # Higher base grid and no wavelet upres: slower to solve per voxel but
-    # keeps smooth sheets where upres noise would crumble them.
-    "final-smooth": dict(res=288, noise=False, samples=192, cell=1.0),
+    "draft": dict(res=96, noise=False, samples=24, cell=0.5, supersample=1),
+    "mid": dict(res=144, noise=False, samples=32, cell=1.0, supersample=2),
+    "final": dict(res=224, noise=True, samples=192, cell=1.0, supersample=4),
     # The bloom's domain is deep and its sim long; it is also shown large,
     # soft and faint, so a coarser grid costs nothing visible.
-    "final-soft": dict(res=176, noise=False, samples=192, cell=1.0),
+    "final-soft": dict(res=176, noise=False, samples=192, cell=1.0, supersample=4),
 }
 
 # Domain dims are metres (x, y, z); the camera looks down +Y, so y is depth
 # and the visible frame is x by z. `step` renders every Nth simulated frame.
 CLIPS = {
-    "splat": dict(
-        domain=(4.4, 1.0, 4.4), cell=(256, 256), sim_frames=40, first=2, step=2,
-        alpha=0.0, vorticity=0.12, dissolve=0, time_scale=1.0,
-        density_gain=70.0, play_fps=40, fade_in=0, fade_out=6,
-        anchor=(0.5, 0.5), floor_border=False, final_as="final-smooth",
+    # Drawn, not simulated: see ink_slash.py. Its cell count is its timeline.
+    "slash": dict(
+        drawn=True, cell=(512, 256), play_fps=50, fade_in=0, fade_out=5,
+        anchor=(0.5, 0.5),
     ),
     "floor": dict(
         domain=(6.0, 1.0, 2.25), cell=(512, 192), sim_frames=49, first=3, step=2,
@@ -172,38 +176,6 @@ def add_flow(obj, density=1.0, velocity=None, normal=0.0):
     if velocity is not None:
         fs.velocity_coord = velocity
     return fs
-
-
-def build_splat(seed):
-    """A hub puff plus a ring of uneven jets fired outward in the camera
-    plane. Each jet carries real momentum into the fluid, so it rolls up
-    into a mushroom head and drags a filament behind it."""
-    rng = random.Random(seed)
-    bpy.ops.mesh.primitive_ico_sphere_add(radius=0.14, subdivisions=3)
-    hub = bpy.context.object
-    hub.name = "SplatHub"
-    fs = add_flow(hub, density=1.0, normal=2.0)
-    fs.surface_distance = 1.0
-    key_inflow(fs, hub, 1, 3)
-    emitters = [hub]
-
-    count = 11
-    for i in range(count):
-        # Even spacing reads as a gear; jitter each jet inside its sector.
-        angle = (i + rng.uniform(-0.38, 0.38)) / count * math.tau
-        speed = rng.uniform(4.5, 10.5)
-        radius = rng.uniform(0.06, 0.1)
-        lean = rng.uniform(-0.12, 0.12)  # a little toward/away from camera
-        dx, dz = math.cos(angle), math.sin(angle)
-        bpy.ops.mesh.primitive_ico_sphere_add(
-            radius=radius, subdivisions=2, location=(dx * 0.2, 0.0, dz * 0.2))
-        jet = bpy.context.object
-        jet.name = f"SplatJet{i}"
-        fs = add_flow(jet, density=1.0, velocity=(dx * speed, lean * speed, dz * speed))
-        fs.surface_distance = 0.6
-        key_inflow(fs, jet, 1, rng.choice((4, 5, 6, 8)))
-        emitters.append(jet)
-    return emitters
 
 
 def build_floor(dims, seed):
@@ -386,6 +358,17 @@ def save_rgba(arr, path):
     bpy.data.images.remove(img)
 
 
+def save_png(arr, path):
+    h, w, _ = arr.shape
+    img = bpy.data.images.new("cell", w, h, alpha=True)
+    img.alpha_mode = "STRAIGHT"
+    img.pixels.foreach_set(np.ascontiguousarray(arr[::-1]).ravel())
+    img.filepath_raw = path
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+
+
 def edge_guard(w, h, anchor, band=0.1):
     """Alpha falloff over the outer `band` of the cell, so ink that reaches
     the frame fades out instead of ending on a hard sprite edge. A side the
@@ -495,13 +478,17 @@ def main():
     cache_dir = os.path.join(base, "cache")
     frames_dir = os.path.join(base, "frames")
 
-    if stages & {"bake", "render"}:
+    if CLIPS[clip].get("drawn"):
+        if "render" in stages:
+            if os.path.isdir(frames_dir):
+                shutil.rmtree(frames_dir)
+            ink_slash.render_frames(frames_dir, CLIPS[clip]["cell"], q["supersample"],
+                                    args.seed, load_rgba, save_png)
+    elif stages & {"bake", "render"}:
         scene = reset_scene()
         scene.frame_end = CLIPS[clip]["sim_frames"]
         dom = add_domain(clip, q, cache_dir)
-        if clip == "splat":
-            emitters = build_splat(args.seed)
-        elif clip == "floor":
+        if clip == "floor":
             emitters = build_floor(CLIPS[clip]["domain"], args.seed)
         else:
             emitters = build_bloom(CLIPS[clip]["domain"])

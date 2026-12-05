@@ -133,17 +133,20 @@ the bundled Yuji Syuku font and the colour tokens.
 
 ## Rebuilding the ink flipbooks (optional)
 
-The ink that bursts on a kill, rolls out along the floor on a miss and blooms
-behind a new word is real fluid, simulated and rendered in
-[Blender](https://www.blender.org) (5.3) and committed as three sprite sheets
-in `public/fx/ink/`. You only need this to change how the ink looks:
+The ink is made in [Blender](https://www.blender.org) (5.3) and committed as
+three sprite sheets in `public/fx/ink/`. The slash that cuts a word down and
+glitches apart is drawn, bristle by bristle, in Grease Pencil
+(`scripts/blender/ink_slash.py`); the ink that rolls out along the floor on a
+miss and blooms behind a new word is real fluid, simulated. You only need
+this to change how the ink looks:
 
 ```bash
-blender -b --factory-startup --python scripts/blender/ink_flipbooks.py -- --clip splat --quality final
+blender -b --factory-startup --python scripts/blender/ink_flipbooks.py -- --clip slash --quality final
 ```
 
-Run it once per clip (`splat`, `floor`, `bloom`); `--quality draft` is a
-twenty-second look at a change before the minutes-long final bake. The sheets
+Run it once per clip (`slash`, `floor`, `bloom`). The slash takes twenty
+seconds; for the two fluid clips `--quality draft` is a twenty-second look at
+a change before the minutes-long final bake. The sheets
 are greyscale ink with alpha, so their colour in the game is always a palette
 token. `npm run dev` serves a viewer at `/scripts/blender/ink-preview.html`.
 If a clip's frame count or cell size changes, update `INK_SHEETS` in

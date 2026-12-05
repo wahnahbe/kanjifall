@@ -28,7 +28,7 @@
 <body>
 <h1>Ink flipbooks</h1>
 <p>Each sheet is greyscale ink with alpha; the colour here is a palette token multiplied over it,
-   the way a Pixi tint would. Click a panel to replay it (the kill burst replays at a new angle).</p>
+   the way a Pixi tint would. Click a panel to replay it (the kill slash replays from either end).</p>
 <div class="bar">
   <span>tint</span>
   <button data-tint="#f6f1e6" aria-pressed="true">ink</button>
@@ -41,7 +41,7 @@
 <div class="grid" id="grid"></div>
 <script type="module">
 const CLIPS = [
-  { name: 'splat', label: 'Kill burst', view: [360, 360], scale: 1.1, at: [0.5, 0.5], spin: true },
+  { name: 'slash', label: 'Kill slash', view: [560, 300], scale: 1.0, at: [0.5, 0.5], spin: true },
   { name: 'floor', label: 'Floor impact', view: [560, 260], scale: 1.0, at: [0.5, 0.86], floor: true },
   { name: 'bloom', label: 'Ceremony bloom', view: [420, 420], scale: 1.05, at: [0.5, 0.5], hold: true },
 ];
@@ -54,7 +54,7 @@ async function load(clip) {
   img.src = `/fx/ink/${data.meta.image}?t=${Date.now()}`;
   await img.decode();
   const frames = data.animations[`ink-${clip.name}`].map((k) => data.frames[k]);
-  return { ...clip, data, img, frames, start: performance.now(), angle: 0, flip: 1 };
+  return { ...clip, data, img, frames, start: performance.now(), angle: 0 };
 }
 
 function mount(c) {
@@ -73,7 +73,7 @@ function mount(c) {
   scratch.height = h;
   canvas.addEventListener('click', () => {
     c.start = performance.now();
-    if (c.spin) { c.angle = Math.random() * Math.PI * 2; c.flip = Math.random() < 0.5 ? -1 : 1; }
+    if (c.spin) c.angle = Math.random() < 0.5 ? Math.PI : 0;
   });
   return { ...c, canvas, scratch, dpr, state: c };
 }
@@ -91,7 +91,7 @@ function draw(m, now) {
   let age = now - c.start;
   if (age > life + gap) {
     c.start = now; age = 0;
-    if (m.spin) { c.angle = Math.random() * Math.PI * 2; c.flip = Math.random() < 0.5 ? -1 : 1; }
+    if (m.spin) c.angle = Math.random() < 0.5 ? Math.PI : 0;
   }
   // rAF's timestamp can trail the performance.now() a replay was stamped with.
   const idx = Math.max(0, Math.floor((age / life) * n));
@@ -119,7 +119,7 @@ function draw(m, now) {
   const dh = h * m.scale;
   ctx.save();
   ctx.translate(cx, cy);
-  if (m.spin) { ctx.rotate(c.angle); ctx.scale(c.flip, 1); }
+  if (m.spin) ctx.rotate(c.angle);
   ctx.drawImage(m.scratch, -dw * f.anchor.x, -dh * f.anchor.y, dw, dh);
   ctx.restore();
 }
