@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ink flipbooks</title>
+<!-- Dev-only viewer for public/fx/ink/. Open through the Vite dev server:
+     /scripts/blender/ink-preview.html. Not part of the build. -->
+<style>
+  :root { --ground: #070910; --ink: #f6f1e6; --dim: #a8b0c4; --system: #00e5ff; --danger: #ff2a3c; --line: #1b2433; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px 48px; background: var(--ground); color: var(--ink);
+         font: 14px/1.5 ui-monospace, "IBM Plex Mono", monospace; }
+  h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; letter-spacing: 0.04em; }
+  p { color: var(--dim); margin: 0 0 20px; max-width: 70ch; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin-bottom: 24px; }
+  .bar span { color: var(--dim); }
+  button { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line);
+           padding: 4px 12px; cursor: pointer; }
+  button[aria-pressed="true"] { border-color: var(--system); color: var(--system); }
+  .grid { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  figure { margin: 0; }
+  canvas { display: block; width: 100%; height: auto; border: 1px solid var(--line); cursor: pointer; }
+  figcaption { color: var(--dim); margin-top: 8px; }
+  figcaption b { color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Ink flipbooks</h1>
+<p>Each sheet is greyscale ink with alpha; the colour here is a palette token multiplied over it,
+   the way a Pixi tint would. Click a panel to replay it (the kill burst replays at a new angle).</p>
+<div class="bar">
+  <span>tint</span>
+  <button data-tint="#f6f1e6" aria-pressed="true">ink</button>
+  <button data-tint="#00e5ff" aria-pressed="false">system</button>
+  <button data-tint="#ff2a3c" aria-pressed="false">danger</button>
+  <span>speed</span>
+  <button data-speed="1" aria-pressed="true">1×</button>
+  <button data-speed="0.25" aria-pressed="false">¼×</button>
+</div>
+<div class="grid" id="grid"></div>
+<script type="module">
+const CLIPS = [
+  { name: 'splat', label: 'Kill burst', view: [360, 360], scale: 1.1, at: [0.5, 0.5], spin: true },
+  { name: 'floor', label: 'Floor impact', view: [560, 260], scale: 1.0, at: [0.5, 0.86], floor: true },
+  { name: 'bloom', label: 'Ceremony bloom', view: [420, 420], scale: 1.05, at: [0.5, 0.5], hold: true },
+];
+let tint = '#f6f1e6';
+let speed = 1;
+
+async function load(clip) {
+  const data = await (await fetch(`/fx/ink/ink-${clip.name}.json`)).json();
+  const img = new Image();
+  img.src = `/fx/ink/${data.meta.image}?t=${Date.now()}`;
+  await img.decode();
+  const frames = data.animations[`ink-${clip.name}`].map((k) => data.frames[k]);
+  return { ...clip, data, img, frames, start: performance.now(), angle: 0, flip: 1 };
+}
+
+function mount(c) {
+  const fig = document.createElement('figure');
+  const canvas = document.createElement('canvas');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = c.view[0] * dpr;
+  canvas.height = c.view[1] * dpr;
+  const cap = document.createElement('figcaption');
+  const { w, h } = c.frames[0].frame;
+  cap.innerHTML = `<b>${c.label}</b> · ${c.frames.length} frames · ${w}×${h} · ${c.data.meta.fps} fps`;
+  fig.append(canvas, cap);
+  document.getElementById('grid').append(fig);
+  const scratch = document.createElement('canvas');
+  scratch.width = w;
+  scratch.height = h;
+  canvas.addEventListener('click', () => {
+    c.start = performance.now();
+    if (c.spin) { c.angle = Math.random() * Math.PI * 2; c.flip = Math.random() < 0.5 ? -1 : 1; }
+  });
+  return { ...c, canvas, scratch, dpr, state: c };
+}
+
+function draw(m, now) {
+  const c = m.state;
+  const ctx = m.canvas.getContext('2d');
+  const [vw, vh] = m.view;
+  ctx.setTransform(m.dpr, 0, 0, m.dpr, 0, 0);
+  ctx.fillStyle = '#070910';
+  ctx.fillRect(0, 0, vw, vh);
+  const n = m.frames.length;
+  const life = (n / m.data.meta.fps) * 1000 / speed;
+  const gap = m.hold ? 1400 : 500;
+  let age = now - c.start;
+  if (age > life + gap) {
+    c.start = now; age = 0;
+    if (m.spin) { c.angle = Math.random() * Math.PI * 2; c.flip = Math.random() < 0.5 ? -1 : 1; }
+  }
+  // rAF's timestamp can trail the performance.now() a replay was stamped with.
+  const idx = Math.max(0, Math.floor((age / life) * n));
+  const cx = vw * m.at[0];
+  const cy = vh * m.at[1];
+  if (m.floor) {
+    ctx.fillStyle = '#00e5ff';
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(0, cy, vw, 2);
+    ctx.globalAlpha = 1;
+  }
+  if (idx >= n && !(m.hold && m.data.meta.endsEmpty === false)) return;
+  const f = m.frames[Math.min(idx, n - 1)];
+  const { x, y, w, h } = f.frame;
+  // Tint: draw the cell, multiply the colour in, then cut back to the cell's alpha.
+  const s = m.scratch.getContext('2d');
+  s.globalCompositeOperation = 'copy';
+  s.drawImage(m.img, x, y, w, h, 0, 0, w, h);
+  s.globalCompositeOperation = 'multiply';
+  s.fillStyle = tint;
+  s.fillRect(0, 0, w, h);
+  s.globalCompositeOperation = 'destination-in';
+  s.drawImage(m.img, x, y, w, h, 0, 0, w, h);
+  const dw = w * m.scale;
+  const dh = h * m.scale;
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (m.spin) { ctx.rotate(c.angle); ctx.scale(c.flip, 1); }
+  ctx.drawImage(m.scratch, -dw * f.anchor.x, -dh * f.anchor.y, dw, dh);
+  ctx.restore();
+}
+
+const mounted = (await Promise.all(CLIPS.map(load))).map(mount);
+function tick(now) { for (const m of mounted) draw(m, now); requestAnimationFrame(tick); }
+requestAnimationFrame(tick);
+
+for (const b of document.querySelectorAll('button')) {
+  b.addEventListener('click', () => {
+    const key = b.dataset.tint ? 'tint' : 'speed';
+    for (const o of document.querySelectorAll(`button[data-${key}]`)) o.setAttribute('aria-pressed', String(o === b));
+    if (key === 'tint') tint = b.dataset.tint; else speed = Number(b.dataset.speed);
+  });
+}
+</script>
+</body>
+</html>

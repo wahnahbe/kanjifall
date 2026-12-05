@@ -12,6 +12,10 @@ import { approachProgress, deadlineFlickerAlpha, DEADLINE_FLICKER_LIFE_MS, impac
 import { loadBrushTexture } from './brushStroke';
 import { buildFilters, filterKinds } from './filters';
 import { tryFlareTexture } from './flareTexture';
+import {
+  FLOOR_INK_ALPHA, FLOOR_INK_WIDTH_RATIO, INK_LIFE_MS, inkFrameIndex, SPLAT_ALPHA, splatSizePx,
+} from './inkFlipbook';
+import { tryInkFrames, warmInkFrames } from './inkTextures';
 import { flareFrame, SLASH_ANGLE_RAD, SLASH_LENGTH_RATIO, SLASH_LIFE_MS, SLASH_SEED, slashFrame, slashHeightPx } from './killFx';
 import { LAPSE_TAG_RATIO, LIGHT_FLICKER_LIFE_MS, lightFlickerFrame, RELIT_LABEL, revealLayout, type RevealLayout } from './light';
 import { buildLightGlyph, type LightGlyph } from './lightGlyph';
@@ -50,6 +54,10 @@ const DEADLINE_INSET_PX = 1;
 const FLOOR_GLOW_DISTANCE = 12;
 const FLOOR_GLOW_OUTER_STRENGTH = 3;
 const FLOOR_TEXTURE_SEED = 11;
+// Ink flipbooks (kill burst, floor impact) sit just in front of the flare and
+// the impact glow at +0.5, and behind the lapse glyph at +0.75 and everything
+// at the default 0: the words, the reveal, the slash.
+const INK_Z_INDEX = FLOOR_Z_INDEX + 0.6;
 // Miss-reveal underline (spec §5.4) — a flat rect, not a texture: see
 // spawnReveal()'s doc comment for why this one skips the brush-stroke treatment.
 const MISS_UNDERLINE_GAP_PX = 4;
@@ -178,6 +186,8 @@ export class PixiStage {
     // silences the warm-up's duplicate rejection.
     void slashTexture().catch(() => undefined);
     tryFlareTexture();
+    warmInkFrames('splat');
+    warmInkFrames('floor');
     this.unsubscribeSettings = subscribeSettings(() => {
       this.params = visualParams(getSettings().effects);
       this.applyFilters();
@@ -295,10 +305,11 @@ export class PixiStage {
   }
 
   /** Three things at once (second-pass spec §4.3): a brush slash drawn across
-   *  the word, an ink-droplet splatter that grows with combo tier, and a neon
-   *  flare blooming behind. Each is gated by its own visualParams number, so
-   *  effects 'off' plays none of them — the word simply vanishes. Every 5th
-   *  combo step adds a `×N!` flash (skipped at 'off': spec §5.1).
+   *  the word, an ink splatter that grows with combo tier (a burst of ink in
+   *  water with droplets thrown out of it), and a neon flare blooming behind.
+   *  Each is gated by its own visualParams number, so effects 'off' plays
+   *  none of them — the word simply vanishes. Every 5th combo step adds a
+   *  `×N!` flash (skipped at 'off': spec §5.1).
    *
    *  Clearing a dark word is a relit kill (lapse spec §6.3). Today's kill plays
    *  first and unchanged, nothing deferred, and then the light comes on over
@@ -316,7 +327,7 @@ export class PixiStage {
     const sprite = this.sprites.get(word.instanceId);
     const halfW = sprite?.halfWidth ?? 0;
     const wordPx = sprite?.wordPx ?? this.scale.wordPx;
-    const { slashAlpha, flareAlpha } = this.params;
+    const { slashAlpha, flareAlpha, inkAlpha } = this.params;
 
     // tryFlareTexture() never throws: a missing 2D context costs the flare,
     // never the kill (it logs once and returns null).
@@ -333,6 +344,16 @@ export class PixiStage {
         view.alpha = f.alpha * flareAlpha;
       });
     }
+    // The body of the splatter: turned and mirrored at random so the one
+    // simulated burst never reads as the same shape twice running.
+    this.pushInk('splat', SPLAT_ALPHA * inkAlpha, (ink) => {
+      ink.anchor.set(0.5);
+      ink.position.set(px, py);
+      ink.tint = PALETTE.ink;
+      ink.scale.set(splatSizePx(wordPx, combo) / ink.texture.width);
+      if (Math.random() < 0.5) ink.scale.x = -ink.scale.x;
+      ink.rotation = Math.random() * Math.PI * 2;
+    });
     if (slashAlpha > 0) {
       // Non-fatal, like the floor and the lock underline: a failed decode
       // costs the slash, never the kill — and must not surface as an
@@ -389,7 +410,8 @@ export class PixiStage {
 
   /** Reveal the answer where the word landed (spec §3.1: miss is a learning
    *  moment), then the miss in the ink/neon grammar (second-pass spec §4.3): a
-   *  vermillion splash, an impact glow along the floor, the deadline's
+   *  vermillion splash (ink striking the floor and rolling out along it, with
+   *  droplets thrown up), an impact glow along the floor, the deadline's
    *  flicker, and a 2px jolt. The reveal text is state and always plays; every
    *  other part is gated by its own visualParams number.
    *
@@ -420,8 +442,16 @@ export class PixiStage {
     const killY = this.app.screen.height * FLOOR_Y_RATIO;
     // Splash: vermillion droplets thrown up from the impact point.
     this.particles.splash(px, killY);
+    const { impactAlpha, inkAlpha, shakePx, flicker } = this.params;
+    // The stage ends at the kill line, so the ink stands on it, bottom-anchored.
+    this.pushInk('floor', FLOOR_INK_ALPHA * inkAlpha, (ink) => {
+      ink.anchor.set(0.5, 1);
+      ink.position.set(px, killY);
+      ink.tint = PALETTE.danger;
+      ink.scale.set((wordPx * FLOOR_INK_WIDTH_RATIO) / ink.texture.width);
+      if (Math.random() < 0.5) ink.scale.x = -ink.scale.x;
+    });
     // Impact glow along the floor.
-    const { impactAlpha, shakePx, flicker } = this.params;
     const impactTex = impactAlpha > 0 ? tryFlareTexture() : null;
     if (impactTex !== null) {
       const impact = new Sprite(impactTex);
@@ -602,6 +632,24 @@ export class PixiStage {
     const glyph = buildLightGlyph(this.displayFor(word), wordPx, resolution, this.params);
     glyph.view.position.set(word.x * this.app.screen.width, Math.min(word.y, 0.95) * this.app.screen.height);
     return glyph;
+  }
+
+  /** Plays an ink flipbook once: one sprite stepped through the clip's frames
+   *  over its life. `place` positions, sizes and tints it. Decoration: nothing
+   *  plays at alpha 0 (effects 'off') or while the sheet is still decoding.
+   *  The frames are shared, cached textures; updateFx destroys the sprite
+   *  without `texture: true`, which leaves them alone. */
+  private pushInk(clip: 'splat' | 'floor', alpha: number, place: (ink: Sprite) => void): void {
+    if (alpha <= 0) return;
+    const frames = tryInkFrames(clip);
+    if (frames === null) return;
+    const ink = new Sprite(frames[0]);
+    ink.zIndex = INK_Z_INDEX;
+    ink.alpha = alpha;
+    place(ink);
+    this.pushFx(ink, INK_LIFE_MS[clip], (_view, t) => {
+      ink.texture = frames[inkFrameIndex(t, frames.length)];
+    });
   }
 
   /** Like spawnFx, for a ready-made display object instead of a label. */

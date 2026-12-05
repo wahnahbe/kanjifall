@@ -552,7 +552,18 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 }
 .profile-form select:focus-visible { outline: 2px solid var(--color-system); outline-offset: 2px; }
 
-.ceremony { gap: var(--space-2); }
+/* isolation: the bloom sits at z-index -1, and without a stacking context of
+   its own that would put it under the overlay's own background. */
+.ceremony { gap: var(--space-2); isolation: isolate; }
+/* The ink bloom behind a new word (InkBloom.tsx). One flipbook cell, stretched;
+   the drop enters at the top of the square and blooms around the word. */
+.ceremony-bloom {
+  position: absolute; left: 50%; top: 46%; z-index: -1;
+  width: min(86vh, 92vw); height: auto; aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  opacity: var(--ink-alpha, 0); pointer-events: none;
+  animation: ceremony-bloom-in var(--duration-bleed) ease-out;
+}
 .ceremony-label {
   font-family: var(--font-display); color: var(--color-system);
   letter-spacing: var(--tracking-label); text-transform: uppercase; font-size: var(--text-xs);
@@ -571,6 +582,9 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 .ceremony-buffer.rejected { color: var(--color-danger); animation: ceremony-shake 220ms ease-in-out; }
 .ceremony-credit { color: var(--color-ink-faint); font-size: var(--text-2xs); margin-top: var(--space-3); }
 
+@keyframes ceremony-bloom-in {
+  from { opacity: 0; }
+}
 @keyframes ceremony-arrive {
   from { transform: scale(0.82); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
