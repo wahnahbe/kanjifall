@@ -179,7 +179,8 @@ One small module holds what the page knows:
 - On every read, entries found under `kd.outbox.v1` are moved in with
   `databaseId: null`, keeping their own order, and the old key is removed
   once the new one is safely written. Unreadable `v1` content is ignored and
-  left alone.
+  left alone, and so is a `v1` that holds no entries.
+- A stored element that is not an object is ignored.
 - Corrupt or unavailable storage behaves as it does today.
 
 ### Draining
@@ -249,6 +250,4 @@ Noticed by the PR 9 session, still true, and outside this change:
 - A drain reads the queue once and writes back its own copy, so an entry the
   recorder pushes while a drain is in flight is overwritten.
 - Under React StrictMode in dev the boot drain runs twice at once.
-- A `null` or non-object element in the stored array makes a replay throw,
-  which counts as transient.
 - The "getItem throws" test in `outbox.test.ts` leaks its spy when it fails.

@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import type { CreateRun, EventsBatch, FinalizeRun } from '../../shared/api';
 import { drainOutbox, pushOutbox, type OutboxEntry } from '../outbox';
 
-const STORAGE_KEY = 'kd.outbox.v1';
+const STORAGE_KEY = 'kd.outbox.v2';
+/** Where the queue lived before entries carried a database stamp. */
+const LEGACY_KEY = 'kd.outbox.v1';
 
 function readStored(): OutboxEntry[] {
   const raw = localStorage.getItem(STORAGE_KEY);
@@ -336,5 +338,146 @@ describe('drainOutbox with a permanently rejected entry', () => {
       '/api/runs/run-1/events',
       '/api/runs/run-1',
     ]);
+  });
+});
+
+describe('the per-database cap', () => {
+  let warn: MockInstance<typeof console.warn>;
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => warn.mockRestore());
+
+  // Leftovers for a database that is away (a deleted test database, say)
+  // must never push out entries for the one being played against.
+  it('counts only entries for the same database', () => {
+    const theirs = Array.from({ length: 50 }, (_, i) => queued('events', `b-${i}`, {}, 'db-b'));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(theirs));
+    for (let i = 0; i < 50; i += 1) pushOutbox(queued('events', `a-${i}`, {}, 'db-a'));
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(readStored()).toHaveLength(100);
+
+    pushOutbox(queued('events', 'a-50', {}, 'db-a'));
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('dropped 1 oldest entry'));
+    const stored = readStored();
+    expect(stored.filter((e) => e.databaseId === 'db-b')).toEqual(theirs);
+    const mine = stored.filter((e) => e.databaseId === 'db-a').map((e) => e.runId);
+    expect(mine).toHaveLength(50);
+    expect(mine[0]).toBe('a-1'); // a-0, the oldest of its own group, made room
+    expect(mine[49]).toBe('a-50');
+  });
+
+  it('unstamped entries are a group of their own', () => {
+    const seeded = [
+      ...Array.from({ length: 50 }, (_, i) => queued('events', `u-${i}`, {})),
+      queued('events', 'a-0', {}, 'db-a'),
+    ];
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
+
+    pushOutbox(queued('events', 'u-50', {}));
+
+    const runIds = readStored().map((e) => e.runId);
+    expect(runIds).toHaveLength(51);
+    expect(runIds).not.toContain('u-0');
+    expect(runIds).toContain('u-1');
+    expect(runIds).toContain('u-50');
+    expect(runIds).toContain('a-0');
+  });
+});
+
+describe('entries left under kd.outbox.v1', () => {
+  // The old shape: no databaseId at all.
+  const oldCreateRun = { kind: 'createRun', runId: 'run-old', payload: createRunPayload };
+  const oldEvents = { kind: 'events', runId: 'run-old', payload: eventsPayload };
+
+  it('are moved in unstamped, ahead of newer entries, and the old key is removed', () => {
+    localStorage.setItem(LEGACY_KEY, JSON.stringify([oldCreateRun, oldEvents]));
+    const newer = queued('events', 'run-1', eventsPayload, 'db-a');
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([newer]));
+
+    pushOutbox(queued('finalize', 'run-1', finalizePayload, 'db-a'));
+
+    expect(readStored()).toEqual([
+      queued('createRun', 'run-old', createRunPayload),
+      queued('events', 'run-old', eventsPayload),
+      newer,
+      queued('finalize', 'run-1', finalizePayload, 'db-a'),
+    ]);
+    expect(localStorage.getItem(LEGACY_KEY)).toBeNull();
+  });
+
+  // '[]' is what the old code leaves behind after a full drain, so it is the
+  // usual state of the old key. Older code may still be using it.
+  it('an empty v1 array is left alone and nothing is written', async () => {
+    localStorage.setItem(LEGACY_KEY, '[]');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
+
+    await drainOutbox();
+
+    const writes = setItem.mock.calls.length + removeItem.mock.calls.length;
+    setItem.mockRestore();
+    removeItem.mockRestore();
+    expect(writes).toBe(0);
+    expect(localStorage.getItem(LEGACY_KEY)).toBe('[]');
+  });
+
+  it('unreadable v1 content is ignored and left alone', () => {
+    localStorage.setItem(LEGACY_KEY, '{nope');
+
+    pushOutbox(queued('events', 'run-1', eventsPayload, 'db-a'));
+
+    expect(readStored()).toEqual([queued('events', 'run-1', eventsPayload, 'db-a')]);
+    expect(localStorage.getItem(LEGACY_KEY)).toBe('{nope');
+  });
+
+  // Moving is copy-then-delete. If the copy cannot be saved (storage full),
+  // the originals must stay exactly where they were.
+  it('v1 keeps its entries when the new key cannot be written', async () => {
+    const legacy = JSON.stringify([oldEvents]);
+    localStorage.setItem(LEGACY_KEY, legacy);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    fetchMock.mockResolvedValue(ok());
+
+    await drainOutbox();
+
+    setItem.mockRestore();
+    warn.mockRestore();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(localStorage.getItem(LEGACY_KEY)).toBe(legacy);
+  });
+});
+
+describe('reading what is stored', () => {
+  it('a stored entry with no databaseId reads as unstamped', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([{ kind: 'events', runId: 'run-0', payload: eventsPayload }]),
+    );
+
+    pushOutbox(queued('finalize', 'run-1', finalizePayload, 'db-a'));
+
+    expect(readStored()[0]).toEqual(queued('events', 'run-0', eventsPayload));
+  });
+
+  // Hand-edited or half-written storage. One bad element must not stop the
+  // real entries around it from being sent.
+  it('elements that are not objects are ignored', async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([null, 7, 'x', [], queued('events', 'run-1', eventsPayload)]),
+    );
+    fetchMock.mockResolvedValue(ok());
+
+    const result = await drainOutbox();
+
+    expect(result.drained).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(readStored()).toEqual([]);
   });
 });
