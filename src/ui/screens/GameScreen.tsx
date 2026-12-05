@@ -17,6 +17,8 @@ interface GameScreenProps {
   tierAdvance: string | null;
   /** Forwarded straight to ResultsScreen: the session-wide revenge pool. */
   revengePool: readonly RevengePoolEntry[];
+  /** Forwarded straight to Hud: the last word won, shown in the buffer flanks. */
+  lastWon?: Card | null;
   onIntroduced: (cardId: string) => void;
   onIntroComplete: () => void;
   onRevenge: (pool: Card[]) => void;
@@ -25,7 +27,7 @@ interface GameScreenProps {
 }
 
 export function GameScreen({
-  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, onIntroduced, onIntroComplete,
+  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, onIntroduced, onIntroComplete,
   onRevenge, onPlayAgain, onTitle,
 }: GameScreenProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -61,7 +63,7 @@ export function GameScreen({
   return (
     <div className="game-screen" ref={rootRef} data-testid="game-screen">
       <div className="pixi-host" ref={hostRef} />
-      <Hud snapshot={snapshot} waveLabelHidden={snapshot.status === 'waveIntro'} />
+      <Hud snapshot={snapshot} waveLabelHidden={snapshot.status === 'waveIntro'} lastWon={lastWon} />
       <ImeWarning />
       {snapshot.status === 'playing' && planNotice !== null && (
         <p className="plan-notice" data-testid="plan-notice">{planNotice}</p>

@@ -67,20 +67,22 @@ async function waitForAirborneOrWaveEnd(page: Page): Promise<void> {
 
 /** Types the current oldest airborne word's reading and submits it. Caller
  *  must already know one is available (see waitForAirborneOrWaveEnd). */
-async function killFirstAirborneWord(page: Page): Promise<void> {
+async function killFirstAirborneWord(page: Page): Promise<string> {
   const reading = await page.evaluate(() => window.__kotoba!.snapshot().firstAirborneReading!);
   await page.keyboard.type(toRomaji(reading), { delay: 30 });
   await page.keyboard.press('Enter');
+  return reading;
 }
 
-async function dismissIntroAndKillFirstWord(page: Page) {
+async function dismissIntroAndKillFirstWord(page: Page): Promise<string> {
   // Wave intro comes first (spec §3.6): the acquisition ceremony pauses the
   // wave until every new card has been typed through (or escaped past).
   await clearCeremony(page);
 
   await waitForAirborneOrWaveEnd(page);
-  await killFirstAirborneWord(page);
+  const reading = await killFirstAirborneWord(page);
   await expect(page.getByTestId('score')).not.toHaveText('0');
+  return reading;
 }
 
 /**
@@ -114,7 +116,11 @@ test('reading mode: intro → dismiss → type reading → kill scores', async (
   const before = (await (await page.request.get('/api/plan?pool=n5')).json()) as PlanResponse;
   expect(before.seenCards).toHaveLength(0); // globalSetup wiped the e2e DB
 
-  await dismissIntroAndKillFirstWord(page);
+  const reading = await dismissIntroAndKillFirstWord(page);
+
+  // The word just won stays in the buffer flanks until the next correct answer.
+  await expect(page.getByTestId('flank-reading')).toHaveText(reading);
+  await expect(page.getByTestId('flank-gloss')).not.toHaveText('');
 
   // spec §8: "assert ... the attempt row exists in the DB." A single kill
   // only buffers the attempt in memory; clearing the rest of wave 1 fires
