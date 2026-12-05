@@ -30,3 +30,11 @@ data/raw/
 *.njsproj
 *.sln
 *.sw?
+
+# Blender sim caches and per-frame renders (scripts/blender/), and the noise
+# tile Mantaflow drops in the working directory when it bakes turbulence
+.cache/
+waveletNoiseTile.bin
+
+# Blender imports ink_slash.py as a module when it builds the flipbooks.
+__pycache__/

@@ -3,6 +3,7 @@ import { sfx } from '../../audio/sfx';
 import { InputBuffer } from '../../engine/InputBuffer';
 import { matchesReading } from '../../engine/matcher';
 import type { Card } from '../../engine/types';
+import { InkBloom } from '../InkBloom';
 
 interface AcquisitionCeremonyProps {
   cards: Card[];
@@ -87,6 +88,8 @@ export function AcquisitionCeremony({ cards, onIntroduced, onComplete }: Acquisi
 
   return (
     <div className="overlay ceremony" data-testid="ceremony">
+      {/* Keyed by word: each new word gets its own drop of ink. */}
+      <InkBloom key={card.id} />
       <p className="ceremony-label">New word</p>
       <p className="ceremony-word">{card.kanji ?? card.kana[0]}</p>
       <p className="ceremony-reading" data-testid="ceremony-reading">{card.kana[0]}</p>

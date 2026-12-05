@@ -38,6 +38,8 @@ export interface VisualParams {
   swellAlpha: number;
   /** Miss impact glow, 0..1 (§4.3). */
   impactAlpha: number;
+  /** Ink flipbooks: kill burst, floor impact, ceremony bloom, 0..1. */
+  inkAlpha: number;
   /** Miss screen-shake jitter, px (§4.3). */
   shakePx: number;
   /** Screen transition blur radius, px (§4.4). */
@@ -51,17 +53,17 @@ export interface VisualParams {
 const FULL: VisualParams = Object.freeze({
   chromaticSplitPx: 1.4, haloAlpha: 1, glowAlpha: 1, grainAlpha: 1, atmosphereAlpha: 1, drift: 1,
   spawnBlurPx: 8, bleed: 1, flicker: 1, slashAlpha: 1, flareAlpha: 1, approachTintAlpha: 1, swellAlpha: 1,
-  impactAlpha: 1, shakePx: 2, transitionBlurPx: 12, transitionMs: MOTION.transitionMs, waveBeat: 'centre',
+  impactAlpha: 1, inkAlpha: 1, shakePx: 2, transitionBlurPx: 12, transitionMs: MOTION.transitionMs, waveBeat: 'centre',
 });
 const REDUCED: VisualParams = Object.freeze({
   chromaticSplitPx: 0, haloAlpha: 0.5, glowAlpha: 0.5, grainAlpha: 0.5, atmosphereAlpha: 0.5, drift: 0,
   spawnBlurPx: 0, bleed: 1, flicker: 0, slashAlpha: 1, flareAlpha: 0.5, approachTintAlpha: 1, swellAlpha: 0,
-  impactAlpha: 0.5, shakePx: 0, transitionBlurPx: 0, transitionMs: MOTION.transitionMs, waveBeat: 'fade',
+  impactAlpha: 0.5, inkAlpha: 0.5, shakePx: 0, transitionBlurPx: 0, transitionMs: MOTION.transitionMs, waveBeat: 'fade',
 });
 const OFF: VisualParams = Object.freeze({
   chromaticSplitPx: 0, haloAlpha: 0, glowAlpha: 0, grainAlpha: 0, atmosphereAlpha: 0, drift: 0,
   spawnBlurPx: 0, bleed: 0, flicker: 0, slashAlpha: 0, flareAlpha: 0, approachTintAlpha: 0, swellAlpha: 0,
-  impactAlpha: 0, shakePx: 0, transitionBlurPx: 0, transitionMs: MOTION.fastMs, waveBeat: 'slot',
+  impactAlpha: 0, inkAlpha: 0, shakePx: 0, transitionBlurPx: 0, transitionMs: MOTION.fastMs, waveBeat: 'slot',
 });
 
 export function visualParams(effects: Settings['effects']): VisualParams {
