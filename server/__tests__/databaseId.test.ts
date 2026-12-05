@@ -1,6 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import { afterEach, describe, expect, it } from 'vitest';
-import { connect } from '../db/connect';
+import type { Hono } from 'hono';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { CreateRun, EventsBatch } from '../../src/shared/api';
+import { buildApp } from '../app';
+import { DbOpenError, connect, type DbHandle } from '../db/connect';
 import { makeTestDb } from '../testDb';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -59,5 +63,54 @@ describe('database identity', () => {
     expect(second.databaseId).not.toBe(first);
 
     expect(reopen(t, second).databaseId).toBe(second.databaseId);
+  });
+});
+
+describe('the api names its database', () => {
+  let handle: DbHandle;
+  let app: Hono;
+  let run: CreateRun;
+  let batch: EventsBatch;
+
+  const jsonRequest = (body: unknown) => ({
+    method: 'POST',
+    body: JSON.stringify(body),
+    headers: { 'content-type': 'application/json' },
+  });
+
+  beforeEach(() => {
+    handle = testDb().handle;
+    app = buildApp(handle);
+    run = {
+      id: randomUUID(), startedAt: 1_700_000_000_000, mode: 'reading', pool: 'n5',
+      appVersion: '1.0.0', listVersion: 'v1',
+    };
+    batch = { batchId: randomUUID(), attempts: [], wrongSubmits: [], introductions: [] };
+  });
+
+  it.each([
+    ['a 200', () => app.request('/api/health'), 200],
+    ['a 201', () => app.request('/api/runs', jsonRequest(run)), 201],
+    ['a 400', () => app.request('/api/runs', jsonRequest({})), 400],
+    ['a 404 from a route', () => app.request(`/api/runs/${randomUUID()}/events`, jsonRequest(batch)), 404],
+    ['a 404 for an unknown path', () => app.request('/api/nope'), 404],
+  ])('%s carries X-Kotoba-Db', async (_name, send, status) => {
+    const res = await send();
+    expect(res.status).toBe(status);
+    expect(res.headers.get('X-Kotoba-Db')).toBe(handle.databaseId);
+  });
+
+  it('GET /api/health returns databaseId in its body', async () => {
+    const res = await app.request('/api/health');
+    const body = (await res.json()) as { databaseId: string };
+    expect(body.databaseId).toBe(handle.databaseId);
+  });
+
+  // No database could be opened, so there is no identity to give: a client
+  // must read this answer as "no database here", not as some database.
+  it('the could-not-open app sends no id', async () => {
+    const res = await buildApp(new DbOpenError('x.db', new Error('locked'))).request('/api/health');
+    expect(res.status).toBe(503);
+    expect(res.headers.get('X-Kotoba-Db')).toBeNull();
   });
 });

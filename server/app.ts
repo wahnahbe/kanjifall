@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { sql } from 'drizzle-orm';
+import { DATABASE_ID_HEADER } from '../src/shared/api';
 import { DbOpenError, type DbHandle } from './db/connect';
 import { listsRoutes } from './routes/lists';
 import { planRoutes } from './routes/plan';
@@ -20,9 +21,18 @@ export function buildApp(handle: DbHandle | DbOpenError): Hono {
     return app;
   }
 
+  // Every answer says which database gave it, whatever its status: the
+  // browser's outbox replays a queued write only into the database it was
+  // queued for, and a 404 means "unknown run" only for the database that
+  // said it. The could-not-open app above has no database and names none.
+  app.use('/api/*', async (c, next) => {
+    await next();
+    c.header(DATABASE_ID_HEADER, handle.databaseId);
+  });
+
   app.get('/api/health', (c) => {
     const row = handle.db.get<{ n: number }>(sql`SELECT COUNT(*) AS n FROM cards`);
-    return c.json({ ok: true, cards: row?.n ?? 0 });
+    return c.json({ ok: true, cards: row?.n ?? 0, databaseId: handle.databaseId });
   });
 
   app.route('/api/runs', runsRoutes(handle));
