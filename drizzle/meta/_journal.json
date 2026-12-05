@@ -36,6 +36,13 @@
       "when": 1792882063083,
       "tag": "0004_funny_sauron",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796506913933,
+      "tag": "0005_database_meta",
+      "breakpoints": true
     }
   ]
 }

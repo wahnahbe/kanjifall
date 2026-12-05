@@ -77,6 +77,14 @@ export const introductions = sqliteTable('introductions', {
   introducedAt: integer('introduced_at').notNull(),
 });
 
+export const meta = sqliteTable('meta', {
+  // Facts about the database file itself. One row today: 'database_id', a
+  // random UUID written once by connect(), so a client can tell which
+  // database a server has open (outbox database scope, spec 2026-12-05).
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});
+
 export const lists = sqliteTable('lists', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull().unique(),

@@ -1,12 +1,18 @@
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { randomUUID } from 'node:crypto';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { levelFileSchema } from '../../src/data/schema';
 import * as schema from './schema';
 
-export type DbHandle = { db: BetterSQLite3Database<typeof schema>; sqlite: Database.Database };
+export type DbHandle = {
+  db: BetterSQLite3Database<typeof schema>;
+  sqlite: Database.Database;
+  /** This file's identity: a random UUID written once, see ensureDatabaseId. */
+  databaseId: string;
+};
 
 export class DbOpenError extends Error {
   readonly dbPath: string;
@@ -74,6 +80,23 @@ function ensureProfileRow(handle: DbHandle): void {
     .run();
 }
 
+/**
+ * The id that tells this database file from every other one. Written once,
+ * the first time a server opens the file, and never changed: the browser's
+ * offline outbox stamps queued writes with it so they are only ever replayed
+ * into the database they were queued for. A deleted file's successor gets a
+ * new id; a copied file keeps the original's.
+ */
+function ensureDatabaseId(sqlite: Database.Database): string {
+  sqlite
+    .prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('database_id', ?)`)
+    .run(randomUUID());
+  const row = sqlite.prepare(`SELECT value FROM meta WHERE key = 'database_id'`).get() as {
+    value: string;
+  };
+  return row.value;
+}
+
 // NOTE: PRAGMA foreign_keys stays OFF by design: routes guard run existence on one
 // synchronous connection, there are no delete endpoints, and drizzle-kit's SQLite
 // rebuild migrations can fail spuriously with it enabled. Orphans are filtered in stats.
@@ -87,7 +110,7 @@ export function connect(dbPath: string): DbHandle {
     sqlite.pragma('journal_mode = WAL');
     const db = drizzle(sqlite, { schema });
     migrate(db, { migrationsFolder: 'drizzle' });
-    const handle = { db, sqlite };
+    const handle = { db, sqlite, databaseId: ensureDatabaseId(sqlite) };
     seedCards(handle);
     ensureProfileRow(handle);
     return handle;
