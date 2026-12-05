@@ -99,6 +99,7 @@
   --duration-burst: 480ms;      /* droplet life (splatter and splash) */
   --duration-transition: 360ms; /* screen crossfade */
   --duration-beat: 1200ms;      /* the wave-start beat, end to end */
+  --duration-linger: 2200ms;    /* a won word's flanks hold full ink, then dim */
   /* Forms arrive decelerating; forms leave accelerating. Flicker is not an
      easing — it is a stepped keyframe over --duration-snap multiples. */
   --ease-ink: cubic-bezier(0.15, 0.85, 0.35, 1);

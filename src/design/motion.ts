@@ -13,6 +13,7 @@ export const MOTION = Object.freeze({
   burstMs: 480,
   transitionMs: 360,
   beatMs: 1200,
+  lingerMs: 2200,
 });
 
 export const EASE = Object.freeze({
