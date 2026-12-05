@@ -89,9 +89,9 @@ are mine alone.
   `X-Kotoba-Db`, whatever its status. `GET /api/health` also returns it as
   `databaseId`, for a person with curl. The "database could not be opened"
   app (503) sends no id.
-- **A run's stamp when `createRun` did not succeed:** the database this page
-  last heard from, kept in memory only and never in localStorage. If the page
-  has heard from none, no stamp.
+- **A run's stamp when its `createRun` got no answer that named a database:**
+  the database this page last heard from, kept in memory only and never in
+  localStorage. If the page has heard from none, no stamp.
 - **New storage key `kd.outbox.v2`.** Older code still running from another
   checkout at the same address reads only `kd.outbox.v1`, so it can never
   block on or discard a stamped entry.
@@ -99,14 +99,17 @@ are mine alone.
   their own.
 - **Held entries never expire.** They wait until their database answers or
   storage is cleared by hand.
-- **Entries already in `kd.outbox.v1`** are moved into the new queue with no
-  stamp, so they follow the rule Josh chose: the first database to answer
-  claims them, then PR 9's rules apply. An old entry for a run that database
-  does not know is therefore discarded with a warning, as PR 9 does now.
+- **Entries in `kd.outbox.v1`** are moved into the new queue with no stamp,
+  so they follow the rule Josh chose: the first database to answer claims
+  them, then PR 9's rules apply. An old entry for a run that database does not
+  know is therefore discarded with a warning, as PR 9 does now. The move
+  happens on every read, not once, so entries an older checkout writes to
+  `v1` later are picked up the same way.
 - **Claiming is recorded before anything is sent.** When a database answers,
   every unstamped entry is stamped with its id and saved first. Otherwise a
   run whose `createRun` landed and whose `events` then hit a 503 would still
-  look unclaimed, and a different database could discard the rest of it.
+  look unclaimed, and a different database could discard the rest of it. If
+  the claim cannot be saved, that drain sends nothing.
 - **A drain with no known database sends nothing.** If the server cannot be
   reached, answers 503, or is an older server that sends no id, every entry
   stays queued.
@@ -158,9 +161,12 @@ One small module holds what the page knows:
 
 - A recorder fixes its run's stamp once, when its `createRun` attempt
   settles:
-  - the server answered (success or an error status): the database that
-    answered;
-  - no answer: the database the page last heard from, or none.
+  - the answer carried an id (a success, or an error status from a server
+    with a database): that database;
+  - anything else: the database the page last heard from, or none. That
+    covers a network error and also an answer with no id. In dev an
+    unreachable API is still answered, by Vite's proxy, with a 5xx and no id;
+    the 503 "could not be opened" app and an older server look the same.
 - Every entry that recorder queues carries that stamp, including entries
   queued much later, even if the page has since heard from a different
   database. A run has one home.
@@ -180,7 +186,8 @@ One small module holds what the page knows:
 
 Given the answering database's id `C`:
 
-1. Stamp every unstamped entry with `C` and save.
+1. Stamp every unstamped entry with `C` and save. If the save fails, stop:
+   nothing is sent in this drain.
 2. Walk the queue in order.
    - Stamped for another database: leave it exactly where it is. Nothing is
      sent.
@@ -223,14 +230,16 @@ above 50; it is trimmed at the next push for that database, not at the claim.
   - Server: the id is written once, survives a reconnect to the same file,
     and differs between two files; the header is on a 200, a 400 and a 404;
     the health body has it; the 503 app has none.
-  - Recorder: accepted `createRun` stamps with the answering database; a
-    failed one stamps with the last database heard, or `null`; a run's later
-    entries keep its stamp after the page hears from another database.
+  - Recorder: accepted `createRun` stamps with the answering database; one
+    with no answer, or an answer with no id, stamps with the last database
+    heard, or `null`; a run's later entries keep its stamp after the page
+    hears from another database.
   - Outbox: `v1` entries are moved and the old key removed; an entry for
     another database is never sent, never discarded, and does not stop the
     entries behind it; unstamped entries are claimed and the claim survives a
-    transient failure; with no id nothing is sent; PR 9's cases still pass for
-    the answering database; the cap counts per database; the four counts.
+    transient failure; a claim that cannot be saved sends nothing; with no id
+    nothing is sent; PR 9's cases still pass for the answering database; the
+    cap counts per database; the four counts.
   - `App`: the two log lines.
 
 ## 9. Not fixed here
