@@ -2,7 +2,7 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetSettingsCache, updateSettings } from '../../data/settings';
-import type { EngineSnapshot } from '../../engine/types';
+import type { Card, EngineSnapshot } from '../../engine/types';
 import { Hud } from '../hud/Hud';
 
 const snapshot: EngineSnapshot = {
@@ -108,4 +108,60 @@ describe('Hud', () => {
     expect(band?.parentElement?.className).toContain('hud');
     expect(band?.parentElement?.lastElementChild).toBe(band);
   });
+});
+
+const aoi: Card = { id: 'aoi', kanji: '青い', kana: ['あおい'], gloss: 'blue', pos: 'adj-i', jlpt: 5, source: 'jlpt' };
+
+describe('answer flanks (answer-flanks spec)', () => {
+  beforeEach(() => { localStorage.clear(); resetSettingsCache(); });
+  afterEach(() => { localStorage.clear(); resetSettingsCache(); });
+
+  it('shows the reading left of the buffer and the gloss right of it', () => {
+    render(<Hud snapshot={snapshot} lastWon={aoi} />);
+    const band = screen.getByTestId('kana-buffer').closest('.hud-band')!;
+    expect([...band.children].map((el) => el.getAttribute('data-testid')))
+      .toEqual(['flank-reading', 'kana-buffer', 'flank-gloss']);
+    expect(screen.getByTestId('flank-reading')).toHaveTextContent(/^あおい$/);
+    expect(screen.getByTestId('flank-gloss')).toHaveTextContent(/^blue$/);
+  });
+
+  it('keeps both flanks in the band, empty, when nothing has been won', () => {
+    render(<Hud snapshot={snapshot} />);
+    expect(screen.getByTestId('flank-reading')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('flank-gloss')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('flank-reading').className).not.toContain('hud-flank-fresh');
+  });
+
+  it('shows the canonical reading of a card with alternates (Review Focus 2)', () => {
+    render(<Hud snapshot={snapshot} lastWon={{ ...aoi, kanji: '暖かい', kana: ['あたたかい', 'あったかい'], gloss: 'warm' }} />);
+    expect(screen.getByTestId('flank-reading')).toHaveTextContent(/^あたたかい$/);
+  });
+
+  it('shows a kana-only card in recall mode (Review Focus 3)', () => {
+    render(<Hud snapshot={{ ...snapshot, mode: 'recall' }} lastWon={{ ...aoi, kanji: null, kana: ['ここ'], gloss: 'here' }} />);
+    expect(screen.getByTestId('flank-reading')).toHaveTextContent(/^ここ$/);
+    expect(screen.getByTestId('flank-gloss')).toHaveTextContent(/^here$/);
+  });
+
+  it('remounts the flanks on every kill so the same word won twice lingers twice (Review Focus 1)', () => {
+    const { rerender } = render(<Hud snapshot={{ ...snapshot, kills: 1 }} lastWon={aoi} />);
+    const before = screen.getByTestId('flank-reading');
+    rerender(<Hud snapshot={{ ...snapshot, kills: 2 }} lastWon={aoi} />);
+    expect(screen.getByTestId('flank-reading')).not.toBe(before);
+    expect(screen.getByTestId('flank-reading').className).toContain('hud-flank-fresh');
+  });
+
+  it.each([['full', true], ['reduced', true], ['off', false]] as const)(
+    'effects=%s: flanks present, bleed class = %s',
+    (effects, bleeds) => {
+      updateSettings({ effects });
+      render(<Hud snapshot={snapshot} lastWon={aoi} />);
+      for (const id of ['flank-reading', 'flank-gloss']) {
+        const el = screen.getByTestId(id);
+        expect(el).not.toBeEmptyDOMElement();
+        expect(el.className.includes('hud-flank-bleed')).toBe(bleeds);
+        expect(el.className).toContain('hud-flank-fresh');
+      }
+    },
+  );
 });

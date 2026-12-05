@@ -6,6 +6,7 @@ describe('motion tokens (second-pass spec §4.2)', () => {
     expect(MOTION).toEqual({
       fastMs: 120, baseMs: 220, slowMs: 600,
       bleedMs: 260, snapMs: 90, slashMs: 120, flareMs: 420, burstMs: 480, transitionMs: 360, beatMs: 1200,
+      lingerMs: 2200,
     });
   });
 

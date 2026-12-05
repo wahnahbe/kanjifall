@@ -1,9 +1,9 @@
 import { visualParams } from '../../design/visualParams';
-import type { EngineSnapshot } from '../../engine/types';
+import type { Card, EngineSnapshot } from '../../engine/types';
 import { useSettings } from '../useSettings';
 import { pipStates } from './pips';
 
-export function Hud({ snapshot, waveLabelHidden = false }: { snapshot: EngineSnapshot; waveLabelHidden?: boolean }) {
+export function Hud({ snapshot, waveLabelHidden = false, lastWon = null }: { snapshot: EngineSnapshot; waveLabelHidden?: boolean; lastWon?: Card | null }) {
   // Spec §7: "Lives, score, combo, buffer" glow on their accents at `full`
   // only — flat at `reduced` and `off`. useSettings() (not a one-off
   // getSettings() read) so a live settings change repaints immediately,
@@ -15,6 +15,13 @@ export function Hud({ snapshot, waveLabelHidden = false }: { snapshot: EngineSna
   const waveClass = ['hud-wave', waveLabelHidden ? 'hud-wave-hidden' : '', visualParams(effects).bleed === 1 ? 'hud-wave-bleed' : '']
     .filter(Boolean)
     .join(' ');
+  // Answer-flanks spec: the last word won sits either side of the buffer. The
+  // flanks are game state, so they render at every effects level; only the
+  // bleed-in is gated, by the same rule as the wave label.
+  const flankClass = (side: 'reading' | 'gloss') =>
+    ['hud-flank', `hud-flank-${side}`, lastWon ? 'hud-flank-fresh' : '', lastWon && visualParams(effects).bleed === 1 ? 'hud-flank-bleed' : '']
+      .filter(Boolean)
+      .join(' ');
   return (
     <div className={glowFull ? 'hud hud-glow' : 'hud'}>
       <div className="hud-stripe" />
@@ -46,11 +53,13 @@ export function Hud({ snapshot, waveLabelHidden = false }: { snapshot: EngineSna
         </div>
       </div>
       <div className="hud-band">
+        <span key={`r${snapshot.kills}`} className={flankClass('reading')} data-testid="flank-reading">{lastWon?.kana[0] ?? ''}</span>
         <div className="hud-buffer" data-testid="kana-buffer">
           <span className="hud-buffer-tick">IN</span>
           <span className="hud-buffer-kana">{snapshot.bufferKana || ' '}</span>
           <span className="hud-buffer-caret" aria-hidden="true" />
         </div>
+        <span key={`g${snapshot.kills}`} className={flankClass('gloss')} data-testid="flank-gloss">{lastWon?.gloss ?? ''}</span>
       </div>
     </div>
   );

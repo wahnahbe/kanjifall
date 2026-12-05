@@ -407,7 +407,8 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
    underglow that used to have nowhere to go. */
 .hud-band {
   margin-top: auto; height: var(--size-machine-band); flex: none;
-  display: flex; align-items: center; justify-content: center;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center; column-gap: var(--space-5); padding: 0 var(--space-5);
   background: linear-gradient(to top, var(--color-underglow), transparent);
 }
 .hud-buffer {
@@ -424,6 +425,21 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
    caret is what signals that. Static (no blink): a blinking caret would need
    to respect prefers-reduced-motion and the spec doesn't call for animation. */
 .hud-buffer-caret { width: 3px; height: calc(var(--size-word-play) * 0.72); background: var(--color-accent); }
+/* Answer-flanks spec: the last word won, reading left and gloss right of the
+   buffer. Equal outer columns keep the buffer dead centre; one line each,
+   never wrapped. State, not decoration: no glow at any effects level. */
+.hud-flank {
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 1.2; color: var(--color-ink-dim);
+}
+.hud-flank-reading { text-align: right; font-family: var(--font-word); font-size: calc(var(--size-word-play) * 0.55); }
+.hud-flank-gloss { text-align: left; font-family: var(--font-ui); font-size: calc(var(--text-lg) * var(--hud-scale)); }
+.hud-flank-fresh { animation: flank-linger var(--duration-linger) linear; }
+.hud-flank-fresh.hud-flank-bleed {
+  animation: flank-linger var(--duration-linger) linear, flank-bleed var(--duration-bleed) var(--ease-ink);
+}
+@keyframes flank-linger { 0%, 85% { color: var(--color-ink); } }
+@keyframes flank-bleed { from { opacity: 0; } }
 .overlay {
   position: absolute; inset: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: var(--space-4);
