@@ -292,7 +292,9 @@ export default function App() {
   }, [beginFromPool]);
 
   // Replays any offline-queued run/event/finalize payloads from a prior
-  // session, once at boot. Never blocks: fire-and-forget, failures stay queued.
+  // session, once at boot. Never blocks: fire-and-forget. Transient failures
+  // stay queued; entries the server permanently rejects are dropped, and
+  // drainOutbox warns about each of those itself.
   useEffect(() => {
     drainOutbox()
       .then(({ remaining }) => {
