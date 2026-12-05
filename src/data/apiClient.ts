@@ -1,4 +1,5 @@
 import type { CreateRun, EventsBatch, FinalizeRun } from '../shared/api';
+import { noteDatabaseId } from './databaseId';
 
 /** Thrown by every `api` method when the server responds with a non-ok status. */
 export class ApiError extends Error {
@@ -17,6 +18,9 @@ async function request(url: string, method: string, body: unknown): Promise<void
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
+  // Before the status check: an error answer still says which database gave
+  // it, and "unknown run" is only true for the database that said so.
+  noteDatabaseId(response);
   if (!response.ok) throw new ApiError(response.status);
 }
 
