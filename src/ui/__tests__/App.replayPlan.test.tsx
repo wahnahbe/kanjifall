@@ -24,6 +24,11 @@ vi.mock('../useEngine', () => ({
   isGameKey: () => false,
 }));
 
+// The game-over beat (ink-moments spec §5) holds the results back for a beat
+// and has its own tests (GameScreen.runEnd.test.tsx). These are about what
+// the results screen is wired to, so here the results arrive at once.
+vi.mock('../runEndBeat', () => ({ useRunEndBeat: () => false }));
+
 import App from '../../App';
 
 const card = (id: string): Card => ({

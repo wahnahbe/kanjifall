@@ -10,6 +10,7 @@ vi.mock('../../audio/sfx', () => ({
   sfx: { tierFanfare: vi.fn(), ceremonyChime: vi.fn() },
 }));
 import { sfx } from '../../audio/sfx';
+import { INK_SHEETS, SEAL_ALPHA } from '../../render/inkFlipbook';
 import { ResultsScreen } from '../screens/ResultsScreen';
 import { ScreenTransition } from '../ScreenTransition';
 
@@ -151,7 +152,7 @@ describe('tier celebration (juice-pass spec §6)', () => {
     vi.mocked(sfx.tierFanfare).mockClear();
   });
 
-  it('full effects: banner + confetti render and the fanfare fires exactly once under StrictMode', () => {
+  it('full effects: the line, its seal stamped and torn, and the fanfare exactly once under StrictMode', () => {
     render(
       <StrictMode>
         <ResultsScreen snapshot={snap({ status: 'gameOver' })} revengePool={[]} tierAdvance="N5 tier 1 cleared — tier 2 is next."
@@ -159,17 +160,30 @@ describe('tier celebration (juice-pass spec §6)', () => {
       </StrictMode>,
     );
     expect(screen.getByTestId('tier-celebration')).toBeInTheDocument();
-    expect(screen.getByTestId('confetti')).toBeInTheDocument();
+    const seal = screen.getByTestId<HTMLCanvasElement>('tier-seal');
+    expect(seal.dataset.inkStyle).toBe('glitch');
+    expect(seal.width).toBe(INK_SHEETS.seal.cellW);
+    expect(seal.height).toBe(INK_SHEETS.seal.cellH);
+    expect(seal.getAttribute('aria-hidden')).toBe('true');
+    expect(seal.style.getPropertyValue('--ink-alpha')).toBe(String(SEAL_ALPHA));
     expect(screen.getByTestId('tier-advance')).toHaveTextContent('tier 2 is next');
     expect(sfx.tierFanfare).toHaveBeenCalledTimes(1);
+    // The juice pass's dots are gone (ink-moments spec §3).
+    expect(screen.queryByTestId('confetti')).toBeNull();
+    expect(document.querySelector('.confetti-dot, .tier-banner')).toBeNull();
   });
 
-  it('reduced effects: banner and fanfare, no confetti', () => {
+  it('reduced effects: the line, the seal whole with nothing torn, and the fanfare', () => {
     updateSettings({ effects: 'reduced' });
     render(<ResultsScreen snapshot={snap({ status: 'gameOver' })} revengePool={[]} tierAdvance="x"
       onRevenge={noop} onPlayAgain={noop} onTitle={noop} />);
     expect(screen.getByTestId('tier-celebration')).toBeInTheDocument();
-    expect(screen.queryByTestId('confetti')).toBeNull();
+    const seal = screen.getByTestId<HTMLCanvasElement>('tier-seal');
+    expect(seal.dataset.inkStyle).toBe('calm');
+    // Both styles share one cell, so the seal's box never changes.
+    expect(seal.width).toBe(INK_SHEETS.seal.cellW);
+    expect(seal.style.getPropertyValue('--ink-alpha')).toBe(String(SEAL_ALPHA / 2));
+    expect(screen.getByTestId('tier-advance')).toHaveTextContent('x');
     expect(sfx.tierFanfare).toHaveBeenCalledTimes(1);
   });
 
@@ -178,8 +192,17 @@ describe('tier celebration (juice-pass spec §6)', () => {
     render(<ResultsScreen snapshot={snap({ status: 'gameOver' })} revengePool={[]} tierAdvance="x"
       onRevenge={noop} onPlayAgain={noop} onTitle={noop} />);
     expect(screen.queryByTestId('tier-celebration')).toBeNull();
+    expect(screen.queryByTestId('tier-seal')).toBeNull();
     expect(screen.getByTestId('tier-advance')).toBeInTheDocument();
     expect(sfx.tierFanfare).toHaveBeenCalledTimes(1);
+  });
+
+  it('no tier cleared: no line and no seal at any level', () => {
+    render(<ResultsScreen snapshot={snap({ status: 'gameOver' })} revengePool={[]} tierAdvance={null}
+      onRevenge={noop} onPlayAgain={noop} onTitle={noop} />);
+    expect(screen.queryByTestId('tier-advance')).toBeNull();
+    expect(screen.queryByTestId('tier-seal')).toBeNull();
+    expect(sfx.tierFanfare).not.toHaveBeenCalled();
   });
 
   it('leaving the results screen does not replay the fanfare while it drains', () => {

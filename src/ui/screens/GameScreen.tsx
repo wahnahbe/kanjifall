@@ -4,6 +4,7 @@ import type { Card, EngineSnapshot } from '../../engine/types';
 import type { RevengePoolEntry } from '../../revengePool';
 import { Hud } from '../hud/Hud';
 import { ImeWarning } from '../hud/ImeWarning';
+import { useRunEndBeat } from '../runEndBeat';
 import { WaveStart } from '../WaveStart';
 import { AcquisitionCeremony } from './AcquisitionCeremony';
 import { ResultsScreen } from './ResultsScreen';
@@ -19,6 +20,8 @@ interface GameScreenProps {
   revengePool: readonly RevengePoolEntry[];
   /** Forwarded straight to Hud: the last word won, shown in the buffer flanks. */
   lastWon?: Card | null;
+  /** Forwarded straight to Hud: the wave just cleared perfectly, if any. */
+  perfectWave?: number | null;
   onIntroduced: (cardId: string) => void;
   onIntroComplete: () => void;
   onRevenge: (pool: Card[]) => void;
@@ -27,7 +30,7 @@ interface GameScreenProps {
 }
 
 export function GameScreen({
-  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, onIntroduced, onIntroComplete,
+  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, perfectWave, onIntroduced, onIntroComplete,
   onRevenge, onPlayAgain, onTitle,
 }: GameScreenProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -60,10 +63,16 @@ export function GameScreen({
     if (snapshot.status !== 'waveIntro') setIntroPhase('ceremony');
   }, [snapshot.status, snapshot.wave]);
 
+  // Ink-moments spec §5 (PRD R16): the playfield keeps the screen for one
+  // ink beat when a run ends, and the results arrive after it. The stage
+  // plays the ink (useEngine, on the gameOver event); this only holds the
+  // results back, and not at all at effects off.
+  const runEndBeat = useRunEndBeat(snapshot.status === 'gameOver');
+
   return (
-    <div className="game-screen" ref={rootRef} data-testid="game-screen">
+    <div className="game-screen" ref={rootRef} data-testid="game-screen" data-run-end-beat={runEndBeat ? '' : undefined}>
       <div className="pixi-host" ref={hostRef} />
-      <Hud snapshot={snapshot} waveLabelHidden={snapshot.status === 'waveIntro'} lastWon={lastWon} />
+      <Hud snapshot={snapshot} waveLabelHidden={snapshot.status === 'waveIntro'} lastWon={lastWon} perfectWave={perfectWave} />
       <ImeWarning />
       {snapshot.status === 'playing' && planNotice !== null && (
         <p className="plan-notice" data-testid="plan-notice">{planNotice}</p>
@@ -78,7 +87,7 @@ export function GameScreen({
       {snapshot.status === 'waveIntro' && introPhase === 'beat' && (
         <WaveStart wave={snapshot.wave} onDone={onIntroComplete} />
       )}
-      {snapshot.status === 'gameOver' && (
+      {snapshot.status === 'gameOver' && !runEndBeat && (
         <ResultsScreen
           snapshot={snapshot}
           revengePool={revengePool}

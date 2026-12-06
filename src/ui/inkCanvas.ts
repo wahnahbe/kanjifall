@@ -1,16 +1,37 @@
 import {
-  INK_FRINGE_ALPHA_RATIO, INK_FRINGE_LEAD_FRAMES, INK_LIFE_MS, INK_SHEETS,
+  INK_FRINGE_ALPHA_RATIO, INK_FRINGE_LEAD_FRAMES, INK_LIFE_MS, INK_SHEETS, INK_STAYS,
   inkCalmFrame, inkCellOrigin, inkFrameIndex, inkSheet, type InkClip, type InkStyle,
 } from '../render/inkFlipbook';
+
+/** What a sheet is drawn from: a bitmap where the browser can make one, the
+ *  image itself where it cannot. */
+type SheetSource = HTMLImageElement | ImageBitmap;
+
+/** Turns a loaded sheet into something that stays decoded. An <img>'s pixels
+ *  are the browser's to throw away, and it does once the image has gone
+ *  unused for some seconds: the next draw then decodes the whole sheet on
+ *  the main thread. For the enso's 2688x2304 sheet that was one frame of
+ *  about 100 ms at every perfect wave, measured (ink-moments spec §6.3). An
+ *  ImageBitmap is decoded once, off the main thread, and stays decoded for
+ *  as long as it is held. Where there is no createImageBitmap, or it fails,
+ *  the image is drawn as before. */
+export async function heldSheet(image: HTMLImageElement | null): Promise<SheetSource | null> {
+  if (image === null || typeof createImageBitmap !== 'function') return image;
+  try {
+    return await createImageBitmap(image);
+  } catch {
+    return image;
+  }
+}
 
 // One decode per sheet for the whole session, shared by every player.
 // Created on first use, never at module scope: importing this file must not
 // touch `Image`.
-const sheetImages = new Map<string, Promise<HTMLImageElement | null>>();
-function loadSheet(src: string): Promise<HTMLImageElement | null> {
+const sheetImages = new Map<string, Promise<SheetSource | null>>();
+function loadSheet(src: string): Promise<SheetSource | null> {
   let pending = sheetImages.get(src);
   if (pending === undefined) {
-    pending = new Promise((resolve) => {
+    pending = new Promise<HTMLImageElement | null>((resolve) => {
       const image = new Image();
       image.onload = () => resolve(image);
       image.onerror = () => {
@@ -18,7 +39,7 @@ function loadSheet(src: string): Promise<HTMLImageElement | null> {
         resolve(null);
       };
       image.src = src;
-    });
+    }).then(heldSheet);
     sheetImages.set(src, pending);
   }
   return pending;
@@ -39,21 +60,27 @@ export interface InkCanvasOptions {
    *  it sits, in cell px. Null for ink with no light in it. The calm style
    *  never has one. */
   fringe: { colour: string; offsetPx: number } | null;
+  /** How long the clip plays, when the moment has its own pace. Default: the
+   *  clip's own life (INK_LIFE_MS). */
+  lifeMs?: number;
 }
 
 /** Plays an ink flipbook once on a canvas that is one cell in size, for the
- *  ink that lives in the DOM (the ceremony's enso, the buffer's strike): Pixi
- *  cannot draw over a DOM overlay or under the kill line. The glitch style
- *  steps through its cells and ends on an empty one. The calm style draws the
- *  stroke at the glitch clip's pace, then holds its last cell and fades it.
- *  Returns a function that stops it. A sheet that fails to load costs the
- *  ink, never the moment. */
+ *  ink that lives in the DOM (the ceremony's enso, the buffer's strike, the
+ *  perfect wave's enso, the tier seal): Pixi cannot draw over a DOM overlay
+ *  or under the kill line. The glitch style steps through its cells and ends
+ *  on an empty one. The calm style draws the stroke at the glitch clip's
+ *  pace, then holds its last cell and fades it. A clip that stays
+ *  (INK_STAYS) is left on the canvas whole in both styles. Returns a
+ *  function that stops it. A sheet that fails to load costs the ink, never
+ *  the moment. */
 export function playInkCanvas(canvas: HTMLCanvasElement, options: InkCanvasOptions): () => void {
   const { clip, style, ink, fringe } = options;
   let cancelled = false;
   let raf = 0;
   const sheet = inkSheet(clip, style);
-  const lifeMs = INK_LIFE_MS[clip];
+  const lifeMs = options.lifeMs ?? INK_LIFE_MS[clip];
+  const stays = INK_STAYS.has(clip);
   void loadSheet(sheet.image).then((image) => {
     const ctx = canvas.getContext('2d');
     const { cellW, cellH, frames } = sheet;
@@ -109,9 +136,10 @@ export function playInkCanvas(canvas: HTMLCanvasElement, options: InkCanvasOptio
         tintCell(frame.index, ink);
       }
       ctx.clearRect(0, 0, cellW, cellH);
-      ctx.globalAlpha = frame.alpha;
+      ctx.globalAlpha = stays ? 1 : frame.alpha;
       ctx.drawImage(scratch, 0, 0);
-      if (t < 1) raf = requestAnimationFrame(calmTick);
+      // A mark that stays is done once its last cell is down.
+      if (stays ? frame.index < frames - 1 : t < 1) raf = requestAnimationFrame(calmTick);
     };
     raf = requestAnimationFrame(style === 'glitch' ? glitchTick : calmTick);
   });

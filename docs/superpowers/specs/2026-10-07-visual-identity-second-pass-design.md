@@ -170,7 +170,7 @@ Reduced: splatter halved (existing), flare at half alpha, slash unchanged. Off: 
 
 Reduced: splash halved (existing), glow at half alpha, no flicker, no shake (existing). Off: state only.
 
-**Wave clear.** The existing confetti sweep, recoloured in the first pass, is unchanged.
+**Wave clear.** The existing confetti sweep, recoloured in the first pass, is unchanged. **Amended 2026-12-06 (phase 4).** The confetti is retired: a cleared wave is closed by one brushed stroke across the top of the field, a wave with no mistake in it is marked beside its number, and the end of a run gets a beat of its own (`2026-12-05-ink-moments-design.md` §4 to §6).
 
 ### 4.4 Screen transitions
 
@@ -297,5 +297,5 @@ Files touched: `src/ui/tokens.css`, `src/design/{motion,scale,visualParams}.ts` 
 ## 11. Deferred
 
 - **Sound** for the slash, the splash and the wave beat. The juice pass owns SFX; a follow-up there can key off the same events. **Amended 2026-12-05.** Done in `2026-12-05-ink-sound-design.md`. The wave beat has no event to key off; the component that draws it plays its voice.
-- **Results-screen celebration** in the new grammar (the tier banner and confetti still use the juice pass's CSS). Small, separate.
+- **Results-screen celebration** in the new grammar (the tier banner and confetti still use the juice pass's CSS). Small, separate. **Amended 2026-12-06 (phase 4).** Done: an ink seal beside the tier line (`2026-12-05-ink-moments-design.md` §3.2).
 - **A full logotype** beyond type and stroke. 漢字落 and the 落 favicon close the first spec's deferral; a drawn mark is not needed now.

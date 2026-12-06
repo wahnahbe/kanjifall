@@ -50,7 +50,7 @@ This spec gives three moments a real brush stroke, drawn bristle by bristle, tha
 | Varied by | A half-turn, at random | A mirror, at random | Nothing |
 | Layer | Pixi stage, above the floor and its glows, below the words | Same | A DOM canvas inside the ceremony overlay |
 
-**Amended 2026-12-05 (phase 1).** The kill now has four slashes and a stroke of its own for a relit kill, and a fifth-step combo plays two. `2026-12-05-ink-kill-design.md` describes them; the Slash column above is the first of the four. **Amended 2026-12-05 (phase 2).** The miss has a second clip, `snuff`, for a lit or dark word on the floor, and a wrong answer has `strike`, on the buffer in the DOM. `2026-12-05-ink-miss-design.md` describes both; the Floor column above is now the lesson's miss only.
+**Amended 2026-12-05 (phase 1).** The kill now has four slashes and a stroke of its own for a relit kill, and a fifth-step combo plays two. `2026-12-05-ink-kill-design.md` describes them; the Slash column above is the first of the four. **Amended 2026-12-05 (phase 2).** The miss has a second clip, `snuff`, for a lit or dark word on the floor, and a wrong answer has `strike`, on the buffer in the DOM. `2026-12-05-ink-miss-design.md` describes both; the Floor column above is now the lesson's miss only. **Amended 2026-12-06 (phase 4).** Two more clips: `sweep`, one long stroke for a cleared wave and, mirrored in vermillion, for a lost run; and `seal`, the mark pressed beside a cleared tier. The ensō is also played on the stage for a cleared revenge round and beside the wave number after a perfect wave. `2026-12-05-ink-moments-design.md` describes all four.
 
 **Why the alphas are under 1.** Words must stay the brightest thing on the field (first spec §3.1). The slash is ink-coloured and cuts behind neighbouring words, so it stops at 0.85. The floor ink is the dimmest ink there is, danger red on the dark ground behind the floor's own glow, so it runs high at 0.9; the miss reveal is drawn over it. The ensō sits around the ceremony's text, and the lines below the word are small and dim, so it stays at 0.3 and is gone before the word has been typed.
 
@@ -95,7 +95,7 @@ These rows join the second-pass table (§6). `visualParams` carries them as `ink
 | Floor impact ink | decoration | Glitch clip with fringe, 0.9 | Calm clip, no fringe, 0.45 | None |
 | Ceremony ensō | decoration | Glitch clip with fringe, 0.3 | Calm clip, no fringe, 0.15 | Absent |
 
-**Amended 2026-12-05 (phase 2).** The floor impact row is now the lesson's miss. A lapse and a second drop play `snuff` (no fringe at any level), and a wrong answer plays `strike`: their rows are in `2026-12-05-ink-miss-design.md` §6.
+**Amended 2026-12-05 (phase 2).** The floor impact row is now the lesson's miss. A lapse and a second drop play `snuff` (no fringe at any level), and a wrong answer plays `strike`: their rows are in `2026-12-05-ink-miss-design.md` §6. **Amended 2026-12-06 (phase 4).** The rows for wave clear, the perfect wave, the end of a run and the tier seal are in `2026-12-05-ink-moments-design.md` §7.
 
 Changing the level takes effect on the next kill, miss or ceremony card; an effect already playing finishes in the style it started in.
 
@@ -121,7 +121,7 @@ Clip names: `slash`, `slash-2`, `slash-3`, `slash-4`, `relit`, `floor`, `snuff`,
 - **`src/render/inkFlipbook.ts`**: pure numbers. `INK_SHEETS` and `INK_CALM_SHEETS` restate each sheet's geometry so the DOM player needs one image and no fetch; `inkFrameIndex` and `inkCalmFrame` map progress through a life to a cell and an alpha; the alphas and size rules of §3 live here.
 - **`src/render/inkTextures.ts`**: loads a sheet's frames through Pixi's `Assets`, once, keyed by sheet. `tryInkFrames` is synchronous on purpose: a kill never waits for a decode and then plays its ink late.
 - **`src/render/PixiStage.ts`**: `pushInkStroke` plays one stroke in the style the effects level asks for. Glitching, it is two sprites, the fringe under the ink; calm, it is one. The stage warms the sheets for the current level at construction and again when the setting changes.
-- **`src/ui/InkEnso.tsx`**: a canvas of one cell that CSS stretches. **Amended 2026-12-05 (phase 2).** The player described here now lives in `src/ui/inkCanvas.ts`, shared with the wrong answer's strike; `InkEnso` calls it. It tints each cell on a scratch canvas (multiply the token in, cut back to the cell's alpha) and draws the fringe, then the ink. The ceremony mounts it with a `key` per card so each new word gets its own circle. `data-ink-style` on the canvas says which style is playing.
+- **`src/ui/InkEnso.tsx`**: a canvas of one cell that CSS stretches. **Amended 2026-12-05 (phase 2).** The player described here now lives in `src/ui/inkCanvas.ts`, shared with the wrong answer's strike; `InkEnso` calls it. It tints each cell on a scratch canvas (multiply the token in, cut back to the cell's alpha) and draws the fringe, then the ink. The ceremony mounts it with a `key` per card so each new word gets its own circle. `data-ink-style` on the canvas says which style is playing. **Amended 2026-12-06 (phase 4).** The player takes an optional life, and a clip named in `INK_STAYS` (the seal) is held on its last cell at full alpha, in both styles, instead of fading.
 
 **Failure.** A sheet that fails to load logs once and is not refetched; the effect that wanted it plays without it. Nothing here can block a kill, a miss or a ceremony.
 
@@ -136,7 +136,7 @@ Clip names: `slash`, `slash-2`, `slash-3`, `slash-4`, `relit`, `floor`, `snuff`,
 | `ink-floor-calm.webp` | 53 KB |
 | `ink-enso-calm.webp` | 120 KB |
 
-About 1.5 MB with the JSON, against the PRD's ceiling of 4 MB for `public/fx/ink/`. **Amended 2026-12-05 (phase 1).** The three new slashes and the relit stroke bring it to 2.78 MB; their weights are in `2026-12-05-ink-kill-design.md` §8. **Amended 2026-12-05 (phase 2).** `snuff` and `strike` bring it to 2.93 MB (`2026-12-05-ink-miss-design.md` §8). Only one style of the two stage clips is decoded in a session unless the setting is changed mid-run; the ensō's sheet loads the first time a ceremony shows.
+About 1.5 MB with the JSON, against the PRD's ceiling of 4 MB for `public/fx/ink/`. **Amended 2026-12-05 (phase 1).** The three new slashes and the relit stroke bring it to 2.78 MB; their weights are in `2026-12-05-ink-kill-design.md` §8. **Amended 2026-12-05 (phase 2).** `snuff` and `strike` bring it to 2.93 MB (`2026-12-05-ink-miss-design.md` §8). Only one style of the two stage clips is decoded in a session unless the setting is changed mid-run; the ensō's sheet loads the first time a ceremony shows. **Amended 2026-12-06 (phase 4).** `sweep` and `seal` bring it to 3.59 MB (`2026-12-05-ink-moments-design.md` §3.1). The stage now also decodes the sweep, and the ensō for a capped run.
 
 ## 8. Testing
 

@@ -10,7 +10,9 @@ with a palette token:
   floor  a streak slammed into the floor, swept out both ways (miss)
   snuff  a dab pressed on the floor and a thread climbing off (miss of a lit or dark word)
   strike a short dry scratch                                  (wrong answer)
-  enso   a circle brushed around a new word                   (ceremony)
+  enso   a circle brushed around a new word                   (ceremony, perfect wave, run cleared)
+  sweep  one long level stroke                                (wave clear, run lost)
+  seal   a square seal, stamped, which stays                  (tier cleared)
 
 Each has a calm version (slash-calm, slash-2-calm, ...): the stroke drawn
 and left whole, for effects 'reduced'. It is a handful of cells, and the
@@ -59,6 +61,9 @@ GLITCH_CLIPS = {
     "snuff": dict(play_fps=40, fade_out=6, anchor=(0.5, 1.0), guard=0.1),
     "strike": dict(play_fps=50, fade_out=3, anchor=(0.5, 0.5), guard=0.1),
     "enso": dict(play_fps=18, fade_out=10, anchor=(0.5, 0.5), guard=0.05),
+    "sweep": dict(play_fps=40, fade_out=6, anchor=(0.5, 0.5), guard=0.08),
+    # The one clip that stays: it ends on the whole seal, not on nothing.
+    "seal": dict(play_fps=33, fade_out=0, anchor=(0.5, 0.5), guard=0.05),
 }
 CLIPS = {**GLITCH_CLIPS,
          **{f"{name}-calm": {**c, "fade_out": 0} for name, c in GLITCH_CLIPS.items()}}

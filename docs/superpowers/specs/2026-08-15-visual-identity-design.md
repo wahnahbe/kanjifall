@@ -56,7 +56,7 @@ Supporting tokens: `--color-ink-dim` `#a8b0c4` (secondary label text), `--color-
 
 **Amended 2026-08-15, fix wave.** `--color-ink-faint` was originally `#6c7690`, measured (Task 11 QA) at 4.39:1 against `--color-ground` and 4.28:1 against `--color-ground-lift` — both below the 4.5:1 AA floor for the small text this token is used at everywhere it appears (`.hint`, `.plan-notice`, `.tier-advance`, `.stat-label`, `.ceremony-sentence-en`, `.ceremony-credit`, placeholder text). Two usages make this more than a rounding-error shortfall: `.ceremony-sentence-en` is a translated example sentence (reading content, not a label), and in `LevelBars` the `.hint` line ("{n}% coverage · {n}% mastery") is the *only* channel distinguishing the cyan coverage bar from the ink mastery bar — so the text discharging §9.4 for that widget was the least legible token in the app. Lightened to `#737d97`, which measures 4.84:1 on `--color-ground` and 4.72:1 on `--color-ground-lift` (WCAG 2.1 relative-luminance formula) — comfortably clearing 4.5:1 on both grounds it actually appears against. `palette.ts` updated to match; `tokenParity.test.ts` confirms agreement.
 
-**Retired:** the current kill-green `0x9dffb0`, the confetti palette's pink/blue/amber mix, and the miss pink `0xff8f8f`. Green is not in the order; kill particles become ink white with a cyan cast, misses become vermillion, confetti draws from ink/cyan/accent only.
+**Retired:** the current kill-green `0x9dffb0`, the confetti palette's pink/blue/amber mix, and the miss pink `0xff8f8f`. Green is not in the order; kill particles become ink white with a cyan cast, misses become vermillion, confetti draws from ink/cyan/accent only. **Amended 2026-12-06 (phase 4).** There is no confetti any more: wave clear is a brushed stroke (`2026-12-05-ink-moments-design.md` §4).
 
 ### 3.2 Type scale
 
@@ -153,7 +153,7 @@ Two channels (shape and colour) rather than one, which is both better design and
 
 ### 5.4 Effects, recoloured
 
-Existing behaviour is preserved; only colour and scale change. Kill bursts become ink-white-to-cyan, the miss puff becomes vermillion, wave-clear confetti draws from ink/cyan/accent. `killBurstBase`, `burstCount`, and the whole of `particleSim.ts` are untouched — they are pure, tested, and correct.
+Existing behaviour is preserved; only colour and scale change. Kill bursts become ink-white-to-cyan, the miss puff becomes vermillion, wave-clear confetti draws from ink/cyan/accent. `killBurstBase`, `burstCount`, and the whole of `particleSim.ts` are untouched — they are pure, tested, and correct. **Amended 2026-12-06 (phase 4).** There is no confetti any more: wave clear is a brushed stroke (`2026-12-05-ink-moments-design.md` §4).
 
 The miss reveal text (`kanji kana — gloss`) keeps its 1600ms life and becomes `--color-ink` on a vermillion underline rather than pink text, because it is the game's most important teaching moment and pink-on-black is the worst-contrast thing currently on screen.
 

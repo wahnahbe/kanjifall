@@ -56,6 +56,8 @@ const GLITCH = [
   { name: 'snuff', label: 'Snuffed light', view: [420, 330], scale: 1.0, at: [0.5, 0.9], floor: true },
   { name: 'strike', label: 'Wrong answer', view: [420, 160], scale: 1.4, at: [0.5, 0.5] },
   { name: 'enso', label: 'Ceremony enso', view: [420, 420], scale: 1.05, at: [0.5, 0.5], hold: true },
+  { name: 'sweep', label: 'Wave clear, run lost', view: [560, 120], scale: 0.52, at: [0.5, 0.5] },
+  { name: 'seal', label: 'Tier seal', view: [260, 260], scale: 1.0, at: [0.5, 0.5], hold: true },
 ];
 // `calmOf` is the glitch clip a calm sheet belongs to: it plays at that clip's pace, over its life.
 const CLIPS = [...GLITCH, ...GLITCH.map((c) => ({ ...c, name: `${c.name}-calm`, label: `${c.label}, calm`, calmOf: c.name }))];

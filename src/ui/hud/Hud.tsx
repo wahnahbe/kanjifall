@@ -4,9 +4,20 @@ import type { Card, EngineSnapshot } from '../../engine/types';
 import { useSettings } from '../useSettings';
 import { warmInkCanvas } from '../inkCanvas';
 import { BufferReject } from './BufferReject';
+import { PerfectEnso } from './PerfectEnso';
+import { PERFECT_FIRST_WAVE } from '../perfectWave';
 import { pipStates } from './pips';
 
-export function Hud({ snapshot, waveLabelHidden = false, lastWon = null }: { snapshot: EngineSnapshot; waveLabelHidden?: boolean; lastWon?: Card | null }) {
+interface HudProps {
+  snapshot: EngineSnapshot;
+  waveLabelHidden?: boolean;
+  lastWon?: Card | null;
+  /** The wave just cleared with no miss and no wrong answer, until the next
+   *  one starts (PRD R17); null otherwise. */
+  perfectWave?: number | null;
+}
+
+export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfectWave = null }: HudProps) {
   // Spec §7: "Lives, score, combo, buffer" glow on their accents at `full`
   // only — flat at `reduced` and `off`. useSettings() (not a one-off
   // getSettings() read) so a live settings change repaints immediately,
@@ -31,6 +42,17 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null }: { sna
   useEffect(() => {
     if (inkAlpha > 0) warmInkCanvas('strike', inkGlitch === 1 ? 'glitch' : 'calm');
   }, [inkAlpha, inkGlitch]);
+  // The perfect wave's enso is warmed once a perfect clear can happen (from
+  // wave 2 on), so the first one is not the only one drawn late.
+  const ensoWanted = inkAlpha > 0 && snapshot.wave >= PERFECT_FIRST_WAVE;
+  useEffect(() => {
+    if (ensoWanted) warmInkCanvas('enso', inkGlitch === 1 ? 'glitch' : 'calm');
+  }, [ensoWanted, inkGlitch]);
+  // Ink-moments spec §6: a perfect wave is marked at its header until the
+  // next wave starts. The label is the state and renders at every effects
+  // level; the enso beside the header is decoration. Neither shows while
+  // the header itself is hidden for the wave intro.
+  const perfect = perfectWave !== null && perfectWave === snapshot.wave && !waveLabelHidden;
   // Second-pass spec §4.5 / §6: the wave label bleeds in when the beat hands
   // over to it, except at effects off, where it simply appears in its slot.
   const waveClass = ['hud-wave', waveLabelHidden ? 'hud-wave-hidden' : '', visualParams(effects).bleed === 1 ? 'hud-wave-bleed' : '']
@@ -54,6 +76,12 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null }: { sna
         <div className={waveClass}>
           <span className="hud-wave-jp">第{snapshot.wave}波</span>
           <span className="hud-wave-lat" data-testid="wave">wave {snapshot.wave}{snapshot.maxWaves > 0 ? ` / ${snapshot.maxWaves}` : ''}</span>
+          {perfect && (
+            <span className="hud-wave-mark">
+              <PerfectEnso key={perfectWave} />
+              <span className="hud-wave-perfect" data-testid="wave-perfect">perfect</span>
+            </span>
+          )}
         </div>
         <div className="hud-right">
           <div className={`hud-block${snapshot.combo > 0 ? '' : ' hud-block-empty'}`}>

@@ -10,7 +10,7 @@ import { GameScreen } from '../screens/GameScreen';
 vi.mock('../../render/PixiStage', () => ({
   PixiStage: {
     create: vi.fn().mockResolvedValue({
-      sync: vi.fn(), playKill: vi.fn(), playMiss: vi.fn(), playWaveClear: vi.fn(), wordBoxes: vi.fn(() => []), destroy: vi.fn(),
+      sync: vi.fn(), playKill: vi.fn(), playMiss: vi.fn(), playWaveClear: vi.fn(), playRunEnd: vi.fn(), warmRunCleared: vi.fn(), wordBoxes: vi.fn(() => []), destroy: vi.fn(),
     }),
   },
 }));

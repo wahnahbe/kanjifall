@@ -373,7 +373,25 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 }
 .hud-value-word { font-family: var(--font-word); font-size: calc(var(--text-lg) * var(--hud-scale)); color: var(--color-ink); }
 .hud-value-accent { font-family: var(--font-ui); font-weight: 700; font-size: calc(var(--text-lg) * var(--hud-scale)); color: var(--color-accent); }
-.hud-wave { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+.hud-wave { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+/* Ink-moments spec §6: a perfect wave is marked beside the header, out of
+   flow so nothing moves when the mark arrives or leaves. The label is the
+   state: small, in the accent. The enso is decoration: one flipbook cell
+   drawn at about the header's own height, the circle a teacher draws for a
+   right answer. It sits beside the header, not round it: the header is 16px
+   from the top of the screen and a circle round it would be cut off. */
+.hud-wave-mark {
+  position: absolute; left: calc(100% + var(--space-3) * var(--hud-scale)); top: 50%; transform: translateY(-50%);
+  display: flex; align-items: center; gap: calc(var(--space-2) * var(--hud-scale));
+}
+.hud-wave-perfect {
+  font-family: var(--font-mono); font-size: calc(var(--text-2xs) * var(--hud-scale));
+  letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-accent); white-space: nowrap;
+}
+.hud-wave-enso {
+  width: calc(3.5rem * var(--hud-scale)); height: auto; aspect-ratio: 1; flex: none;
+  opacity: var(--ink-alpha, 0); pointer-events: none;
+}
 .hud-wave-jp { font-family: var(--font-display); font-size: calc(var(--text-lg) * var(--hud-scale)); color: var(--color-ink); }
 .hud-wave-lat {
   font-family: var(--font-mono); font-size: calc(var(--text-2xs) * var(--hud-scale));
@@ -622,16 +640,20 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   75% { transform: translateX(6px); }
 }
 
-/* Tier celebration (juice-pass spec §6): banner + confetti at effects=full,
-   banner only at effects=reduced, nothing but the plain .tier-advance line
-   (above) at effects=off. */
-.tier-celebration { position: relative; display: flex; flex-direction: column; align-items: center; }
-.tier-banner { animation: tier-banner-pop 600ms ease-out; }
-.confetti { position: absolute; inset: -1.5rem 0 auto 0; height: 70vh; overflow: visible; pointer-events: none; }
-.confetti-dot {
-  position: absolute; top: 0; width: 8px; height: 8px; border-radius: 50%;
-  animation: confetti-fall 2s ease-in forwards;
+/* Tier celebration (juice-pass spec §6, ink-moments spec §3): the plain
+   .tier-advance line (above) is the state and is all there is at effects=off.
+   At full and reduced an ink seal is stamped beside it: one flipbook cell on
+   a canvas, sized in lines of text. The press is the canvas arriving a little
+   large and settling, at full only; at reduced the seal bleeds in. */
+.tier-celebration { display: flex; align-items: center; justify-content: center; gap: var(--space-3); }
+.tier-seal {
+  width: 3.5rem; height: auto; aspect-ratio: 1; flex: none;
+  opacity: var(--ink-alpha, 0); pointer-events: none;
 }
+.tier-seal-glitch { animation: tier-seal-press var(--duration-fast) var(--ease-ink) both; }
+.tier-seal-calm { animation: tier-seal-bleed var(--duration-bleed) var(--ease-ink) both; }
+@keyframes tier-seal-press { from { transform: scale(1.28); opacity: 0; } }
+@keyframes tier-seal-bleed { from { opacity: 0; } }
 /* .combo-pop is only ever applied together with .hud-value (Hud.tsx) — that
    rule's `display: flex; align-items: center` (equal specificity, declared
    earlier) would otherwise be overridden by a bare .combo-pop's
@@ -642,15 +664,6 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
    .combo-pop rule. */
 .hud-value.combo-pop { display: flex; animation: combo-pop-scale 220ms ease-out; }
 
-@keyframes tier-banner-pop {
-  0% { transform: scale(0.85); opacity: 0; }
-  60% { transform: scale(1.04); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
-}
-@keyframes confetti-fall {
-  0% { transform: translateY(-10px); opacity: 1; }
-  100% { transform: translateY(70vh); opacity: 0; }
-}
 @keyframes combo-pop-scale {
   0% { transform: scale(1); }
   50% { transform: scale(1.35); }
@@ -658,5 +671,5 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .combo-pop, .tier-banner, .confetti-dot { animation: none; }
+  .combo-pop, .tier-seal { animation: none; }
 }
