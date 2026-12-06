@@ -162,7 +162,8 @@ A dark word spawns with today's bleed-in, in its dark treatment. Lock-on is unch
 On `wordKilled` with `relit: true`, all at the moment of the kill (nothing is deferred: the HUD's score and combo pop come from the snapshot published synchronously, and the Pixi kill must stay in step with them):
 
 1. **Today's kill** plays as at that combo: slash, splatter, flare, blip; the word's live sprite is removed as today.
-2. **The light comes on, over the kill.** A detached copy of the glyph (the same `fx` mechanism the slash uses) sits where the word was and runs dark, lit, dark, lit over three snap steps, ending lit, then fades with the flare. The slash draws across it. `reduced`: a single step to lit. `off`: no copy; the kill is the state.
+   **Amended 2026-12-05.** The stroke is no longer the slash. A relit kill plays its own ink stroke, rising through the word instead of cutting across it, on the same frame; on a ×5 step a mirrored slash crosses it (`2026-12-05-ink-kill-design.md` §4.3). Splatter, flare and blip are as written.
+2. **The light comes on, over the kill.** A detached copy of the glyph (the same `fx` mechanism the slash uses) sits where the word was and runs dark, lit, dark, lit over three snap steps, ending lit, then fades with the flare. The slash draws across it (since 2026-12-05 the ink is behind it instead: no part of a kill is drawn over the words). `reduced`: a single step to lit. `off`: no copy; the kill is the state.
 3. **A `relit` flash** in `--color-accent` at the word, using the `×N!` mechanism (`spawnFx`), at `full` and `reduced`; skipped at `off`. If the kill also lands on a ×5 combo step, the `×N!` flash wins and `relit` is skipped; the voice (§7) still says it.
 
 ### 6.4 A second drop

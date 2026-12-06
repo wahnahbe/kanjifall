@@ -1,8 +1,8 @@
 # Ink Follow-Through — Product Requirements
 
 **Date:** 2026-12-05
-**Status:** Draft. Q1 to Q3 are decided (§9.1), so nothing blocks phase 0; Q4 to Q11 are answered when their phase is designed
-**Branch:** `ink-follow-through`
+**Status:** In progress. Phase 0 (R1 to R4) landed in wahnahbe/kanjifall#13. Phase 1 (R7 to R10, R22) is built on `ink-phase-1-kill`; its design is `2026-12-05-ink-kill-design.md`. Q1 to Q3 are decided (§9.1); Q4 to Q11 are answered when their phase is designed
+**Branch:** One per phase: `ink-follow-through` (phase 0, merged), `ink-phase-1-kill` (phase 1)
 **Scope:** Everything the brushed-ink flipbooks left unfinished, in 23 requirements: conformance gaps in what shipped, a second pass on the kill and the miss, sound for the new moments, the larger moments still drawn in dots, and the learning data the game records and never shows.
 **Builds on:** `2026-08-15-visual-identity-design.md` (tokens, colour order, legibility), `2026-10-07-visual-identity-second-pass-design.md` (motion grammar §4.1, effects contract §6, flicker rule §7.7, deferred list §11), `2026-08-08-juice-pass-design.md` (SFX, settings), `2026-10-24-the-lapse-design.md` (lesson, lapse, comeback, deferred list §12), and the ink flipbooks merged in wahnahbe/kanjifall#11 and wahnahbe/kanjifall#12.
 
@@ -155,7 +155,7 @@ Each kill now adds two sprites, each miss two more.
 
 #### R7 · Slash variants — P0
 
-- [ ] At least four distinct slash strokes exist, from different seeds of the same clip.
+- [ ] At least four distinct slash strokes exist, from different seeds of the same clip. **Amended 2026-12-05.** Each also has its own hand (angle, length, bow, pressure, ink load): seeds alone gave four streak patterns on one silhouette.
 - [ ] A kill never plays the same variant twice in a row.
 - [ ] The choice uses presentation randomness only; the engine's seeded determinism is untouched.
 - [ ] The existing mirror and half-turn still apply on top.
