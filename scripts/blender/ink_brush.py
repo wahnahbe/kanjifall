@@ -16,6 +16,10 @@ into stair-steps and scan bars.
 The bands are horizontal in the cell, so the game may mirror a clip or turn
 it half way round, and nothing else.
 
+Each clip also has a calm version (`slash-calm`, ...): the same strokes from
+the same seed, drawn and left whole. That is what plays for someone who has
+asked for less motion, and the game fades it out itself.
+
 Imported by ink_flipbooks.py, which owns the command line and the packing.
 """
 
@@ -195,7 +199,24 @@ def enso_clip():
     )
 
 
-CLIPS = {"slash": slash_clip, "floor": floor_clip, "enso": enso_clip}
+def calm(make):
+    """The clip with nothing torn: only the cells in which its strokes are
+    drawn, and one more with every stroke whole. No glitch, no drying back,
+    no grid and no bands (a glitch clip's bristles are cut where its bands
+    meet even before anything moves, which shows as seams that jump from
+    cell to cell). There is nothing left to play after that; the game holds
+    the last cell and fades it. Same strokes as the clip it comes from, as
+    long as it is rendered with the same seed."""
+    def clip():
+        c = make()
+        frames = max(s["start"] + len(s["heads"]) for s in c["strokes"]) + 1
+        still = (0.0,) * frames
+        return {**c, "frames": frames, "glitch": still, "erode": still, "snap": still, "whole": True}
+    return clip
+
+
+GLITCH_CLIPS = {"slash": slash_clip, "floor": floor_clip, "enso": enso_clip}
+CLIPS = {**GLITCH_CLIPS, **{f"{name}-calm": calm(make) for name, make in GLITCH_CLIPS.items()}}
 
 
 # ---------------------------------------------------------------- brush ----
@@ -269,7 +290,8 @@ def glitch_plan(clip, strokes, seed, frame):
     rng = np.random.default_rng([seed, 1000 + frame // clip["hold"]])
     cuts = [clip["bottom"]]
     while cuts[-1] < clip["bottom"] + clip["units"][1]:
-        cuts.append(cuts[-1] + rng.uniform(0.025, 0.2))
+        # A whole clip is one band: a bristle is never cut where bands meet.
+        cuts.append(cuts[-1] + (clip["units"][1] + 1.0 if clip.get("whole") else rng.uniform(0.025, 0.2)))
     n = len(cuts) - 1
     big = rng.random(n) < 0.42 * a
     dx = np.where(big, rng.choice([-1, 1], n) * rng.uniform(0.12, 0.62, n) * a,

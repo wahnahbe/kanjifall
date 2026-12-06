@@ -14,7 +14,8 @@ import { buildFilters, filterKinds } from './filters';
 import { tryFlareTexture } from './flareTexture';
 import {
   FLOOR_INK_ALPHA, FLOOR_INK_WIDTH_RATIO, INK_FRINGE_ALPHA_RATIO, INK_FRINGE_LEAD_FRAMES,
-  INK_FRINGE_OFFSET_RATIO, INK_LIFE_MS, INK_SHEETS, inkFrameIndex, SLASH_INK_ALPHA, slashInkWidthPx,
+  INK_FRINGE_OFFSET_RATIO, INK_LIFE_MS, INK_SHEETS, inkCalmFrame, inkFrameIndex, inkSheet, SLASH_INK_ALPHA,
+  slashInkWidthPx,
 } from './inkFlipbook';
 import { tryInkFrames, warmInkFrames } from './inkTextures';
 import { flareFrame, SLASH_ANGLE_RAD, SLASH_LENGTH_RATIO, SLASH_LIFE_MS, SLASH_SEED, slashFrame, slashHeightPx } from './killFx';
@@ -187,10 +188,10 @@ export class PixiStage {
     // silences the warm-up's duplicate rejection.
     void slashTexture().catch(() => undefined);
     tryFlareTexture();
-    warmInkFrames('slash');
-    warmInkFrames('floor');
+    this.warmInk();
     this.unsubscribeSettings = subscribeSettings(() => {
       this.params = visualParams(getSettings().effects);
+      this.warmInk();
       this.applyFilters();
       this.applyBackdrop();
       this.applyFloorGlow();
@@ -307,8 +308,9 @@ export class PixiStage {
 
   /** Three things at once (second-pass spec §4.3): a brush slash drawn across
    *  the word (a hairline blade over a broad stroke of ink that glitches
-   *  apart), droplets thrown out of it that grow with combo tier, and a neon
-   *  flare blooming behind.
+   *  apart at 'full' and is drawn and faded whole at 'reduced'), droplets
+   *  thrown out of it that grow with combo tier, and a neon flare blooming
+   *  behind.
    *  Each is gated by its own visualParams number, so effects 'off' plays
    *  none of them — the word simply vanishes. Every 5th combo step adds a
    *  `×N!` flash (skipped at 'off': spec §5.1).
@@ -351,7 +353,7 @@ export class PixiStage {
     // from the other end.
     const inkScale = slashInkWidthPx(wordPx, halfW, combo) / INK_SHEETS.slash.cellW;
     const halfTurn = Math.random() < 0.5 ? Math.PI : 0;
-    this.pushFringedInk('slash', SLASH_INK_ALPHA * inkAlpha, wordPx, (ink) => {
+    this.pushInkStroke('slash', SLASH_INK_ALPHA * inkAlpha, wordPx, (ink) => {
       ink.anchor.set(0.5);
       ink.position.set(px, py);
       ink.tint = PALETTE.ink;
@@ -451,7 +453,7 @@ export class PixiStage {
     // Mirrored at random: the longer sweep goes left or right.
     const inkScale = (wordPx * FLOOR_INK_WIDTH_RATIO) / INK_SHEETS.floor.cellW;
     const mirror = Math.random() < 0.5 ? -1 : 1;
-    this.pushFringedInk('floor', FLOOR_INK_ALPHA * inkAlpha, wordPx, (ink) => {
+    this.pushInkStroke('floor', FLOOR_INK_ALPHA * inkAlpha, wordPx, (ink) => {
       ink.anchor.set(0.5, 1);
       ink.position.set(px, killY);
       ink.tint = PALETTE.danger;
@@ -640,11 +642,26 @@ export class PixiStage {
     return glyph;
   }
 
-  /** An ink flipbook with its neon fringe: a copy in the system colour goes
-   *  down first, under the ink, a little to one side and a frame ahead, so
-   *  the two part company wherever the stroke glitches. `place` runs for
-   *  both and must not roll dice of its own. */
-  private pushFringedInk(clip: 'slash' | 'floor', alpha: number, wordPx: number, place: (ink: Sprite) => void): void {
+  /** The sheets the stage plays at the current effects level, decoded ahead
+   *  of the first kill or miss that wants them. Nothing at 'off'. */
+  private warmInk(): void {
+    if (this.params.inkAlpha <= 0) return;
+    const style = this.params.inkGlitch === 1 ? 'glitch' : 'calm';
+    warmInkFrames(inkSheet('slash', style));
+    warmInkFrames(inkSheet('floor', style));
+  }
+
+  /** One stroke of ink, in the style the effects level asks for. Glitching,
+   *  it has its neon fringe: a copy in the system colour goes down first,
+   *  under the ink, a little to one side and a frame ahead, so the two part
+   *  company wherever the stroke tears. Calm, it is the stroke alone, drawn
+   *  and then faded. `place` runs once per sprite and must not roll dice of
+   *  its own. */
+  private pushInkStroke(clip: 'slash' | 'floor', alpha: number, wordPx: number, place: (ink: Sprite) => void): void {
+    if (this.params.inkGlitch === 0) {
+      this.pushCalmInk(clip, alpha, place);
+      return;
+    }
     const dx = (Math.random() < 0.5 ? -1 : 1) * wordPx * INK_FRINGE_OFFSET_RATIO;
     this.pushInk(clip, alpha * INK_FRINGE_ALPHA_RATIO, (fringe) => {
       place(fringe);
@@ -655,6 +672,25 @@ export class PixiStage {
     this.pushInk(clip, alpha, place);
   }
 
+  /** Plays a clip's calm style once: the stroke is drawn at the glitch clip's
+   *  own pace, then its last cell holds and fades over the rest of the same
+   *  life. No fringe, nothing torn. Decoration, under pushInk's rules. */
+  private pushCalmInk(clip: 'slash' | 'floor', alpha: number, place: (ink: Sprite) => void): void {
+    if (alpha <= 0) return;
+    const frames = tryInkFrames(inkSheet(clip, 'calm'));
+    if (frames === null) return;
+    const clipFrames = INK_SHEETS[clip].frames;
+    const ink = new Sprite(frames[0]);
+    ink.zIndex = INK_Z_INDEX;
+    ink.alpha = alpha;
+    place(ink);
+    this.pushFx(ink, INK_LIFE_MS[clip], (_view, t) => {
+      const frame = inkCalmFrame(t, frames.length, clipFrames);
+      ink.texture = frames[frame.index];
+      ink.alpha = alpha * frame.alpha;
+    });
+  }
+
   /** Plays an ink flipbook once: one sprite stepped through the clip's frames
    *  over its life. `place` positions, sizes and tints it. Decoration: nothing
    *  plays at alpha 0 (effects 'off') or while the sheet is still decoding.
@@ -663,7 +699,7 @@ export class PixiStage {
    *  copy that many frames ahead of the clock. */
   private pushInk(clip: 'slash' | 'floor', alpha: number, place: (ink: Sprite) => void, leadFrames = 0): void {
     if (alpha <= 0) return;
-    const frames = tryInkFrames(clip);
+    const frames = tryInkFrames(INK_SHEETS[clip]);
     if (frames === null) return;
     const last = frames.length - 1;
     const ink = new Sprite(frames[Math.min(leadFrames, last)]);

@@ -8,6 +8,10 @@ with a palette token:
   floor  a streak slammed into the floor, swept out both ways (miss)
   enso   a circle brushed around a new word                   (ceremony)
 
+Each has a calm version (slash-calm, floor-calm, enso-calm): the stroke
+drawn and left whole, for effects 'reduced'. It is a handful of cells, and
+the game fades the last one.
+
 Run headless, one clip at a time:
 
   blender -b --factory-startup --python scripts/blender/ink_flipbooks.py -- \\
@@ -40,13 +44,17 @@ QUALITY = {"draft": 1, "final": 4}
 
 # How each clip is packed and played. `anchor` is where the game pins the
 # sprite; a side the anchor sits on is left open by the edge guard, whose
-# `guard` is the share of the cell it fades over. Every clip fades to
-# nothing over its last `fade_out` cells.
-CLIPS = {
+# `guard` is the share of the cell it fades over. A glitch clip fades to
+# nothing over its last `fade_out` cells; a calm clip ends on the whole
+# stroke (`fade_out` 0), and plays at the frame rate of the clip it is the
+# calm version of.
+GLITCH_CLIPS = {
     "slash": dict(play_fps=50, fade_out=5, anchor=(0.5, 0.5), guard=0.1),
     "floor": dict(play_fps=40, fade_out=6, anchor=(0.5, 1.0), guard=0.1),
     "enso": dict(play_fps=18, fade_out=10, anchor=(0.5, 0.5), guard=0.05),
 }
+CLIPS = {**GLITCH_CLIPS,
+         **{f"{name}-calm": {**c, "fade_out": 0} for name, c in GLITCH_CLIPS.items()}}
 
 
 def load_rgba(path):
@@ -105,7 +113,7 @@ def stage_pack(clip, frames_dir):
     lift = 0.96 / float(np.percentile(solid, 98)) if solid.size else 1.0
     for i, cell in enumerate(cells):
         env = 1.0
-        if i >= n - c["fade_out"]:
+        if c["fade_out"] > 0 and i >= n - c["fade_out"]:
             t = (n - 1 - i) / c["fade_out"]
             env = t * t * (3 - 2 * t)  # smoothstep down to exactly 0
         cell[..., 3] *= env * guard
@@ -151,7 +159,7 @@ def stage_pack(clip, frames_dir):
             "scale": "1",
             "fps": c["play_fps"],
             "frameCount": n,
-            "endsEmpty": True,
+            "endsEmpty": c["fade_out"] > 0,
         },
     }
     with open(os.path.join(OUT, f"ink-{clip}.json"), "w", encoding="utf-8") as fh:

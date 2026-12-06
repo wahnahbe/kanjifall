@@ -23,6 +23,8 @@ This spec finishes the identity rather than reopening it. The colour order, the 
 - **Engine, data, or server changes.** Zero. The one layout change (§3.4) is CSS on the canvas host; the engine's normalized coordinates make it invisible to game rules.
 - **New gameplay affordances.** The approach treatment makes existing state more visible; it adds no mechanic.
 - **Illustration or sprite art.** Everything is procedural except fonts. The one new asset is a favicon generated once from a glyph.
+
+  **Amended 2026-12-05.** No longer true of the ink. The kill slash, the floor impact and the ceremony ensō are sprite sheets drawn offline in Blender and committed under `public/fx/ink/` (`2026-12-05-ink-flipbooks-design.md`). Everything else in this spec is still procedural, and the sheets carry no colour: a token is multiplied over them, so the "no hex literal outside tokens" rule is untouched.
 - **Audio.** The new moments (slash, splash, wave beat) have no sound in this spec. Noted as deferred (§11).
 - **Stats, Settings, Import, Results and error screens.** They keep the first spec's calm treatment, gaining only the transition (§4.4) and brush-edged controls (§3.2).
 - **Responsive/mobile.** Out of scope, as before.
@@ -120,6 +122,8 @@ The band is the machine: the buffer and, on the title and chooser, the controls 
 **Ink is the body, neon is the light.** Forms move like ink: they bleed in from blur, splatter, drip, drain. Light moves like neon: it flickers on, flares, pulses once. Every moment below is built from those two vocabularies and nothing else. A new moment added later must be describable in them.
 
 Two constraints hold everywhere. Nothing decorative may flash more than three times per event or last longer than 300ms per step, and every flicker is gone at `effects: 'reduced'`, which `prefers-reduced-motion` already selects by default. Anything that conveys state keeps its first-spec behaviour at every level.
+
+**Amended 2026-12-05.** One exception, at `full` only: the ink flipbooks glitch, and a glitching form is not a flicker. A flicker is light stepping in brightness; a glitch is one stroke's bands being thrown sideways and snapped to a grid, many times in a clip. It is confined to the ink flipbooks, plays once per event and never loops, and never plays at `reduced` or `off`, where the same strokes are drawn and faded whole. The bounds, and what was and was not checked about them, are in `2026-12-05-ink-flipbooks-design.md` §4.3. The rule above is unchanged for everything else.
 
 ### 4.2 Motion tokens
 
@@ -227,6 +231,9 @@ No new settings. Everything maps onto `effects: 'full' | 'reduced' | 'off'` and 
 | Spawn bleed / halo flicker | decoration | Both | Alpha only | Appear |
 | Lock reticle + underline | state | Snap + flicker | Snap | Snap |
 | Slash / splatter / flare | decoration | All | Slash, half splatter, half flare | None |
+| Kill slash ink (added 2026-12-05) | decoration | Glitch clip with fringe | Calm clip, no fringe, half alpha | None |
+| Floor impact ink (added 2026-12-05) | decoration | Glitch clip with fringe | Calm clip, no fringe, half alpha | None |
+| Ceremony ensō (added 2026-12-05) | decoration | Glitch clip with fringe | Calm clip, no fringe, half alpha | Absent |
 | Approach tint / swell | decoration | Both | Tint | None |
 | Miss splash / impact glow | decoration | Both | Half / half | None |
 | Deadline flicker / shake | decoration | Both | None | None |
@@ -245,6 +252,8 @@ The first spec's §9 stands in full. Two additions:
 
 6. **The atmosphere never competes.** No depth layer may exceed the brightness ceiling in §3.1, and nothing in the depth layer may be a letterform that could be mistaken for a live card. The ghost set is fixed and blurred for that reason.
 7. **A flicker is a single event.** At most three brightness steps, under 300ms per step, never repeating, and never at `reduced` or `off`.
+
+   **Amended 2026-12-05.** The ink flipbooks' glitch is not a flicker under this rule and is allowed at `full` only; see the amendment to §4.1.
 
 ## 8. Implementation shape
 
