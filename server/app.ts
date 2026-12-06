@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { sql } from 'drizzle-orm';
 import { DATABASE_ID_HEADER } from '../src/shared/api';
 import { DbOpenError, type DbHandle } from './db/connect';
+import { localOnly } from './localOnly';
 import { listsRoutes } from './routes/lists';
 import { planRoutes } from './routes/plan';
 import { profileRoutes } from './routes/profile';
@@ -13,6 +14,10 @@ export const RECOVERY =
 
 export function buildApp(handle: DbHandle | DbOpenError): Hono {
   const app = new Hono();
+
+  // First, and on every path: the static files `npm start` adds later sit
+  // behind it too. A refused request gets no database id and no file path.
+  app.use('*', localOnly);
 
   if (handle instanceof DbOpenError) {
     app.all('/api/*', (c) =>

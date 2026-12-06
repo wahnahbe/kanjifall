@@ -28,17 +28,17 @@
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/shippori-mincho-b1": "^5.3.0",
     "@fontsource/yuji-syuku": "^5.3.0",
-    "@hono/node-server": "^1.19.14",
+    "@hono/node-server": "^2.1.11",
     "better-sqlite3": "^12.11.1",
     "drizzle-orm": "^0.45.2",
-    "hono": "^4.12.31",
+    "hono": "^4.13.23",
     "pixi-filters": "^6.1.5",
     "pixi.js": "^8.19.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "recharts": "^3.10.0",
     "wanakana": "^5.3.1",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.61.1",
@@ -52,15 +52,15 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
     "@vitest/coverage-v8": "^4.1.10",
-    "concurrently": "^9.2.4",
+    "concurrently": "^9.2.5",
     "cross-env": "^7.0.3",
-    "drizzle-kit": "^0.31.10",
+    "drizzle-kit": "^0.31.11",
     "jsdom": "^26.1.0",
     "opentype.js": "^2.0.0",
     "oxlint": "^1.71.0",
     "tsx": "^4.23.1",
     "typescript": "~6.0.2",
-    "vite": "^8.1.1",
+    "vite": "^8.4.1",
     "vitest": "^4.1.10"
   }
 }
