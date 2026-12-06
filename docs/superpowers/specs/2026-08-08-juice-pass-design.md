@@ -98,6 +98,8 @@ Seven voices, each a small pure recipe (oscillator type, frequency curve, envelo
 | Miss | Dim red puff + ~150ms 4px screen shake | Shake in `full` only |
 | Wave clear | Brief confetti sweep across the top | `reduced` halves; `off` none |
 
+**Amended 2026-12-06 (phase 4).** The wave-clear confetti is retired. A cleared wave is closed by one brushed stroke across the top of the field (`2026-12-05-ink-moments-design.md` §4), and `confettiSweep` is deleted from `Particles.ts`.
+
 ### 5.2 Filters
 
 `src/render/filters.ts` + the new `pixi-filters` dependency (the v8-compatible major). `filtersFor(settings)` is a pure decision function returning which filters apply: subtle bloom when `effects === 'full'`; CRT overlay when `crt` is true (independent of effects level); `reduced`/`off` contribute no bloom. `PixiStage` applies the returned set to `app.stage` and re-applies on settings changes via `subscribeSettings`.
@@ -115,6 +117,8 @@ On the results screen, when `tierAdvance` is non-null (the M4-D plain line's dat
 - **Confetti**: ~24 absolutely-positioned colored dots falling via pure CSS animations over ~2s, then removed.
 
 Effects level: `full` = all three; `reduced` = banner + fanfare, no confetti; `off` = today's plain line. `sound: false` drops the fanfare independently. Replays that advance nothing show nothing (M4-D's rebaseline already guarantees `tierAdvance` is null there).
+
+**Amended 2026-12-06 (phase 4).** The banner and the confetti are retired. The line is the plain line at every level, and at `full` and `reduced` an ink seal is pressed beside it (`2026-12-05-ink-moments-design.md` §3.2): glitched at `full`, calm at `reduced`, absent at `off`. The fanfare and its once-only guard are unchanged.
 
 ## 7. IME warning banner
 
@@ -141,7 +145,7 @@ The repository README (`README.md`, currently absent): what the game is (one par
 
 **Wiring:** `attachSfx` against a fake player — each of the five events calls exactly its voice with the event's payload (`wordKilled` passes `combo`); `sound: false` short-circuits.
 
-**Component (jsdom):** SettingsScreen (each control writes through; volume disabled when muted); ImeWarning (compositionstart shows, 4s fake-timer hide, reset on repeat); ResultsScreen celebration (banner when `tierAdvance` set, fanfare called exactly once under `<StrictMode>`, `reduced` renders no confetti, `off` renders the plain line); HUD combo pop class.
+**Component (jsdom):** SettingsScreen (each control writes through; volume disabled when muted); ImeWarning (compositionstart shows, 4s fake-timer hide, reset on repeat); ResultsScreen celebration (banner when `tierAdvance` set, fanfare called exactly once under `<StrictMode>`, `reduced` renders no confetti, `off` renders the plain line); HUD combo pop class. **Amended 2026-12-06 (phase 4).** The ResultsScreen celebration test now expects the seal where it expected the banner and confetti: present at `full` and `reduced`, absent at `off`.
 
 **Manual QA checklist (committed in the plan, run before merge):** 60fps at max airborne words + particles at `full` (the main spec §8 gate); audible check of all seven voices; CRT/bloom toggles live-apply; mute mid-run silences immediately.
 

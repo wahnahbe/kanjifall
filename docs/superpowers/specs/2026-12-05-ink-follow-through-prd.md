@@ -1,8 +1,8 @@
 # Ink Follow-Through — Product Requirements
 
 **Date:** 2026-12-05
-**Status:** In progress. Phase 0 (R1 to R4) landed in wahnahbe/kanjifall#13. Phase 1 (R7 to R10, R22) landed in wahnahbe/kanjifall#14; its design is `2026-12-05-ink-kill-design.md`. Phase 2 (R11, R12, R21) landed in wahnahbe/kanjifall#15; its design is `2026-12-05-ink-miss-design.md`. Phase 3 (R13) is built on `ink-phase-3-sound`; its design is `2026-12-05-ink-sound-design.md`. Q1 to Q3, Q5 and Q6 are decided (§9.1); Q4 is built as recommended and awaits the owner (§9.2); Q7 to Q11 are answered when their phase is designed
-**Branch:** One per phase: `ink-follow-through` (phase 0, merged), `ink-phase-1-kill` (phase 1, merged), `ink-phase-2-miss` (phase 2, merged), `ink-phase-3-sound` (phase 3)
+**Status:** In progress. Phase 0 (R1 to R4) landed in wahnahbe/kanjifall#13. Phase 1 (R7 to R10, R22) landed in wahnahbe/kanjifall#14; its design is `2026-12-05-ink-kill-design.md`. Phase 2 (R11, R12, R21) landed in wahnahbe/kanjifall#15; its design is `2026-12-05-ink-miss-design.md`. Phase 3 (R13) landed in wahnahbe/kanjifall#16; its design is `2026-12-05-ink-sound-design.md`. Phase 4 (R14 to R17) is built on `ink-phase-4-moments`; its design is `2026-12-05-ink-moments-design.md`. Q1 to Q3, Q5 to Q8 and Q10 are decided (§9.1); Q4 is built as recommended and awaits the owner (§9.2); Q9 and Q11 are still open
+**Branch:** One per phase: `ink-follow-through` (phase 0, merged), `ink-phase-1-kill` (phase 1, merged), `ink-phase-2-miss` (phase 2, merged), `ink-phase-3-sound` (phase 3, merged), `ink-phase-4-moments` (phase 4)
 **Scope:** Everything the brushed-ink flipbooks left unfinished, in 23 requirements: conformance gaps in what shipped, a second pass on the kill and the miss, sound for the new moments, the larger moments still drawn in dots, and the learning data the game records and never shows.
 **Builds on:** `2026-08-15-visual-identity-design.md` (tokens, colour order, legibility), `2026-10-07-visual-identity-second-pass-design.md` (motion grammar §4.1, effects contract §6, flicker rule §7.7, deferred list §11), `2026-08-08-juice-pass-design.md` (SFX, settings), `2026-10-24-the-lapse-design.md` (lesson, lapse, comeback, deferred list §12), and the ink flipbooks merged in wahnahbe/kanjifall#11 and wahnahbe/kanjifall#12.
 
@@ -223,11 +223,11 @@ Deferred in second-pass §11. The banner and confetti are the juice pass's CSS d
 
 - [ ] When a tier clears, the results screen marks it with a brushed mark, in a DOM canvas like the ensō, since no Pixi stage is mounted there.
 - [ ] The fanfare still plays exactly once.
-- [ ] `reduced`: the calm version, no confetti. `off`: the plain line, as today.
+- [ ] `reduced`: the calm version, no confetti. `off`: the plain line, as today. **Amended 2026-12-06 (phase 4).** The mark is an ink seal (Q7). There is no confetti at any level now, and the line itself is the plain line at every level: the seal is the celebration. See `2026-12-05-ink-moments-design.md` §3.2.
 
 #### R15 · Wave clear is ink — P1
 
-- [ ] The confetti sweep is replaced or joined by a brushed mark across the top of the playfield, clear of the lanes before the next wave's first word.
+- [ ] The confetti sweep is replaced or joined by a brushed mark across the top of the playfield, clear of the lanes before the next wave's first word. **Amended 2026-12-06 (phase 4).** Replaced, not joined: the confetti is deleted.
 - [ ] It does not lengthen the pause between waves.
 
 #### R16 · Game over is a moment — P1
@@ -235,12 +235,12 @@ Deferred in second-pass §11. The banner and confetti are the juice pass's CSS d
 The results overlay simply appears.
 
 - [ ] When the last life goes, the playfield gets one ink beat before the results arrive.
-- [ ] The beat's length is set by Q8. Whatever it is, a key pressed during it is not lost, and Play again is reachable the moment the results appear.
+- [ ] The beat's length is set by Q8. Whatever it is, a key pressed during it is not lost, and Play again is reachable the moment the results appear. **Amended 2026-12-06 (phase 4).** 1200 ms. A key or a click ends the beat early, but not before 260 ms, so that a key aimed at the last word does not skip a beat nobody has seen yet; the floor is the design's and the owner's to overrule (`2026-12-05-ink-moments-design.md` §5.2). At `off` there is no ink, so no beat: the results arrive at once.
 - [ ] A cleared revenge run gets a different beat from a lost run.
 
 #### R17 · A perfect wave earns an ensō — P1
 
-- [ ] A wave with no misses closes with an ensō at the wave header.
+- [ ] A wave with no misses closes with an ensō at the wave header. **Amended 2026-12-06 (phase 4).** Beside the header, not around it: the header is 16 px from the top of the screen. The word `perfect` is shown with it, as text, at every level; the ensō is the decoration.
 - [ ] "Perfect" is derived from the events the HUD already receives; no engine change.
 - [ ] Whether wrong answers disqualify a wave, and whether wave 1 counts, are set by Q10.
 
@@ -325,21 +325,21 @@ This is a local, single-player game with no telemetry, so the measures are gates
 | Q3 | Retire the old hairline slash everywhere, or keep it as the `reduced` kill? | **Retire it everywhere;** R1's calm stroke takes its place at `reduced`. | Owner, 2026-12-05 | R9 |
 | Q5 | Wrong-answer strike: on the buffer in the DOM, or on the stage above it? | **On the buffer, in the DOM.** The stage ends at the kill line, and a strike there would read as a miss. | Design, 2026-12-05 (`2026-12-05-ink-miss-design.md` §2) | R12 |
 | Q6 | Is a synthesized swish good enough, judged by ear from a mockup? | **Yes.** The voices are accepted as built (`2026-12-05-ink-sound-design.md`). The mockup was the listening page at `/scripts/audio/sfx-preview.html` and a before-and-after recording. | Owner, 2026-12-05 | R13 |
+| Q7 | What is the tier mark? A seal is the obvious form, but seals are vermillion and vermillion is reserved for danger. | **An ink seal:** a square seal impression beside the tier line, in the cream ink colour with the cyan fringe. Seal shape, not seal colour. | Owner, 2026-12-06 | R14 |
+| Q8 | How long may the game-over beat hold before the results? | **1200 ms,** one beat, the wave-start beat's length. A key pressed during it skips to the results. | Owner, 2026-12-06 | R16 |
+| Q10 | Does "perfect" include wrong answers, and does wave 1 count? | **Wrong answers disqualify a wave. Wave 1 does not count:** the ensō is first earnable on wave 2. | Owner, 2026-12-06 | R17 |
 
-Q1 to Q3 were the builder's recommendation, accepted as offered. Q5 was the design's to answer. Q6 was built first and put to the owner with the phase 3 proof.
+Q1 to Q3 were the builder's recommendation, accepted as offered. Q5 was the design's to answer. Q6 was built first and put to the owner with the phase 3 proof. Q7, Q8 and Q10 were put to the owner before phase 4 was drawn, each with a recommendation, and each recommendation was taken.
 
 ### 9.2 Still open
 
 | # | Question | Who | Blocks |
 |---|---|---|---|
 | Q4 | Lapse floor ink: dead ink (`--color-ink-faint`) or danger red in a different shape? **Built as dead ink** on the builder's recommendation (`2026-12-05-ink-miss-design.md` §3.3); the owner confirms from the phase 2 capture. Changing it is one line. | Owner | R11 |
-| Q7 | What is the tier mark? A seal is the obvious form, but seals are vermillion and vermillion is reserved for danger. | Owner | R14 |
-| Q8 | How long may the game-over beat hold before the results? | Owner | R16 |
 | Q9 | Pronunciation source: the browser's speech synthesis (no Japanese voice on many Linux installs) or recorded audio (size, licence)? | Owner | R20 |
-| Q10 | Does "perfect" include wrong answers, and does wave 1 count? | Owner | R17 |
 | Q11 | Reset `data/kotoba.db`? Delete `.cache/ink/` and the eight merged branches? | Owner | R6, R23 |
 
-Nothing open blocks phase 0. Q4 is the one open question of phase 2, built and awaiting the owner. Q7, Q8 and Q10 are needed for phase 4, Q9 for R20. Q11 can be answered at any time.
+Nothing open blocks phase 0. Q4 is the one open question of phase 2, built and awaiting the owner. Q9 is needed for R20. Q11 can be answered at any time.
 
 ## 10. Phasing
 
