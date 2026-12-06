@@ -215,3 +215,102 @@ export function computeLeeches(
   candidates.sort((a, b) => a.strength - b.strength);
   return candidates.slice(0, STATS.leechLimit);
 }
+
+export interface ForgottenRow {
+  cardId: string;
+  kanji: string | null;
+  kana: string;
+  gloss: string;
+  /** Times the word was dropped while the player had it. */
+  forgot: number;
+  /** Kills of the word since it was last forgotten, its comeback included. */
+  clearedSince: number;
+  lastForgotAt: number;
+}
+
+export interface LapseStats {
+  /** Lapses, every word, all time. */
+  forgot: number;
+  /** How many different words were forgotten at least once. */
+  words: number;
+  /** The one return each lapse is owed (lapse spec §5.4): cleared, or dropped again. */
+  comebacks: { relit: number; droppedAgain: number };
+  /** The words to worry about first, at most STATS.forgottenLimit of them. */
+  forgotten: ForgottenRow[];
+}
+
+/** What the player forgot, as opposed to never knew (PRD R18, ink-learning
+ *  spec §4). Reads two flags the recorder writes and nothing else, so the
+ *  learned gate and the review weights cannot be touched from here.
+ *
+ *  A lapse is an attempt with `lapse` set. That column has existed since
+ *  2026-12-06; before it, a lapse left a mark only if its comeback came, as
+ *  an attempt with `comeback` set. So a comeback in a run with no lapse row
+ *  for that card before it stands for one lapse, dated at the comeback. A
+ *  lapse older than the column whose comeback never came (the run ended
+ *  first) is not in the database and cannot be counted.
+ *
+ *  `attemptsAsc` must be ascending by time: a lapse always precedes its own
+ *  comeback, and "cleared since" is counted forward from the last lapse.
+ *
+ *  Sorted for the question "which of these should I worry about": words not
+ *  cleared since they were forgotten first, then the most often forgotten,
+ *  then the most recently. */
+export function computeLapses(
+  attemptsAsc: readonly AttemptRow[],
+  cardsById: ReadonlyMap<string, CardRow>,
+): LapseStats {
+  const byCard = new Map<string, { forgot: number; clearedSince: number; lastForgotAt: number }>();
+  /** `${runId} ${cardId}` of every pair that already has a lapse counted. */
+  const lapsedInRun = new Set<string>();
+  let forgot = 0;
+  let relit = 0;
+  let droppedAgain = 0;
+
+  const forget = (cardId: string, at: number): void => {
+    const row = byCard.get(cardId) ?? { forgot: 0, clearedSince: 0, lastForgotAt: 0 };
+    row.forgot += 1;
+    row.clearedSince = 0;
+    row.lastForgotAt = at;
+    byCard.set(cardId, row);
+    forgot += 1;
+  };
+
+  for (const a of attemptsAsc) {
+    if (!cardsById.has(a.cardId)) continue; // orphans are invisible everywhere (see computeOverview)
+    const runCard = `${a.runId} ${a.cardId}`;
+    if (a.lapse) {
+      forget(a.cardId, a.createdAt);
+      lapsedInRun.add(runCard);
+    }
+    if (a.comeback) {
+      if (!lapsedInRun.has(runCard)) {
+        forget(a.cardId, a.createdAt);
+        lapsedInRun.add(runCard);
+      }
+      if (a.outcome === 'kill') relit += 1;
+      else droppedAgain += 1;
+    }
+    if (a.outcome === 'kill') {
+      const row = byCard.get(a.cardId);
+      if (row) row.clearedSince += 1;
+    }
+  }
+
+  const forgotten: ForgottenRow[] = [...byCard].map(([cardId, row]) => {
+    const card = cardsById.get(cardId)!;
+    return { cardId, kanji: card.kanji, kana: card.kana[0], gloss: card.gloss, ...row };
+  });
+  forgotten.sort((a, b) => (
+    Number(a.clearedSince > 0) - Number(b.clearedSince > 0)
+    || b.forgot - a.forgot
+    || b.lastForgotAt - a.lastForgotAt
+    || a.cardId.localeCompare(b.cardId)
+  ));
+  return {
+    forgot,
+    words: forgotten.length,
+    comebacks: { relit, droppedAgain },
+    forgotten: forgotten.slice(0, STATS.forgottenLimit),
+  };
+}

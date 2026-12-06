@@ -174,6 +174,7 @@ describe('wordKilled (rule 2)', () => {
       airborneCount: 1, // view.words.length at event time (the killed word already removed)
       speedLevel: 3, // view.snapshot.wave
       comeback: false,
+      lapse: false,
       createdAt: NOW,
     }]);
     expect(body.wrongSubmits).toEqual([]);
@@ -192,6 +193,26 @@ describe('wordKilled (rule 2)', () => {
     await flush();
 
     expect(eventsBodyOf().attempts[0]).toMatchObject({ comeback: true });
+  });
+
+  it('a lapse is recorded on its miss, and on nothing else', async () => {
+    fetchMock.mockResolvedValue(ok());
+    const recorder = new RunRecorder(ctx);
+    await flush();
+
+    const view = { words: [], snapshot: makeSnapshot() };
+    // A lit word dropped: a lapse. A dark word dropped again, and a lesson: not.
+    recorder.onEvent({ type: 'wordMissed', word: makeWord({ light: 'lit' }), lapse: true, light: 'lit' }, view);
+    recorder.onEvent({ type: 'wordMissed', word: makeWord({ light: 'dark', comeback: true }), lapse: false, light: 'dark' }, view);
+    recorder.onEvent({ type: 'wordMissed', word: makeWord(), lapse: false, light: 'plain' }, view);
+    recorder.onEvent({ type: 'wordKilled', word: makeWord({ light: 'dark', comeback: true }), msToKill: 50, points: 10, combo: 1, relit: true }, view);
+    recorder.onEvent({ type: 'waveCleared', wave: 1 }, view);
+    await flush();
+
+    const rows = eventsBodyOf().attempts as { outcome: string; lapse: boolean; comeback: boolean }[];
+    expect(rows.map((a) => [a.outcome, a.lapse, a.comeback])).toEqual([
+      ['miss', true, false], ['miss', false, true], ['miss', false, false], ['kill', false, true],
+    ]);
   });
 
   it('msToFirstKey is null when the word was never targeted', async () => {
@@ -234,6 +255,7 @@ describe('wordMissed (rule 3)', () => {
       airborneCount: 0,
       speedLevel: 2,
       comeback: false,
+      lapse: false,
       createdAt: NOW,
     }]);
   });

@@ -49,7 +49,7 @@ describe('ResultsScreen', () => {
     expect(screen.getByText(/Wave 5 \/ 5/)).toBeInTheDocument();
     expect(screen.getByTestId('revenge-button')).toBeDisabled();
     rerender(
-      <ResultsScreen snapshot={snap({ cleared: false, maxWaves: 0 })} revengePool={[{ card: card('m1'), drops: 1 }]} tierAdvance={null} onRevenge={noop} onPlayAgain={noop} onTitle={noop} />,
+      <ResultsScreen snapshot={snap({ cleared: false, maxWaves: 0 })} revengePool={[{ card: card('m1'), drops: 1, forgot: false }]} tierAdvance={null} onRevenge={noop} onPlayAgain={noop} onTitle={noop} />,
     );
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Run over');
     expect(screen.getByText(/Wave 5 ·/)).toBeInTheDocument();
@@ -70,7 +70,7 @@ describe('ResultsScreen', () => {
   it('the table and the Revenge count come from the session pool, not this run\'s missed list', () => {
     // The pool holds a word from an EARLIER run (p0) plus this run's drops;
     // snapshot.missed is this run only and must not drive the table.
-    const pool = [{ card: card('m2'), drops: 1 }, { card: card('m1'), drops: 1 }, { card: card('p0'), drops: 1 }];
+    const pool = [{ card: card('m2'), drops: 1, forgot: false }, { card: card('m1'), drops: 1, forgot: false }, { card: card('p0'), drops: 1, forgot: false }];
     render(
       <ResultsScreen
         snapshot={base} revengePool={pool} tierAdvance={null}
@@ -83,7 +83,7 @@ describe('ResultsScreen', () => {
   });
 
   it('a word that fell more than once is marked ×N; a single drop is not marked', () => {
-    const pool = [{ card: card('twice'), drops: 2 }, { card: card('once'), drops: 1 }];
+    const pool = [{ card: card('twice'), drops: 2, forgot: false }, { card: card('once'), drops: 1, forgot: false }];
     render(
       <ResultsScreen
         snapshot={base} revengePool={pool} tierAdvance={null}
@@ -95,9 +95,36 @@ describe('ResultsScreen', () => {
     expect(within(once).queryByTestId('drops')).toBeNull();
   });
 
+  it('a word that was a lapse says "forgot" in words; a lesson says nothing (PRD R18)', () => {
+    const pool = [{ card: card('had'), drops: 1, forgot: true }, { card: card('new'), drops: 1, forgot: false }];
+    render(
+      <ResultsScreen
+        snapshot={base} revengePool={pool} tierAdvance={null}
+        onRevenge={noop} onPlayAgain={noop} onTitle={noop}
+      />,
+    );
+    const [had, lesson] = within(screen.getByRole('table')).getAllByRole('row');
+    expect(within(had).getByTestId('forgot')).toHaveTextContent('forgot');
+    expect(within(lesson).queryByTestId('forgot')).toBeNull();
+    // Both rows keep the same cells, so the columns stay aligned.
+    expect(within(had).getAllByRole('cell')).toHaveLength(within(lesson).getAllByRole('cell').length);
+  });
+
+  it('a lapse that fell twice carries both marks', () => {
+    render(
+      <ResultsScreen
+        snapshot={base} revengePool={[{ card: card('had'), drops: 2, forgot: true }]} tierAdvance={null}
+        onRevenge={noop} onPlayAgain={noop} onTitle={noop}
+      />,
+    );
+    const row = within(screen.getByRole('table')).getByRole('row');
+    expect(within(row).getByTestId('forgot')).toHaveTextContent('forgot');
+    expect(within(row).getByTestId('drops')).toHaveTextContent('×2');
+  });
+
   it('revenge hands over the pool in its own order and is disabled when nothing is owed', async () => {
     const onRevenge = vi.fn();
-    const pool = [{ card: card('m2'), drops: 1 }, { card: card('m1'), drops: 2 }, { card: card('p0'), drops: 1 }];
+    const pool = [{ card: card('m2'), drops: 1, forgot: false }, { card: card('m1'), drops: 2, forgot: false }, { card: card('p0'), drops: 1, forgot: false }];
     const { rerender } = render(
       <ResultsScreen
         snapshot={base} revengePool={pool} tierAdvance={null}

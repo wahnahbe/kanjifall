@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { profileSchema, statsOverviewSchema, type Profile, type StatsOverview } from '../../shared/api';
-import { LeechTable, LevelBars, StreakGrid, TrendChart } from '../hud/charts';
+import { LapsePanel, LeechTable, LevelBars, StreakGrid, TrendChart } from '../hud/charts';
 import { ServerErrorScreen, type ServerErrorInfo } from './ServerErrorScreen';
 
 const TARGET_LEVELS = [5, 4, 3, 2] as const;
@@ -209,6 +209,10 @@ export function StatsScreen({ onBack }: StatsScreenProps) {
 
       <section>
         <LeechTable leeches={overview.leeches} />
+      </section>
+
+      <section>
+        <LapsePanel lapses={overview.lapses} />
       </section>
 
       <ProfileForm

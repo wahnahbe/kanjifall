@@ -500,6 +500,14 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
    the accent, so three drops of two words never read as three words. Mono,
    like every other count in the HUD. Empty for a single drop, so the column
    keeps the rows aligned without drawing attention. */
+/* A lapse, in words (PRD R18): the row is a word the player had. Dead ink,
+   the colour a lapsed word falls in, and never vermillion: this is small
+   text (spec §9.3). Mono caps like the HUD's other labels. Empty for a
+   lesson, so the column keeps the rows aligned. */
+.missed td.forgot {
+  padding-left: 0; font-family: var(--font-mono); font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-ink-faint);
+}
 .missed td.drops { padding-left: 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-accent); }
 .picker-row { display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: center; }
 /* A plain button sharing a row with taller pickers (Import… beside the
@@ -581,6 +589,27 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 .leech-table { border-collapse: collapse; width: 100%; }
 .leech-table td { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-dim); padding: var(--space-1) var(--space-3); }
 .leech-table td:first-child { font-family: var(--font-word); font-size: var(--text-base); color: var(--color-ink); }
+/* Forgotten words (PRD R18). Same typographic treatment as the rest of the
+   screen. Vermillion appears twice, both times as a mark and never as text
+   (spec §9.3): the "dropped again" part of the comeback bar, and the line
+   down the left of a word not cleared since it was forgotten. Each has its
+   words beside it, so neither is colour alone. */
+.lapse-panel { display: flex; flex-direction: column; gap: 0.5rem; }
+.comebacks { display: flex; flex-direction: column; gap: 0.3rem; }
+.comeback-bar { display: flex; gap: 2px; height: 0.5rem; border-radius: var(--radius-sm); overflow: hidden; }
+.comeback-fill { flex-basis: 0; min-width: 0; }
+.comeback-fill.relit { background: var(--color-ink); }
+.comeback-fill.dropped { background: var(--color-danger); }
+.forgotten-table { border-collapse: collapse; width: 100%; }
+.forgotten-table th {
+  font-family: var(--font-ui); font-size: var(--text-2xs); font-weight: 500; letter-spacing: var(--tracking-label);
+  text-transform: uppercase; text-align: left; color: var(--color-ink-faint); padding: var(--space-1) var(--space-3);
+}
+.forgotten-table td { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-dim); padding: var(--space-1) var(--space-3); }
+.forgotten-table td:first-child { font-family: var(--font-word); font-size: var(--text-base); color: var(--color-ink); }
+.forgotten-table td:first-child, .forgotten-table th:first-child { border-left: 2px solid transparent; }
+.forgotten-table tr.owed td:first-child { border-left-color: var(--color-danger); }
+.forgotten-table tr.owed td:last-child { color: var(--color-ink); }
 .profile-form {
   display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-4);
   align-items: center; max-width: 24rem;

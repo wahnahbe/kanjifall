@@ -1,0 +1,1 @@
+ALTER TABLE `attempts` ADD `lapse` integer DEFAULT false NOT NULL;

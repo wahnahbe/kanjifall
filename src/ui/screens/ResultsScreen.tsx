@@ -5,6 +5,12 @@ import type { RevengePoolEntry } from '../../revengePool';
 import { TierSeal } from '../TierSeal';
 import { useSettings } from '../useSettings';
 
+/** What a lapse is called after the run (PRD R18, the owner's choice of
+ *  2026-12-06). During the run the same fact is "you had this"
+ *  (render/light.ts): there it is said to the player as the word lands, here
+ *  it labels a row. */
+export const FORGOT_LABEL = 'forgot';
+
 interface ResultsScreenProps {
   snapshot: EngineSnapshot;
   /** Every word dropped this sitting and not cleared since, newest first,
@@ -13,7 +19,9 @@ interface ResultsScreenProps {
    *  two runs ago and still owed belongs on this results screen too, and
    *  one cleared since (in any run) does not. The table and the Revenge
    *  round both read it; a word that fell more than once is marked ×N so
-   *  three drops of two words never read as three words. */
+   *  three drops of two words never read as three words. A word the player
+   *  had and dropped says "forgot" (PRD R18): the word is the signal, at
+   *  every effects level, and a row without it is a lesson. */
   revengePool: readonly RevengePoolEntry[];
   /** Plain line naming the tier this run advanced, or null (tiered spec
    *  §5.4). The line is state and renders at every effects level. The
@@ -66,11 +74,14 @@ export function ResultsScreen({
       {missed.length > 0 && (
         <table className="missed">
           <tbody>
-            {missed.map(({ card, drops }) => (
+            {missed.map(({ card, drops, forgot }) => (
               <tr key={card.id}>
                 <td>{card.kanji ?? '—'}</td>
                 <td>{card.kana[0]}</td>
                 <td>{card.gloss}</td>
+                <td className="forgot">
+                  {forgot && <span data-testid="forgot">{FORGOT_LABEL}</span>}
+                </td>
                 <td className="drops">
                   {drops > 1 && <span data-testid="drops">×{drops}</span>}
                 </td>

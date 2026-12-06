@@ -3,7 +3,7 @@ import type { DbHandle } from './db/connect';
 import { attempts, cards, profile } from './db/schema';
 import { groupByCard } from './cardScoring';
 import {
-  computeCardStats, computeEstimatedLevel, computeLeeches, computeLevelRows, computePace,
+  computeCardStats, computeEstimatedLevel, computeLapses, computeLeeches, computeLevelRows, computePace,
   computeTrendAndStreak, toLevel, type Level,
 } from './statsHelpers';
 import type { StatsOverview } from '../src/shared/api';
@@ -32,7 +32,9 @@ function loadAll(handle: DbHandle, nowMs: number): {
   attemptRows: AttemptRow[]; cardRows: CardRow[]; profileRow: typeof profile.$inferSelect;
 } {
   const attemptRows = handle.db.select().from(attempts)
-    .orderBy(asc(attempts.createdAt))
+    // The id breaks ties in insertion order, which is the order things
+    // happened in: computeLapses reads a lapse before its own comeback.
+    .orderBy(asc(attempts.createdAt), asc(attempts.id))
     .all()
     .filter((a) => a.createdAt <= nowMs);
   const cardRows = handle.db.select().from(cards).all();
@@ -66,6 +68,7 @@ export function computeOverview(handle: DbHandle, nowMs: number): StatsOverview 
   const pace = computePace(cardStats, levels, toLevel(profileRow.targetLevel), profileRow.examDate, nowMs);
   const { trend, streakDates } = computeTrendAndStreak(knownAttempts, nowMs);
   const leeches = computeLeeches(cardStats, cardsById);
+  const lapses = computeLapses(knownAttempts, cardsById);
 
   let learnedReading = 0;
   let learnedRecall = 0;
@@ -82,6 +85,7 @@ export function computeOverview(handle: DbHandle, nowMs: number): StatsOverview 
     trend,
     streakDates,
     leeches,
+    lapses,
   };
 }
 
