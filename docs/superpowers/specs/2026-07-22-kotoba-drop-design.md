@@ -187,9 +187,13 @@ JLPT cards are seeded into SQLite from the build pipeline output (also shipped a
 
 **Amended 2026-12-06 (phase 5).** A sixth view, *Forgotten*: how many words the player had and then dropped, how often, what became of the comebacks those lapses were owed (relit or dropped again), and which words, the ones not cleared since first. The results screen's missed list marks the same words `forgot`. See `2026-12-05-ink-learning-design.md`.
 
+**Amended 2026-12-06 (phase 5).** The stats screen has two tabs. *Progress* is the six views above. *Patterns* is five of the views §5.4 deferred. See `2026-12-05-ink-patterns-design.md`.
+
 ### 5.4 Analytics — captured now, rendered later (free once raw data exists)
 
 Per-kanji weakness aggregation; retention-by-gap (forgetting curve); wrong-submit classification (typo ≤1 edit distance vs confusion-with-other-word vs blank); fatigue curve (accuracy by minute-in-session); time-of-day performance; new-vs-review balance; retrieval-vs-typing time split.
+
+**Amended 2026-12-06 (phase 5).** The first five are drawn, on the stats screen's *Patterns* tab, over the last 90 days (`2026-12-05-ink-patterns-design.md`). Three things are more exact there than here. A typo is judged against the words that were *falling*, and a confusion is checked before it. The third kind is "other", not "blank": the game never submits an empty answer. A session is play with no pause longer than 10 minutes, across runs, in 5-minute steps. New-vs-review balance and the retrieval-vs-typing split are still recorded and not drawn.
 
 ## 6. API sketch
 
@@ -198,6 +202,7 @@ Per-kanji weakness aggregation; retention-by-gap (forgetting curve); wrong-submi
 - `PATCH /api/runs/:id` — finalize (score, duration, accuracy)
 - `GET /api/stats/overview` — v1 five payload
 - `GET /api/stats/words?sort=strength&filter=...` — word-level table / leech list
+- `GET /api/stats/patterns` — the five views of the Patterns tab, last 90 days, read-only. **Amended 2026-12-06 (phase 5).**
 - `GET/POST/DELETE /api/lists` — custom lists; `POST /api/lists/preview` — parse + per-line errors without saving (M4 — ships with the import UI)
 - `GET/PUT /api/profile`
 
