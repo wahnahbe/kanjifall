@@ -12,6 +12,10 @@ const word = (c: Card): AirborneWord => ({
 });
 
 const missed = (c: Card): GameEvent => ({ type: 'wordMissed', word: word(c), lapse: false, light: 'plain' });
+/** The miss of a word that fell lit: the player had it (lapse spec §5.3). */
+const lapsed = (c: Card): GameEvent => ({ type: 'wordMissed', word: word(c), lapse: true, light: 'lit' });
+/** The comeback dropped again: the word fell dark, so this miss is no lapse. */
+const droppedAgain = (c: Card): GameEvent => ({ type: 'wordMissed', word: word(c), lapse: false, light: 'dark' });
 const killed = (c: Card): GameEvent =>
   ({ type: 'wordKilled', word: word(c), msToKill: 500, points: 100, combo: 1, relit: false });
 
@@ -22,25 +26,51 @@ describe('updateRevengePool', () => {
     const a = card('a');
     const b = card('b');
     const pool = updateRevengePool(updateRevengePool([], missed(a)), missed(b));
-    expect(pool).toEqual([{ card: b, drops: 1 }, { card: a, drops: 1 }]);
+    expect(pool).toEqual([{ card: b, drops: 1, forgot: false }, { card: a, drops: 1, forgot: false }]);
   });
 
   it('missing a card already owed moves it to the front and counts the drop', () => {
     const a = card('a');
     const b = card('b');
-    const pool = updateRevengePool([{ card: b, drops: 1 }, { card: a, drops: 1 }], missed(a));
-    expect(pool).toEqual([{ card: a, drops: 2 }, { card: b, drops: 1 }]);
+    const pool = updateRevengePool([{ card: b, drops: 1, forgot: false }, { card: a, drops: 1, forgot: false }], missed(a));
+    expect(pool).toEqual([{ card: a, drops: 2, forgot: false }, { card: b, drops: 1, forgot: false }]);
   });
 
   it('a kill settles the card completely, however many times it fell', () => {
     const a = card('a');
     const b = card('b');
-    const pool = updateRevengePool([{ card: b, drops: 1 }, { card: a, drops: 3 }], killed(a));
+    const pool = updateRevengePool([{ card: b, drops: 1, forgot: false }, { card: a, drops: 3, forgot: false }], killed(a));
     expect(ids(pool)).toEqual(['b']);
   });
 
+  it('a lapse marks the word forgot; a lesson is not marked', () => {
+    const a = card('a');
+    const b = card('b');
+    const pool = updateRevengePool(updateRevengePool([], missed(a)), lapsed(b));
+    expect(pool).toEqual([{ card: b, drops: 1, forgot: true }, { card: a, drops: 1, forgot: false }]);
+  });
+
+  it('forgot outlives the comeback dropped again, which is not itself a lapse', () => {
+    const a = card('a');
+    const pool = updateRevengePool(updateRevengePool([], lapsed(a)), droppedAgain(a));
+    expect(pool).toEqual([{ card: a, drops: 2, forgot: true }]);
+  });
+
+  it('a lesson that later lapses becomes forgot', () => {
+    const a = card('a');
+    const pool = updateRevengePool(updateRevengePool([], missed(a)), lapsed(a));
+    expect(pool).toEqual([{ card: a, drops: 2, forgot: true }]);
+  });
+
+  it('a kill clears forgot with the debt: the next plain miss starts unmarked', () => {
+    const a = card('a');
+    const settled = updateRevengePool(updateRevengePool([], lapsed(a)), killed(a));
+    expect(settled).toEqual([]);
+    expect(updateRevengePool(settled, missed(a))).toEqual([{ card: a, drops: 1, forgot: false }]);
+  });
+
   it('a kill of a card not owed, and every other event, return the same pool', () => {
-    const pool: readonly RevengePoolEntry[] = [{ card: card('a'), drops: 1 }];
+    const pool: readonly RevengePoolEntry[] = [{ card: card('a'), drops: 1, forgot: false }];
     expect(updateRevengePool(pool, killed(card('zzz')))).toBe(pool);
     expect(updateRevengePool(pool, { type: 'waveCleared', wave: 1 })).toBe(pool);
     expect(updateRevengePool(pool, { type: 'gameOver', score: 0, wave: 1, ownedIds: [] })).toBe(pool);

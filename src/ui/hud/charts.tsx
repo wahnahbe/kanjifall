@@ -5,6 +5,7 @@ import type { StatsOverview } from '../../shared/api';
 type LevelStat = StatsOverview['levels'][number];
 type TrendPoint = StatsOverview['trend'][number];
 type LeechRow = StatsOverview['leeches'][number];
+type LapseStats = StatsOverview['lapses'];
 
 /** Display order N5 -> N2 (spec §5.1: JLPT N-numbers decrease as proficiency increases, but the
  *  learner reads the board beginner-to-advanced left-to-right / top-to-bottom). */
@@ -104,5 +105,86 @@ export function LeechTable({ leeches }: { leeches: LeechRow[] }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** What was forgotten, as opposed to never known (PRD R18, ink-learning spec
+ *  §6). Three things, each said in words and numbers: how often a word the
+ *  player had was dropped, what became of the comebacks those lapses were
+ *  owed (relit, or dropped again), and which words they were.
+ *
+ *  The bar repeats the two comeback numbers beside it and adds nothing of
+ *  its own, so it is hidden from assistive technology. Its colours follow
+ *  the stats order the PRD sets for R19: mastery in ink, deficit in
+ *  vermillion, and vermillion only as a bar, never as text.
+ *
+ *  The list is the server's order: words not cleared since they were
+ *  forgotten come first, and a line down their left edge says so along with
+ *  the words "not yet". */
+export function LapsePanel({ lapses }: { lapses: LapseStats }) {
+  const { relit, droppedAgain } = lapses.comebacks;
+  const comebacks = relit + droppedAgain;
+  if (lapses.forgot === 0) {
+    return (
+      <div className="lapse-panel" data-testid="lapse-panel">
+        <h3>Forgotten</h3>
+        <p className="hint" data-testid="lapse-empty">
+          Nothing forgotten yet. A word you had and then dropped is listed here.
+        </p>
+      </div>
+    );
+  }
+  const hidden = lapses.words - lapses.forgotten.length;
+  return (
+    <div className="lapse-panel" data-testid="lapse-panel">
+      <h3>Forgotten</h3>
+      <p data-testid="lapse-summary">
+        <strong data-testid="lapse-words">{lapses.words}</strong>{' '}
+        {lapses.words === 1 ? 'word' : 'words'} you had, dropped{' '}
+        <strong data-testid="lapse-forgot">{lapses.forgot}</strong>{' '}
+        {lapses.forgot === 1 ? 'time' : 'times'}
+      </p>
+      <div className="comebacks" data-testid="comebacks">
+        <span className="stat-label">Comebacks</span>
+        {comebacks > 0 && (
+          <div className="comeback-bar" aria-hidden="true">
+            <div className="comeback-fill relit" style={{ flexGrow: relit }} />
+            <div className="comeback-fill dropped" style={{ flexGrow: droppedAgain }} />
+          </div>
+        )}
+        <p>
+          <strong data-testid="comebacks-relit">{relit}</strong> relit
+          {' · '}
+          <strong data-testid="comebacks-dropped">{droppedAgain}</strong> dropped again
+        </p>
+      </div>
+      <table className="forgotten-table" data-testid="forgotten-table">
+        <thead>
+          <tr>
+            <th scope="col">Word</th>
+            <th scope="col">Reading</th>
+            <th scope="col">Meaning</th>
+            <th scope="col">Forgot</th>
+            <th scope="col">Cleared since</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lapses.forgotten.map((row) => (
+            <tr key={row.cardId} className={row.clearedSince === 0 ? 'owed' : undefined}>
+              <td>{row.kanji ?? '—'}</td>
+              <td>{row.kana}</td>
+              <td>{row.gloss}</td>
+              <td>×{row.forgot}</td>
+              <td>{row.clearedSince === 0 ? 'not yet' : `×${row.clearedSince}`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {hidden > 0 && (
+        <p className="hint" data-testid="lapse-more">
+          and {hidden} more, each cleared since or forgotten less often
+        </p>
+      )}
+    </div>
   );
 }

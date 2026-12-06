@@ -31,6 +31,10 @@ export const attemptSchema = z.object({
   airborneCount: z.number().int().nonnegative(),
   speedLevel: z.number().int().positive(),
   comeback: z.boolean().default(false),
+  /** The miss of a word that fell lit (lapse spec §5.3). Defaulted, like
+   *  `comeback`: an outbox batch queued by a build from before the column
+   *  existed has no such field, and its misses count as lessons. */
+  lapse: z.boolean().default(false),
   createdAt: z.number().int().positive(),
 });
 
@@ -103,6 +107,16 @@ export const statsOverviewSchema = z.object({
     cardId: z.string(), kanji: z.string().nullable(), kana: z.string(), gloss: z.string(),
     strength: z.number().int(), encounters: z.number().int(),
   })),
+  /** What was forgotten, as opposed to never known (PRD R18). */
+  lapses: z.object({
+    forgot: z.number().int(),
+    words: z.number().int(),
+    comebacks: z.object({ relit: z.number().int(), droppedAgain: z.number().int() }),
+    forgotten: z.array(z.object({
+      cardId: z.string(), kanji: z.string().nullable(), kana: z.string(), gloss: z.string(),
+      forgot: z.number().int(), clearedSince: z.number().int(), lastForgotAt: z.number().int(),
+    })),
+  }),
 });
 export type StatsOverview = z.infer<typeof statsOverviewSchema>;
 

@@ -15,4 +15,5 @@ export const STATS = {
   leechSpeedCeilingMs: 15_000,
   leechMinEncounters: 3,
   leechLimit: 15,
+  forgottenLimit: 15,
 } as const;

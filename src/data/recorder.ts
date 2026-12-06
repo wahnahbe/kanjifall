@@ -65,10 +65,10 @@ export class RunRecorder {
   onEvent(event: GameEvent, view: EventView): void {
     switch (event.type) {
       case 'wordKilled':
-        this.attempts.push(this.attemptRow(event.word, 'kill', event.msToKill, view));
+        this.attempts.push(this.attemptRow(event.word, 'kill', event.msToKill, false, view));
         return;
       case 'wordMissed':
-        this.attempts.push(this.attemptRow(event.word, 'miss', null, view));
+        this.attempts.push(this.attemptRow(event.word, 'miss', null, event.lapse, view));
         return;
       case 'wrongSubmit':
         this.wrongSubmits.push(this.wrongSubmitRow(event.submittedKana, view.words));
@@ -94,6 +94,7 @@ export class RunRecorder {
     word: AirborneWord,
     outcome: 'kill' | 'miss',
     msToKill: number | null,
+    lapse: boolean,
     view: EventView,
   ): AttemptEvent {
     return {
@@ -111,6 +112,7 @@ export class RunRecorder {
       airborneCount: view.words.length,
       speedLevel: view.snapshot.wave,
       comeback: word.comeback,
+      lapse,
       createdAt: Date.now(),
     };
   }

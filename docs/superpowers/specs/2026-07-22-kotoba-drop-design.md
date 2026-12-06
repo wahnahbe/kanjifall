@@ -185,6 +185,8 @@ JLPT cards are seeded into SQLite from the build pipeline output (also shipped a
 4. **Trend** — words practiced and accuracy per day (last 30 days), play-streak calendar.
 5. **Leech list** — lowest word-strength scores (0–100, recency-weighted accuracy + speed), feeds revenge rounds.
 
+**Amended 2026-12-06 (phase 5).** A sixth view, *Forgotten*: how many words the player had and then dropped, how often, what became of the comebacks those lapses were owed (relit or dropped again), and which words, the ones not cleared since first. The results screen's missed list marks the same words `forgot`. See `2026-12-05-ink-learning-design.md`.
+
 ### 5.4 Analytics — captured now, rendered later (free once raw data exists)
 
 Per-kanji weakness aggregation; retention-by-gap (forgetting curve); wrong-submit classification (typo ≤1 edit distance vs confusion-with-other-word vs blank); fatigue curve (accuracy by minute-in-session); time-of-day performance; new-vs-review balance; retrieval-vs-typing time split.

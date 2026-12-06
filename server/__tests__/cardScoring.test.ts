@@ -18,6 +18,7 @@ function fakeAttempt(overrides: Partial<AttemptRow> = {}): AttemptRow {
     hintShown: false,
     wasTargeted: true,
     comeback: false,
+    lapse: false,
     airborneCount: 1,
     speedLevel: 1,
     createdAt: 1_000_000,

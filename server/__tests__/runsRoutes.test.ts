@@ -43,6 +43,7 @@ function makeAttempt(overrides: Partial<AttemptEvent> = {}): AttemptEvent {
     hintShown: false,
     wasTargeted: true,
     comeback: false,
+    lapse: false,
     airborneCount: 1,
     speedLevel: 1,
     createdAt: Date.now(),
@@ -201,6 +202,33 @@ describe('POST /api/runs/:id/events', () => {
       .orderBy(attempts.id)
       .all();
     expect(rows.map((r) => r.comeback)).toEqual([true, false]);
+  });
+
+  it('stores lapse=true and defaults it when an old client omits the field', async () => {
+    const t = makeTestDb();
+    cleanup = t.cleanup;
+    const app = buildApp(t.handle);
+    const runId = await createRun(app);
+
+    const batch = {
+      batchId: randomUUID(),
+      attempts: [
+        makeAttempt({ outcome: 'miss', msToKill: null, lapse: true }),
+        // A build from before the column: the attempt carries no lapse key.
+        (({ lapse: _omit, ...rest }) => rest)(makeAttempt({ cardId: 'card-2', outcome: 'miss', msToKill: null })),
+      ],
+      wrongSubmits: [],
+    };
+
+    const res = await app.request(`/api/runs/${runId}/events`, jsonRequest(batch));
+    expect(res.status).toBe(201);
+
+    const rows = t.handle.db
+      .select({ lapse: attempts.lapse })
+      .from(attempts)
+      .orderBy(attempts.id)
+      .all();
+    expect(rows.map((r) => r.lapse)).toEqual([true, false]);
   });
 
   describe('introduction ingest', () => {

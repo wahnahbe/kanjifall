@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import { makeTestDb } from '../testDb';
 import { attempts, cards, runs } from '../db/schema';
+import { computeRunPlan } from '../plan';
 import { computeOverview, computeWordStats } from '../stats';
 import type { DbHandle } from '../db/connect';
 
@@ -32,6 +33,8 @@ function seedRun(handle: DbHandle, runId: string): void {
 interface AttemptOverrides {
   hintShown?: boolean;
   msToKill?: number;
+  lapse?: boolean;
+  comeback?: boolean;
 }
 
 type Mode = 'reading' | 'recall';
@@ -58,6 +61,8 @@ function record(
     backspaceCount: 0,
     hintShown: overrides.hintShown ?? false,
     wasTargeted: true,
+    lapse: overrides.lapse ?? false,
+    comeback: overrides.comeback ?? false,
     airborneCount: 1,
     speedLevel: 1,
     createdAt,
@@ -242,6 +247,83 @@ describe('computeOverview — golden fixture', () => {
     expect(rest).toEqual(new Set([
       `${cardA.id}:98:3`, `${cardB.id}:98:3`, `${cardD.id}:98:3`,
     ]));
+
+    // --- lapses (PRD R18) ---
+    // The fixture's one miss (card C) is a lesson: no attempt carries `lapse` or `comeback`.
+    expect(overview.lapses).toEqual({
+      forgot: 0, words: 0, comebacks: { relit: 0, droppedAgain: 0 }, forgotten: [],
+    });
+  });
+});
+
+describe('computeOverview: lapses and comebacks (PRD R18)', () => {
+  /** Three n5 words over two runs. A is forgotten and relit. B is forgotten, its comeback dropped
+   *  again, and never cleared. C is missed as a lesson and is nobody's lapse. With `flags` off the
+   *  same attempts are stored with neither column set, as a build that recorded neither would. */
+  function seedLapses(handle: DbHandle, flags: boolean): { cardA: CardRow; cardB: CardRow; cardC: CardRow } {
+    const { cardA, cardB, cardC } = pickFixtureCards(handle);
+    seedRun(handle, 'run-1');
+    seedRun(handle, 'run-2');
+    const flag = (overrides: AttemptOverrides): AttemptOverrides => (flags ? overrides : {});
+    // Run 1: A and B are learned (3 clean kills each), C is met and dropped.
+    for (const card of [cardA, cardB]) {
+      kill(handle, 'run-1', card.id, 'reading', days(6));
+      kill(handle, 'run-1', card.id, 'reading', days(6) + 1000);
+      kill(handle, 'run-1', card.id, 'reading', days(6) + 2000);
+    }
+    miss(handle, 'run-1', cardC.id, 'reading', days(6) + 3000);
+    // Run 2: both fall lit and are dropped (the lapse), then come back once each.
+    record(handle, 'run-2', cardA.id, 'reading', 'miss', days(2), flag({ lapse: true }));
+    record(handle, 'run-2', cardB.id, 'reading', 'miss', days(2) + 1000, flag({ lapse: true }));
+    record(handle, 'run-2', cardA.id, 'reading', 'kill', days(2) + 2000, flag({ comeback: true }));
+    record(handle, 'run-2', cardB.id, 'reading', 'miss', days(2) + 3000, flag({ comeback: true }));
+    kill(handle, 'run-2', cardA.id, 'reading', days(2) + 4000);
+    return { cardA, cardB, cardC };
+  }
+
+  it('reports what was forgotten, what became of the comebacks, and which words, owed first', () => {
+    const t = makeTestDb();
+    cleanup = t.cleanup;
+    const { cardA, cardB } = seedLapses(t.handle, true);
+
+    expect(computeOverview(t.handle, NOW).lapses).toEqual({
+      forgot: 2,
+      words: 2,
+      comebacks: { relit: 1, droppedAgain: 1 },
+      forgotten: [
+        {
+          cardId: cardB.id, kanji: cardB.kanji, kana: cardB.kana[0], gloss: cardB.gloss,
+          forgot: 1, clearedSince: 0, lastForgotAt: days(2) + 1000,
+        },
+        {
+          cardId: cardA.id, kanji: cardA.kanji, kana: cardA.kana[0], gloss: cardA.gloss,
+          forgot: 1, clearedSince: 2, lastForgotAt: days(2),
+        },
+      ],
+    });
+  });
+
+  it('changes nothing else: the learned gate, the leeches and the review weights do not read the flags', () => {
+    const flagged = makeTestDb();
+    const plain = makeTestDb();
+    cleanup = () => {
+      flagged.cleanup();
+      plain.cleanup();
+    };
+    seedLapses(flagged.handle, true);
+    seedLapses(plain.handle, false);
+
+    const { lapses: withFlags, ...restFlagged } = computeOverview(flagged.handle, NOW);
+    const { lapses: withoutFlags, ...restPlain } = computeOverview(plain.handle, NOW);
+    expect(withFlags.forgot).toBe(2);
+    expect(withoutFlags.forgot).toBe(0);
+    // Learned counts, level rows, estimated level, pace, trend, streak, leeches.
+    expect(restFlagged).toEqual(restPlain);
+    expect(computeWordStats(flagged.handle, NOW)).toEqual(computeWordStats(plain.handle, NOW));
+    // What falls next, and how heavily (plan.ts): new cards, seen cards with their weights, budget.
+    for (const mode of ['reading', 'recall'] as const) {
+      expect(computeRunPlan(flagged.handle, 'n5', NOW, mode)).toEqual(computeRunPlan(plain.handle, 'n5', NOW, mode));
+    }
   });
 });
 
@@ -387,6 +469,9 @@ describe('computeOverview — empty attempts table', () => {
     }
     expect(overview.streakDates).toEqual([]);
     expect(overview.leeches).toEqual([]);
+    expect(overview.lapses).toEqual({
+      forgot: 0, words: 0, comebacks: { relit: 0, droppedAgain: 0 }, forgotten: [],
+    });
 
     expect(computeWordStats(t.handle, NOW)).toEqual([]);
   });

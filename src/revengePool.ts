@@ -7,6 +7,13 @@ import type { Card, EnginePlan, GameEvent } from './engine/types';
 export interface RevengePoolEntry {
   card: Card;
   drops: number;
+  /** One of those drops was a lapse: the word fell lit, so the player had it
+   *  (lapse spec §5.3). The results table says "forgot" beside it (PRD R18,
+   *  ink-learning spec §5); a row without the word is a lesson still being
+   *  learned. Kept until the word is cleared: the comeback dropped again is
+   *  not itself a lapse (the word fell dark), and the row must still say
+   *  what it was. */
+  forgot: boolean;
 }
 
 /**
@@ -26,7 +33,7 @@ export function updateRevengePool(
     const { card } = event.word;
     const owed = pool.find((e) => e.card.id === card.id);
     return [
-      { card, drops: (owed?.drops ?? 0) + 1 },
+      { card, drops: (owed?.drops ?? 0) + 1, forgot: (owed?.forgot ?? false) || event.lapse },
       ...pool.filter((e) => e.card.id !== card.id),
     ];
   }

@@ -42,6 +42,11 @@ export const attempts = sqliteTable('attempts', {
   hintShown: integer('hint_shown', { mode: 'boolean' }).notNull(),
   wasTargeted: integer('was_targeted', { mode: 'boolean' }).notNull(),
   comeback: integer('comeback', { mode: 'boolean' }).notNull().default(false),
+  /** A miss of a word the player had: it fell lit (lapse spec §5.3). False
+   *  for every kill, for a lesson, and for a dark word dropped again.
+   *  Recorded since 2026-12-06 (ink-learning spec §3); older rows are false,
+   *  and their lapses are known only through `comeback`. */
+  lapse: integer('lapse', { mode: 'boolean' }).notNull().default(false),
   airborneCount: integer('airborne_count').notNull(),
   speedLevel: integer('speed_level').notNull(),
   createdAt: integer('created_at').notNull(),

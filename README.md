@@ -30,6 +30,10 @@ an example sentence, and you type it once before it ever falls:
   more often, spaced-repetition style.
 - **Revenge runs** — replay exactly the words you missed last run: five
   waves of 10–15 drops, then a "Revenge complete" screen.
+- **Forgot, as opposed to never knew** — a word you had and then dropped is
+  marked `forgot` on the results list, and the stats screen counts those
+  lapses, shows whether each word's comeback was taken back or dropped
+  again, and lists the words you have not cleared since.
 - **Custom lists** — paste a word list (e.g. exported from your SRS) and play
   it with the same ceremony + review treatment.
 - **Local-first analytics** — everything lives in one SQLite file on your
@@ -102,7 +106,9 @@ gitignored; the filename predates the KanjiFall rename). The app never
 deletes or silently recreates this file — if it can't be opened you get an
 error screen with the path and recovery steps instead of a silent reset. To
 back it up, stop the server and copy the file (plus its `-wal`/`-shm`
-siblings, if present).
+siblings, if present). Schema changes are applied to it when the server
+starts and only ever add to it; the forgotten-word counts are complete from
+the first run after 6 December 2026, when lapses began to be recorded.
 
 ## Rebuilding the card data (optional)
 

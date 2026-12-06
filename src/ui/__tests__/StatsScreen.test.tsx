@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Profile, StatsOverview } from '../../shared/api';
@@ -46,6 +46,15 @@ const baseOverview: StatsOverview = {
     { cardId: 'c1', kanji: '猫', kana: 'ねこ', gloss: 'cat', strength: 12, encounters: 5 },
     { cardId: 'c2', kanji: null, kana: 'いぬ', gloss: 'dog', strength: 34, encounters: 4 },
   ],
+  lapses: {
+    forgot: 5,
+    words: 3,
+    comebacks: { relit: 3, droppedAgain: 1 },
+    forgotten: [
+      { cardId: 'c3', kanji: '鳥', kana: 'とり', gloss: 'bird', forgot: 2, clearedSince: 0, lastForgotAt: 1_785_000_000_000 },
+      { cardId: 'c1', kanji: '猫', kana: 'ねこ', gloss: 'cat', forgot: 2, clearedSince: 4, lastForgotAt: 1_784_000_000_000 },
+    ],
+  },
 };
 
 const baseProfile: Profile = { targetLevel: 2, examDate: '2026-12-06', dailyWordGoal: 20 };
@@ -91,6 +100,20 @@ describe('StatsScreen', () => {
     expect(leechTable).toHaveTextContent('dog');
     expect(leechTable).toHaveTextContent('34');
 
+    // (6) forgotten words: lapses, what became of their comebacks, and which words (PRD R18)
+    expect(screen.getByTestId('lapse-words')).toHaveTextContent('3');
+    expect(screen.getByTestId('lapse-forgot')).toHaveTextContent('5');
+    expect(screen.getByTestId('comebacks')).toHaveTextContent('3 relit · 1 dropped again');
+    const [, owed, cleared] = within(screen.getByTestId('forgotten-table')).getAllByRole('row');
+    expect(owed).toHaveTextContent('鳥');
+    expect(owed).toHaveTextContent('×2');
+    expect(owed).toHaveTextContent('not yet');
+    expect(cleared).toHaveTextContent('猫');
+    expect(cleared).toHaveTextContent('×4');
+    expect(cleared).not.toHaveTextContent('not yet');
+    // Three words were forgotten and two are listed: the third is accounted for in words.
+    expect(screen.getByTestId('lapse-more')).toHaveTextContent('and 1 more');
+
     // profile mini-editor, seeded from the fetched profile
     expect(screen.getByTestId('profile-form')).toBeInTheDocument();
     expect(screen.getByLabelText('Exam date')).toHaveValue('2026-12-06');
@@ -113,6 +136,37 @@ describe('StatsScreen', () => {
     expect(pacePanel).toHaveTextContent('1.5');
     expect(pacePanel).toHaveTextContent('4.2');
     expect(pacePanel).toHaveTextContent('120');
+  });
+
+  it('says so when nothing has been forgotten, with no table and no bar', async () => {
+    const none: StatsOverview = {
+      ...baseOverview,
+      lapses: { forgot: 0, words: 0, comebacks: { relit: 0, droppedAgain: 0 }, forgotten: [] },
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(ok(none)).mockResolvedValueOnce(ok(baseProfile)));
+
+    render(<StatsScreen onBack={() => {}} />);
+    expect(await screen.findByTestId('lapse-empty')).toHaveTextContent('Nothing forgotten yet');
+    expect(screen.queryByTestId('forgotten-table')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('comebacks')).not.toBeInTheDocument();
+  });
+
+  it('a lapse whose comeback has not come shows both comeback counts at zero and no bar', async () => {
+    const pending: StatsOverview = {
+      ...baseOverview,
+      lapses: {
+        forgot: 1, words: 1, comebacks: { relit: 0, droppedAgain: 0 },
+        forgotten: [{ cardId: 'c3', kanji: null, kana: 'とり', gloss: 'bird', forgot: 1, clearedSince: 0, lastForgotAt: 1 }],
+      },
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(ok(pending)).mockResolvedValueOnce(ok(baseProfile)));
+
+    render(<StatsScreen onBack={() => {}} />);
+    const comebacks = await screen.findByTestId('comebacks');
+    expect(comebacks).toHaveTextContent('0 relit · 0 dropped again');
+    expect(comebacks.querySelector('.comeback-bar')).toBeNull();
+    expect(screen.getByTestId('lapse-summary')).toHaveTextContent('1 word you had, dropped 1 time');
+    expect(screen.queryByTestId('lapse-more')).not.toBeInTheDocument();
   });
 
   it('shows a loading state before the initial fetch resolves', () => {

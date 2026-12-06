@@ -189,6 +189,8 @@ Two voices join `src/audio/sfx.ts`, in the existing recipe style (oscillator, fr
 
 The lapse itself is not recorded: it is derivable (an attempt is a lapse iff the card had a kill before it).
 
+**Amended 2026-12-06 (phase 5).** The lapse is recorded now: `attempts.lapse`, set from `wordMissed.lapse` on the miss of a word that fell lit. The derivation above is close and not exact (a second miss in the same run is not a lapse, the same miss in the next run is one again, and two copies of a word can both lapse); `2026-12-05-ink-learning-design.md` §3.1 has the cases. `comeback` is read now too: the stats screen counts comebacks relit and dropped again.
+
 ## 9. Settings
 
 No new settings. The effects three-way governs everything above through `visualParams` (§6); sound/volume govern the voices. The Settings screen is unchanged.
@@ -221,7 +223,7 @@ No new settings. The effects three-way governs everything above through `visualP
 
 ## 12. Deferred
 
-- Marking lapses in the results screen's missed list (e.g. "forgot" beside a lapsed word) and surfacing comebacks in Stats. Easy once `comeback` is recorded; out of scope here.
+- Marking lapses in the results screen's missed list (e.g. "forgot" beside a lapsed word) and surfacing comebacks in Stats. Easy once `comeback` is recorded; out of scope here. **Amended 2026-12-06 (phase 5).** Done: `2026-12-05-ink-learning-design.md`.
 - Discounting comeback kills in the learned gate / strength score. Needs a look at the golden stats fixtures; not this project.
 - A lit treatment for the recall hint text and the acquisition ceremony. Out of scope: they are not falling words.
 
