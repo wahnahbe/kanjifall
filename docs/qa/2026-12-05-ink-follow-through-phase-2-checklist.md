@@ -56,7 +56,7 @@ played on one frame: a plain word, a lit word and a dark word.
 | All three | off | The reveal and nothing else | Each miss added its reveal only: no ink, no glow, no droplets, no shake. | PASS |
 | `crt` on and off | each level | The same things per miss | The three misses added identical lists with `crt` on and off at every level. Only the stage filter differs: bloom / bloom and CRT at `full`, none / CRT at `reduced` and `off`. | PASS |
 | Told apart | full, reduced | By shape, not only colour | Captured at 90, 220 and 400 ms (`miss-*.png`): the splash is wide and low with red droplets, the snuff is one narrow thread about three and a half word-heights tall. | PASS (owner's eye still to judge) |
-| Q4 comparison | full | The same lapse in dead ink and in danger red | `q4-220.png`: the built snuff beside the same sprite forced to `#ff2a3c`. | Captured; the owner's call |
+| Q4 comparison | full | The same lapse in dead ink and in danger red | `q4-220.png`: the built snuff beside the same sprite forced to `#ff2a3c`. **Amended 2026-12-06 (Q4).** Captured again more fully for the decision, with a lesson beside both, at four moments at `full` and two at `reduced` (`.cache/proof/q4/q4-compare.png`). The tint was the only thing forced: `ink-snuff-00` at `#ff2a3c`, alpha 0.85 as built (0.425 at `reduced`), no fringe, no droplets. | Captured; the owner's call. **Amended 2026-12-06 (Q4).** The owner kept dead ink |
 
 ## 2. A wrong answer (R12)
 
@@ -151,7 +151,8 @@ Brave through a temporary config.
 
 - **The owner's eye.** Whether the snuff reads as a light going out, whether
   a wrong answer is noticed with sound off, and Q4 (dead ink or danger red)
-  are judgements, and they are still open.
+  are judgements, and they are still open. **Amended 2026-12-06 (Q4).** Q4 is decided: dead
+  ink, as built. The other two are still the owner's.
 - **The thread crosses the lapse reveal.** The snuff rises from the point
   the word landed, which is where the reveal is centred, so for its 600 ms
   the thread stands behind the reading. The reveal is drawn over it and
