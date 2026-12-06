@@ -6,6 +6,7 @@ import type {
 import { PixiStage } from '../render/PixiStage';
 import { attachSfx } from '../audio/attachSfx';
 import { sfx } from '../audio/sfx';
+import { createHeaderDuck } from './hud/headerDuck';
 
 const playSfx = attachSfx(sfx);
 
@@ -91,6 +92,7 @@ export function useEngine() {
     let stage: PixiStage | null = null;
     let rafId = 0;
     let disposed = false;
+    const headerDuck = createHeaderDuck(host);
 
     const publish = () => {
       snapshotRef.current = engine.getSnapshot(); // new object → useSyncExternalStore re-renders
@@ -133,7 +135,11 @@ export function useEngine() {
     // 100ms clamp in tick() absorbs the gap on return.
     const loop = (now: number) => {
       engine.tick(now);
-      stage?.sync(engine.getWords(), snapshotRef.current.lockedIds, snapshotRef.current.mode);
+      if (stage !== null) {
+        stage.sync(engine.getWords(), snapshotRef.current.lockedIds, snapshotRef.current.mode);
+        // After sync, so the header is judged against where this frame draws the words.
+        headerDuck.update(stage.wordBoxes());
+      }
       rafId = requestAnimationFrame(loop);
     };
 
@@ -161,6 +167,7 @@ export function useEngine() {
       cancelAnimationFrame(rafId);
       unsubscribe();
       window.removeEventListener('keydown', onKey);
+      headerDuck.release();
       stage?.destroy();
     };
   }, [runId]);

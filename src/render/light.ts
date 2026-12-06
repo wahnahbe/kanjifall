@@ -57,6 +57,27 @@ export function lightFlickerFrame(ageMs: number, flicker: 0 | 1, ending: 'lit' |
   return { lit: done ? ending === 'lit' : step % 2 === 1, done };
 }
 
+/** The ink a miss leaves on the floor (ink-miss spec §3). A plain word is a
+ *  lesson and splashes: danger ink driven out along the floor, its neon
+ *  fringe, and droplets thrown up. A lit word (a lapse) and a dark one (a
+ *  second drop) are a light going out, and nothing splashes: a dab and one
+ *  thread of dead ink, with no fringe, because the light is the thing that
+ *  has gone, and no droplets. Outline and colour both differ, so the two are
+ *  never told apart by colour alone. */
+export interface MissInk {
+  clip: 'floor' | 'snuff';
+  tint: number;
+  /** The neon fringe at effects 'full'. */
+  fringe: boolean;
+  /** The vermillion droplets thrown up from the impact. */
+  droplets: boolean;
+}
+
+export function missInk(light: LightState): MissInk {
+  if (light === 'plain') return { clip: 'floor', tint: PALETTE.danger, fringe: true, droplets: true };
+  return { clip: 'snuff', tint: PALETTE.inkFaint, fringe: false, droplets: false };
+}
+
 export interface RevealLayout {
   kind: 'lesson' | 'lapse';
   fill: number;

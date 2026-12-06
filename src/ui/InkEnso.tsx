@@ -1,32 +1,9 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { cssHex, PALETTE, tokenColor } from '../design/palette';
 import { visualParams } from '../design/visualParams';
-import {
-  ENSO_ALPHA, ENSO_FRINGE_OFFSET_PX, INK_FRINGE_ALPHA_RATIO, INK_FRINGE_LEAD_FRAMES, INK_LIFE_MS, INK_SHEETS,
-  inkCalmFrame, inkCellOrigin, inkFrameIndex, inkSheet, type InkStyle,
-} from '../render/inkFlipbook';
+import { ENSO_ALPHA, ENSO_FRINGE_OFFSET_PX, inkSheet, type InkStyle } from '../render/inkFlipbook';
+import { playInkCanvas } from './inkCanvas';
 import { useSettings } from './useSettings';
-
-// One decode per sheet for the whole session, shared by every ceremony.
-// Created on first use, never at module scope: importing this file must not
-// touch `Image`.
-const sheetImages = new Map<string, Promise<HTMLImageElement | null>>();
-function loadSheet(src: string): Promise<HTMLImageElement | null> {
-  let pending = sheetImages.get(src);
-  if (pending === undefined) {
-    pending = new Promise((resolve) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => {
-        console.warn(`[InkEnso] ${src} failed to load — the ceremony runs without it`);
-        resolve(null);
-      };
-      image.src = src;
-    });
-    sheetImages.set(src, pending);
-  }
-  return pending;
-}
 
 /** An enso brushed around a new word: the acquisition ceremony's backdrop.
  *  Decoration, so it scales with the effects setting and is absent at 'off'.
@@ -45,75 +22,14 @@ export function InkEnso() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    if (inkAlpha === 0) return undefined;
-    let cancelled = false;
-    let raf = 0;
-    const sheet = inkSheet('enso', style);
-    void loadSheet(sheet.image).then((image) => {
-      const ctx = canvasRef.current?.getContext('2d') ?? null;
-      const { cellW, cellH, frames } = sheet;
-      const scratch = document.createElement('canvas');
-      scratch.width = cellW;
-      scratch.height = cellH;
-      const tinted = scratch.getContext('2d');
-      if (cancelled || image === null || ctx === null || tinted === null) return;
-      const ink = tokenColor('--color-ink', cssHex(PALETTE.ink));
-      const fringe = tokenColor('--color-system', cssHex(PALETTE.system));
-
-      // The sheet is grey ink with alpha. Multiply a token over a cell for
-      // colour, then cut back to the cell's own alpha.
-      const tintCell = (index: number, colour: string): void => {
-        const { x, y } = inkCellOrigin(sheet, index);
-        tinted.globalCompositeOperation = 'copy';
-        tinted.drawImage(image, x, y, cellW, cellH, 0, 0, cellW, cellH);
-        tinted.globalCompositeOperation = 'multiply';
-        tinted.fillStyle = colour;
-        tinted.fillRect(0, 0, cellW, cellH);
-        tinted.globalCompositeOperation = 'destination-in';
-        tinted.drawImage(image, x, y, cellW, cellH, 0, 0, cellW, cellH);
-      };
-
-      let startMs: number | null = null;
-      let shown = -1;
-      const glitchTick = (now: number): void => {
-        startMs ??= now;
-        const index = inkFrameIndex((now - startMs) / INK_LIFE_MS.enso, frames);
-        if (index !== shown) {
-          shown = index;
-          ctx.clearRect(0, 0, cellW, cellH);
-          // The neon fringe first, under the ink: the same stroke a frame
-          // ahead and a few pixels over, so the two disagree where it tears.
-          tintCell(Math.min(index + INK_FRINGE_LEAD_FRAMES, frames - 1), fringe);
-          ctx.globalAlpha = INK_FRINGE_ALPHA_RATIO;
-          ctx.drawImage(scratch, ENSO_FRINGE_OFFSET_PX, 0);
-          tintCell(index, ink);
-          ctx.globalAlpha = 1;
-          ctx.drawImage(scratch, 0, 0);
-        }
-        if (index < frames - 1) raf = requestAnimationFrame(glitchTick);
-      };
-      // Calm: the circle is drawn at the glitch clip's pace, then its last
-      // cell holds and fades. The scratch canvas keeps the tinted cell, so
-      // the fade is one draw per frame.
-      const calmTick = (now: number): void => {
-        startMs ??= now;
-        const t = (now - startMs) / INK_LIFE_MS.enso;
-        const frame = inkCalmFrame(t, frames, INK_SHEETS.enso.frames);
-        if (frame.index !== shown) {
-          shown = frame.index;
-          tintCell(frame.index, ink);
-        }
-        ctx.clearRect(0, 0, cellW, cellH);
-        ctx.globalAlpha = frame.alpha;
-        ctx.drawImage(scratch, 0, 0);
-        if (t < 1) raf = requestAnimationFrame(calmTick);
-      };
-      raf = requestAnimationFrame(style === 'glitch' ? glitchTick : calmTick);
+    const canvas = canvasRef.current;
+    if (inkAlpha === 0 || canvas === null) return undefined;
+    return playInkCanvas(canvas, {
+      clip: 'enso',
+      style,
+      ink: tokenColor('--color-ink', cssHex(PALETTE.ink)),
+      fringe: { colour: tokenColor('--color-system', cssHex(PALETTE.system)), offsetPx: ENSO_FRINGE_OFFSET_PX },
     });
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(raf);
-    };
   }, [inkAlpha, style]);
 
   if (inkAlpha === 0) return null;

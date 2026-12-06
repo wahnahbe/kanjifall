@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetSettingsCache, updateSettings } from '../../data/settings';
 import type { Card, EngineSnapshot } from '../../engine/types';
+import { INK_SHEETS, STRIKE_ALPHA } from '../../render/inkFlipbook';
 import { Hud } from '../hud/Hud';
 
 const snapshot: EngineSnapshot = {
@@ -165,4 +168,98 @@ describe('answer flanks (answer-flanks spec)', () => {
       }
     },
   );
+  // Ink-miss spec §4: a wrong answer is shown on the buffer. The frame is
+  // state; the strike is decoration.
+  describe('a wrong answer (ink-miss spec §4)', () => {
+    beforeEach(() => {
+      localStorage.clear();
+      resetSettingsCache();
+    });
+    afterEach(() => {
+      localStorage.clear();
+      resetSettingsCache();
+    });
+
+    it('shows nothing until an answer is rejected', () => {
+      render(<Hud snapshot={snapshot} />);
+      expect(screen.queryByTestId('buffer-reject')).toBeNull();
+      expect(screen.queryByTestId('buffer-strike')).toBeNull();
+    });
+
+    it.each([['full', 'glitch'], ['reduced', 'calm'], ['off', null]] as const)(
+      'effects=%s: the frame always marks the rejection; the strike is %s',
+      (effects, strike) => {
+        updateSettings({ effects });
+        const { rerender } = render(<Hud snapshot={snapshot} />);
+        rerender(<Hud snapshot={{ ...snapshot, wrongSubmits: 1, combo: 0, bufferKana: '' }} />);
+        const frame = screen.getByTestId('buffer-reject');
+        expect(frame.closest('[data-testid="kana-buffer"]')).not.toBeNull();
+        expect(frame.getAttribute('aria-hidden')).toBe('true');
+        const canvas = screen.queryByTestId<HTMLCanvasElement>('buffer-strike');
+        if (strike === null) {
+          expect(canvas).toBeNull();
+        } else {
+          expect(canvas?.dataset.inkStyle).toBe(strike);
+          expect(canvas?.width).toBe(INK_SHEETS.strike.cellW);
+          expect(canvas?.height).toBe(INK_SHEETS.strike.cellH);
+        }
+      },
+    );
+
+    it.each([['full', STRIKE_ALPHA], ['reduced', STRIKE_ALPHA / 2]] as const)(
+      'effects=%s: the strike shows at alpha %s',
+      (effects, alpha) => {
+        updateSettings({ effects });
+        const { rerender } = render(<Hud snapshot={snapshot} />);
+        rerender(<Hud snapshot={{ ...snapshot, wrongSubmits: 1 }} />);
+        expect(screen.getByTestId('buffer-strike').style.getPropertyValue('--ink-alpha')).toBe(String(alpha));
+      },
+    );
+
+    it('plays again for every rejection: a second wrong answer is a new mark, not the old one', () => {
+      const { rerender } = render(<Hud snapshot={snapshot} />);
+      rerender(<Hud snapshot={{ ...snapshot, wrongSubmits: 1 }} />);
+      const first = screen.getByTestId('buffer-reject');
+      rerender(<Hud snapshot={{ ...snapshot, wrongSubmits: 1, bufferKana: 'ね' }} />);
+      expect(screen.getByTestId('buffer-reject')).toBe(first);
+      rerender(<Hud snapshot={{ ...snapshot, wrongSubmits: 2 }} />);
+      expect(screen.getByTestId('buffer-reject')).not.toBe(first);
+    });
+
+    it('never moves or replaces the buffer: the kana element is the same one before and after', () => {
+      const { rerender } = render(<Hud snapshot={snapshot} />);
+      const buffer = screen.getByTestId('kana-buffer');
+      const kana = buffer.querySelector('.hud-buffer-kana');
+      rerender(<Hud snapshot={{ ...snapshot, wrongSubmits: 1, bufferKana: '' }} />);
+      expect(screen.getByTestId('kana-buffer')).toBe(buffer);
+      expect(buffer.querySelector('.hud-buffer-kana')).toBe(kana);
+      // What is typed next goes into the same element, with the mark still up.
+      rerender(<Hud snapshot={{ ...snapshot, wrongSubmits: 1, bufferKana: 'ねこ' }} />);
+      expect(buffer).toHaveTextContent('ねこ');
+      expect(screen.getByTestId('buffer-reject')).toBeInTheDocument();
+    });
+
+    it('is not replayed by a HUD that mounts into a run with wrong answers already in it', () => {
+      render(<Hud snapshot={{ ...snapshot, wrongSubmits: 3 }} />);
+      expect(screen.queryByTestId('buffer-reject')).toBeNull();
+    });
+
+    it('a new run, its count back at zero, is not a rejection; its first wrong answer is', () => {
+      const { rerender } = render(<Hud snapshot={{ ...snapshot, wrongSubmits: 3 }} />);
+      rerender(<Hud snapshot={{ ...snapshot, wrongSubmits: 0 }} />);
+      expect(screen.queryByTestId('buffer-reject')).toBeNull();
+      rerender(<Hud snapshot={{ ...snapshot, wrongSubmits: 1 }} />);
+      expect(screen.getByTestId('buffer-reject')).toBeInTheDocument();
+    });
+
+    it('index.css holds the frame for one step and never fades it, and keeps the strike under the kana', () => {
+      const css = readFileSync(join(process.cwd(), 'src/index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      const rule = (selector: string): string => css.match(new RegExp(`${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+      expect(rule('.hud-buffer-reject')).toMatch(/animation:\s*buffer-reject var\(--duration-base\) steps\(1, end\)/);
+      expect(rule('.hud-buffer-reject')).toMatch(/background-color:\s*var\(--color-danger\)/);
+      expect(rule('.hud-buffer-reject')).toMatch(/position:\s*absolute/);
+      expect(rule('.hud-buffer-strike')).toMatch(/z-index:\s*-1/);
+      expect(rule('.hud-buffer-strike')).toMatch(/position:\s*absolute/);
+    });
+  });
 });

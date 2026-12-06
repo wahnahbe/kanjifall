@@ -8,6 +8,8 @@ with a palette token:
          slash, slash-2, slash-3, slash-4
   relit  a rising stroke lifted to a point                    (kill of a dark word)
   floor  a streak slammed into the floor, swept out both ways (miss)
+  snuff  a dab pressed on the floor and a thread climbing off (miss of a lit or dark word)
+  strike a short dry scratch                                  (wrong answer)
   enso   a circle brushed around a new word                   (ceremony)
 
 Each has a calm version (slash-calm, slash-2-calm, ...): the stroke drawn
@@ -54,6 +56,8 @@ KILL = dict(play_fps=50, fade_out=5, anchor=(0.5, 0.5), guard=0.1)
 GLITCH_CLIPS = {
     "slash": KILL, "slash-2": KILL, "slash-3": KILL, "slash-4": KILL, "relit": KILL,
     "floor": dict(play_fps=40, fade_out=6, anchor=(0.5, 1.0), guard=0.1),
+    "snuff": dict(play_fps=40, fade_out=6, anchor=(0.5, 1.0), guard=0.1),
+    "strike": dict(play_fps=50, fade_out=3, anchor=(0.5, 0.5), guard=0.1),
     "enso": dict(play_fps=18, fade_out=10, anchor=(0.5, 0.5), guard=0.05),
 }
 CLIPS = {**GLITCH_CLIPS,

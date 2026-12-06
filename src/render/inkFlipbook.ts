@@ -10,6 +10,11 @@ import { MOTION } from '../design/motion';
  *  each time, and a stroke of its own for a word that had gone dark: `relit`
  *  rises steeply where every slash runs shallow.
  *
+ *  The miss has two: `floor` is a splash, for a word being learned, and
+ *  `snuff` is a dab on the floor with one thread climbing off it, for a word
+ *  that was lit or had already gone dark. `strike` is a wrong answer's
+ *  scratch across the buffer, and like the enso it is the DOM's.
+ *
  *  Every clip tears along horizontal bands, so a sprite showing one may be
  *  mirrored or turned half way round and nothing else.
  *
@@ -20,7 +25,7 @@ import { MOTION } from '../design/motion';
  *
  *  Pure numbers only; the Pixi loader is inkTextures.ts and the DOM player
  *  is ui/InkEnso.tsx. */
-export type InkClip = 'slash' | 'slash-2' | 'slash-3' | 'slash-4' | 'relit' | 'floor' | 'enso';
+export type InkClip = 'slash' | 'slash-2' | 'slash-3' | 'slash-4' | 'relit' | 'floor' | 'snuff' | 'strike' | 'enso';
 /** The four slashes a kill chooses between (ink-kill spec §3). */
 export const SLASH_CLIPS = ['slash', 'slash-2', 'slash-3', 'slash-4'] as const satisfies readonly InkClip[];
 export type SlashClip = (typeof SLASH_CLIPS)[number];
@@ -51,6 +56,8 @@ export const INK_SHEETS: Readonly<Record<InkClip, InkSheet>> = Object.freeze({
   'slash-4': sheet('slash-4', 24, 4, 512, 256),
   relit: sheet('relit', 24, 5, 384, 352),
   floor: sheet('floor', 24, 3, 512, 192),
+  snuff: sheet('snuff', 24, 5, 256, 256),
+  strike: sheet('strike', 11, 2, 256, 64),
   enso: sheet('enso', 40, 7, 384, 384),
 });
 /** The calm style of each clip. Same cell as its glitch clip, so whatever
@@ -62,6 +69,8 @@ export const INK_CALM_SHEETS: Readonly<Record<InkClip, InkSheet>> = Object.freez
   'slash-4': sheet('slash-4-calm', 5, 2, 512, 256),
   relit: sheet('relit-calm', 5, 3, 384, 352),
   floor: sheet('floor-calm', 6, 2, 512, 192),
+  snuff: sheet('snuff-calm', 10, 4, 256, 256),
+  strike: sheet('strike-calm', 3, 1, 256, 64),
   enso: sheet('enso-calm', 9, 3, 384, 384),
 });
 
@@ -71,7 +80,8 @@ export function inkSheet(clip: InkClip, style: InkStyle): InkSheet {
 
 /** How long each clip plays, on the existing duration tokens: a kill stroke
  *  shares the droplets' life so the ink and its spray leave together, the
- *  floor impact is a slow beat, and the ceremony's enso lingers. */
+ *  floor impact and the snuffed light are a slow beat, a wrong answer's
+ *  strike is one ordinary step, and the ceremony's enso lingers. */
 export const INK_LIFE_MS: Readonly<Record<InkClip, number>> = Object.freeze({
   slash: MOTION.burstMs,
   'slash-2': MOTION.burstMs,
@@ -79,6 +89,8 @@ export const INK_LIFE_MS: Readonly<Record<InkClip, number>> = Object.freeze({
   'slash-4': MOTION.burstMs,
   relit: MOTION.burstMs,
   floor: MOTION.slowMs,
+  snuff: MOTION.slowMs,
+  strike: MOTION.baseMs,
   enso: MOTION.lingerMs,
 });
 
@@ -178,6 +190,23 @@ export const FLOOR_INK_WIDTH_RATIO = 9;
  *  dimmest ink there is: danger red, on the dark ground, behind the floor's
  *  own glow. The miss reveal is drawn over it. */
 export const FLOOR_INK_ALPHA = 0.9;
+
+/** The snuffed light (a lit or dark word on the floor): displayed width of
+ *  its cell, in word-heights. The cell is half as wide as the floor impact's
+ *  and drawn at the same scale, so the dab is a brush-width and the thread
+ *  stands about three and a half word-heights tall. */
+export const SNUFF_INK_WIDTH_RATIO = FLOOR_INK_WIDTH_RATIO / 2;
+/** Peak alpha of the snuffed light at effects 'full'. High for the reason
+ *  the floor impact's is: dead ink is dim on the dark ground, and with no
+ *  fringe and no droplets the thread is all there is to see. Still just
+ *  under the splash, which is the louder event. */
+export const SNUFF_INK_ALPHA = 0.85;
+
+/** The wrong-answer strike across the buffer: its cell's displayed width, as
+ *  a multiple of the buffer's kana size, and its opacity at effects 'full'.
+ *  Small and thin on purpose: a wrong answer costs a combo, not a life. */
+export const STRIKE_WIDTH_RATIO = 3;
+export const STRIKE_ALPHA = 0.75;
 
 /** Ceremony enso opacity at effects 'full'. The circle is drawn around the
  *  new word, not under it, but the lines below the word are wide enough to

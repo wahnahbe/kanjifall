@@ -16,11 +16,12 @@ import {
   CROSS_CUT_ALPHA_RATIO, FLOOR_INK_ALPHA, FLOOR_INK_WIDTH_RATIO, INK_FRINGE_ALPHA_RATIO,
   INK_FRINGE_LEAD_FRAMES, INK_FRINGE_OFFSET_RATIO, INK_LIFE_MS, INK_SHEETS, inkCalmFrame, inkFrameIndex, inkSheet,
   isComboStep, nextSlashClip, relitInkWidthPx, SLASH_CLIPS, SLASH_INK_ALPHA, slashInkWidthPx,
+  SNUFF_INK_ALPHA, SNUFF_INK_WIDTH_RATIO,
   type InkClip, type SlashClip,
 } from './inkFlipbook';
 import { tryInkFrames, warmInkFrames } from './inkTextures';
 import { flareFrame } from './killFx';
-import { LAPSE_TAG_RATIO, LIGHT_FLICKER_LIFE_MS, lightFlickerFrame, RELIT_LABEL, revealLayout, type RevealLayout } from './light';
+import { LAPSE_TAG_RATIO, LIGHT_FLICKER_LIFE_MS, lightFlickerFrame, missInk, RELIT_LABEL, revealLayout, type RevealLayout } from './light';
 import { buildLightGlyph, type LightGlyph } from './lightGlyph';
 import { Particles } from './Particles';
 import { WordSprite } from './WordSprite';
@@ -32,8 +33,17 @@ interface Fx {
   update: (view: Container, t: number) => void; // t in [0,1]
 }
 
-/** The ink clips the stage plays; the ceremony's enso is the DOM's. */
-type StageInkClip = Exclude<InkClip, 'enso'>;
+/** The ink clips the stage plays; the ceremony's enso and the buffer's
+ *  strike are the DOM's. */
+type StageInkClip = Exclude<InkClip, 'enso' | 'strike'>;
+
+/** The box a word covers on the canvas, in canvas px. */
+export interface WordBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
 
 const PARTICLES_Z_INDEX = 10; // above word sprites and fx, which sit at the default 0
 const SHAKE_DURATION_MS = 150;
@@ -77,6 +87,9 @@ const LAPSE_TAG_TRACKING_RATIO = 0.3;
 // bounding box (line-height included).
 const LAPSE_STACK_GAP_PX = 2;
 const MISS_REVEAL_LIFE_MS = 1600;
+// Half the height a word's box is given by wordBoxes(), as a multiple of its
+// font size: a little over half, for the ascenders and the halo's core.
+const WORD_BOX_HALF_HEIGHT_RATIO = 0.6;
 
 // The pop-and-fade shared by the kill flashes (`×N!` and `relit`): grows 30% over
 // the first 30% of the life, settles back over the next 30%, and fades over the
@@ -248,6 +261,22 @@ export class PixiStage {
     }
   }
 
+  /** The box each airborne word covers, in canvas px: its glyph's measured
+   *  width and one line of its own size, centred where it is drawn. For
+   *  whoever lays chrome over the canvas and must not have a word under it
+   *  (the wave header, ink-miss spec §5). Allocates a handful of small
+   *  objects a frame; there are never more words than maxAirborne. */
+  wordBoxes(): WordBox[] {
+    const boxes: WordBox[] = [];
+    for (const sprite of this.sprites.values()) {
+      const { x, y } = sprite.view.position;
+      const halfW = sprite.halfWidth;
+      const halfH = sprite.wordPx * WORD_BOX_HALF_HEIGHT_RATIO;
+      boxes.push({ left: x - halfW, right: x + halfW, top: y - halfH, bottom: y + halfH });
+    }
+    return boxes;
+  }
+
   /** Red glow under the floor beneath an approaching word (spec §4.3), the
    *  flare texture tinted danger, growing with progress. Decoration only. */
   private syncSwell(id: number, x: number, progress: number): void {
@@ -377,18 +406,23 @@ export class PixiStage {
   }
 
   /** Reveal the answer where the word landed (spec §3.1: miss is a learning
-   *  moment), then the miss in the ink/neon grammar (second-pass spec §4.3): a
-   *  vermillion splash (ink striking the floor and rolling out along it, with
-   *  droplets thrown up), an impact glow along the floor, the deadline's
-   *  flicker, and a 2px jolt. The reveal text is state and always plays; every
-   *  other part is gated by its own visualParams number.
+   *  moment), then the miss in the ink/neon grammar (second-pass spec §4.3):
+   *  ink on the floor, an impact glow along it, the deadline's flicker, and a
+   *  2px jolt. The reveal text is state and always plays; every other part is
+   *  gated by its own visualParams number.
    *
    *  What the reveal shows follows the word's light (lapse spec §6.2, §6.4): a
    *  plain word is a lesson, a lit word is a lapse (the reading alone, the
    *  kanji above it, the tag below), a dark word is a second drop (the lesson
    *  in dead ink). A lapse also puts the light out: a detached glyph copy
-   *  flickers off at the floor, decoration that needs a halo to lose. The rest
-   *  of the miss is the same for all three. */
+   *  flickers off at the floor, decoration that needs a halo to lose.
+   *
+   *  So does the ink (ink-miss spec §3, missInk()). A lesson is a vermillion
+   *  splash: ink striking the floor and rolling out along it, with droplets
+   *  thrown up. A lapse and a second drop are a light going out: a dab of
+   *  dead ink and one thread climbing off it, and nothing thrown. The glow,
+   *  the flicker and the jolt are the floor taking a life, and are the same
+   *  for all three. */
   playMiss(word: AirborneWord): void {
     const wordPx = this.sprites.get(word.instanceId)?.wordPx ?? this.scale.wordPx;
     // State, first and unconditional: never inside the halo gate below.
@@ -408,19 +442,21 @@ export class PixiStage {
 
     const px = word.x * this.app.screen.width;
     const killY = this.app.screen.height * FLOOR_Y_RATIO;
+    const floorInk = missInk(word.light);
     // Splash: vermillion droplets thrown up from the impact point.
-    this.particles.splash(px, killY);
+    if (floorInk.droplets) this.particles.splash(px, killY);
     const { impactAlpha, inkAlpha, shakePx, flicker } = this.params;
     // The stage ends at the kill line, so the ink stands on it, bottom-anchored.
-    // Mirrored at random: the longer sweep goes left or right.
-    const inkScale = (wordPx * FLOOR_INK_WIDTH_RATIO) / INK_SHEETS.floor.cellW;
+    // Mirrored at random: the longer sweep, or the thread's lean, goes left or right.
+    const snuffed = floorInk.clip === 'snuff';
+    const inkScale = (wordPx * (snuffed ? SNUFF_INK_WIDTH_RATIO : FLOOR_INK_WIDTH_RATIO)) / INK_SHEETS[floorInk.clip].cellW;
     const mirror = Math.random() < 0.5 ? -1 : 1;
-    this.pushInkStroke('floor', FLOOR_INK_ALPHA * inkAlpha, wordPx, (ink) => {
+    this.pushInkStroke(floorInk.clip, (snuffed ? SNUFF_INK_ALPHA : FLOOR_INK_ALPHA) * inkAlpha, wordPx, (ink) => {
       ink.anchor.set(0.5, 1);
       ink.position.set(px, killY);
-      ink.tint = PALETTE.danger;
+      ink.tint = floorInk.tint;
       ink.scale.set(inkScale * mirror, inkScale);
-    });
+    }, floorInk.fringe);
     // Impact glow along the floor.
     const impactTex = impactAlpha > 0 ? tryFlareTexture() : null;
     if (impactTex !== null) {
@@ -609,7 +645,7 @@ export class PixiStage {
   private warmInk(): void {
     if (this.params.inkAlpha <= 0) return;
     const style = this.params.inkGlitch === 1 ? 'glitch' : 'calm';
-    for (const clip of [...SLASH_CLIPS, 'relit', 'floor'] as const) warmInkFrames(inkSheet(clip, style));
+    for (const clip of [...SLASH_CLIPS, 'relit', 'floor', 'snuff'] as const) warmInkFrames(inkSheet(clip, style));
   }
 
   /** One slash across a word: one of the four, never the one the last stroke
@@ -635,10 +671,15 @@ export class PixiStage {
    *  under the ink, a little to one side and a frame ahead, so the two part
    *  company wherever the stroke tears. Calm, it is the stroke alone, drawn
    *  and then faded. `place` runs once per sprite and must not roll dice of
-   *  its own. */
-  private pushInkStroke(clip: StageInkClip, alpha: number, wordPx: number, place: (ink: Sprite) => void): void {
+   *  its own. `fringe` false is ink with no light in it: the stroke alone in
+   *  both styles. */
+  private pushInkStroke(clip: StageInkClip, alpha: number, wordPx: number, place: (ink: Sprite) => void, fringe = true): void {
     if (this.params.inkGlitch === 0) {
       this.pushCalmInk(clip, alpha, place);
+      return;
+    }
+    if (!fringe) {
+      this.pushInk(clip, alpha, place);
       return;
     }
     const dx = (Math.random() < 0.5 ? -1 : 1) * wordPx * INK_FRINGE_OFFSET_RATIO;

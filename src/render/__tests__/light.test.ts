@@ -3,7 +3,7 @@ import { MOTION } from '../../design/motion';
 import { PALETTE } from '../../design/palette';
 import { visualParams } from '../../design/visualParams';
 import type { Card } from '../../engine/types';
-import { LIGHT_FLICKER_LIFE_MS, lightFlickerFrame, lightStyle, revealLayout } from '../light';
+import { LIGHT_FLICKER_LIFE_MS, lightFlickerFrame, lightStyle, missInk, revealLayout } from '../light';
 
 const FULL = visualParams('full'), REDUCED = visualParams('reduced'), OFF = visualParams('off');
 const card: Card = { id: 'hito', kanji: '人', kana: ['ひと'], gloss: 'person', pos: 'n', jlpt: 5, source: 'jlpt' };
@@ -53,5 +53,23 @@ describe('revealLayout', () => {
   it('a kana-only card has no kanji line and no leading space', () => {
     expect(revealLayout(kanaOnly, 'lit', 52).above).toBeNull();
     expect(revealLayout(kanaOnly, 'plain', 52).main.text).toBe('それ — that');
+  });
+});
+
+describe('missInk (ink-miss spec §3)', () => {
+  it('a lesson splashes: danger ink on the floor, its fringe, and droplets, as it always has', () => {
+    expect(missInk('plain')).toEqual({ clip: 'floor', tint: PALETTE.danger, fringe: true, droplets: true });
+  });
+  it.each(['lit', 'dark'] as const)('a %s word on the floor is a light going out: dead ink, nothing thrown, no light in it', (light) => {
+    expect(missInk(light)).toEqual({ clip: 'snuff', tint: PALETTE.inkFaint, fringe: false, droplets: false });
+  });
+  it('tells a lapse from a lesson twice over, never by colour alone', () => {
+    const lesson = missInk('plain'), lapse = missInk('lit');
+    expect(lapse.clip).not.toBe(lesson.clip);
+    expect(lapse.tint).not.toBe(lesson.tint);
+  });
+  it('gives the floor ink the reveal\'s own dead ink, so a lapse is one colour from the floor up', () => {
+    expect(missInk('lit').tint).toBe(revealLayout(card, 'lit', 52).fill);
+    expect(missInk('dark').tint).toBe(revealLayout(card, 'dark', 52).fill);
   });
 });
