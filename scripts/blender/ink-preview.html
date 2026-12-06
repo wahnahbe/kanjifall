@@ -28,7 +28,7 @@
 <body>
 <h1>Ink flipbooks</h1>
 <p>Each sheet is greyscale ink with alpha; the colour here is a palette token multiplied over it,
-   the way a Pixi tint would. Click a panel to replay it (the kill slash replays from either end).
+   the way a Pixi tint would. Click a panel to replay it (a kill slash replays from either end; the relit stroke is never turned).
    The top row is what plays at effects "full"; the calm row is what plays at "reduced": the same
    strokes, drawn and then faded by the game, with nothing torn.</p>
 <div class="bar">
@@ -46,7 +46,11 @@
 import { INK_SHEETS, inkCalmFrame } from '/src/render/inkFlipbook.ts';
 
 const GLITCH = [
-  { name: 'slash', label: 'Kill slash', view: [560, 300], scale: 1.0, at: [0.5, 0.5], spin: true },
+  { name: 'slash', label: 'Kill slash 1', view: [560, 300], scale: 1.0, at: [0.5, 0.5], spin: true },
+  { name: 'slash-2', label: 'Kill slash 2', view: [560, 300], scale: 1.0, at: [0.5, 0.5], spin: true },
+  { name: 'slash-3', label: 'Kill slash 3', view: [560, 300], scale: 1.0, at: [0.5, 0.5], spin: true },
+  { name: 'slash-4', label: 'Kill slash 4', view: [560, 300], scale: 1.0, at: [0.5, 0.5], spin: true },
+  { name: 'relit', label: 'Relit kill', view: [420, 390], scale: 1.0, at: [0.5, 0.5] },
   { name: 'floor', label: 'Floor impact', view: [560, 260], scale: 1.0, at: [0.5, 0.86], floor: true },
   { name: 'enso', label: 'Ceremony enso', view: [420, 420], scale: 1.05, at: [0.5, 0.5], hold: true },
 ];

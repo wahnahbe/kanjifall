@@ -1,11 +1,12 @@
 import { AdvancedBloomFilter, CRTFilter } from 'pixi-filters';
 import type { Filter } from 'pixi.js';
 import type { Settings } from '../data/settings';
+import { visualParams } from '../design/visualParams';
 
 /** Pure decision half (unit-tested): which filters this settings state wants. */
 export function filterKinds(settings: Settings): ('bloom' | 'crt')[] {
   const kinds: ('bloom' | 'crt')[] = [];
-  if (settings.effects === 'full') kinds.push('bloom');
+  if (visualParams(settings.effects).bloom === 1) kinds.push('bloom');
   if (settings.crt) kinds.push('crt');
   return kinds;
 }

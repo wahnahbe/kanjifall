@@ -3,11 +3,12 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MOTION } from '../../design/motion';
 import {
-  ENSO_ALPHA, FLOOR_INK_ALPHA, INK_CALM_SHEETS, INK_FRINGE_ALPHA_RATIO, INK_LIFE_MS, INK_SHEETS, inkCalmFrame,
-  inkCellOrigin, inkFrameIndex, inkSheet, SLASH_INK_ALPHA, slashInkWidthPx, type InkClip, type InkStyle,
+  CROSS_CUT_ALPHA_RATIO, ENSO_ALPHA, FLOOR_INK_ALPHA, INK_CALM_SHEETS, INK_FRINGE_ALPHA_RATIO,
+  INK_LIFE_MS, INK_SHEETS, inkCalmFrame, inkCellOrigin, inkFrameIndex, inkSheet, isComboStep, nextSlashClip,
+  relitInkWidthPx, SLASH_CLIPS, SLASH_INK_ALPHA, slashInkWidthPx, type InkClip, type InkStyle, type SlashClip,
 } from '../inkFlipbook';
 
-const CLIPS: readonly InkClip[] = ['slash', 'floor', 'enso'];
+const CLIPS: readonly InkClip[] = ['slash', 'slash-2', 'slash-3', 'slash-4', 'relit', 'floor', 'enso'];
 const SHEETS: readonly (readonly [InkClip, InkStyle])[] = CLIPS.flatMap(
   (clip) => [[clip, 'glitch'], [clip, 'calm']] as const,
 );
@@ -107,12 +108,109 @@ describe('slashInkWidthPx', () => {
   });
 });
 
+describe('the four slashes (ink-kill spec §3)', () => {
+  it('are four different sheets with one cell, so a kill sizes and places any of them alike', () => {
+    expect(SLASH_CLIPS).toHaveLength(4);
+    expect(new Set(SLASH_CLIPS.map((clip) => INK_SHEETS[clip].image)).size).toBe(4);
+    for (const clip of SLASH_CLIPS) {
+      for (const sheets of [INK_SHEETS, INK_CALM_SHEETS]) {
+        expect(sheets[clip].cellW).toBe(INK_SHEETS.slash.cellW);
+        expect(sheets[clip].cellH).toBe(INK_SHEETS.slash.cellH);
+        expect(sheets[clip].frames).toBe(sheets.slash.frames);
+      }
+    }
+  });
+  it('are not the same picture: no two sheets are the same file', () => {
+    const bytes = SLASH_CLIPS.map((clip) => readFileSync(join(process.cwd(), 'public', INK_SHEETS[clip].image)));
+    for (let a = 0; a < bytes.length; a += 1) {
+      for (let b = a + 1; b < bytes.length; b += 1) expect(bytes[a].equals(bytes[b])).toBe(false);
+    }
+  });
+});
+
+describe('nextSlashClip', () => {
+  it('never plays the slash that played last, whatever the roll', () => {
+    for (const last of SLASH_CLIPS) {
+      for (let i = 0; i < 200; i += 1) expect(nextSlashClip(last, i / 200)).not.toBe(last);
+    }
+  });
+  it('reaches every other slash, each over an equal share of the roll', () => {
+    for (const last of SLASH_CLIPS) {
+      const counts = new Map<SlashClip, number>();
+      for (let i = 0; i < 300; i += 1) {
+        const clip = nextSlashClip(last, (i + 0.5) / 300);
+        counts.set(clip, (counts.get(clip) ?? 0) + 1);
+      }
+      expect([...counts.keys()].sort()).toEqual(SLASH_CLIPS.filter((clip) => clip !== last).sort());
+      expect([...counts.values()]).toEqual([100, 100, 100]);
+    }
+  });
+  it('chooses among all four when nothing has played yet', () => {
+    const seen = new Set<SlashClip>();
+    for (let i = 0; i < 400; i += 1) seen.add(nextSlashClip(null, (i + 0.5) / 400));
+    expect(seen.size).toBe(4);
+  });
+  it('holds a long run to the rule: no two strokes in a row alike', () => {
+    let state = 12345;
+    const roll = (): number => {
+      state = (state * 1103515245 + 12345) % 2147483648;
+      return state / 2147483648;
+    };
+    let last: SlashClip | null = null;
+    for (let i = 0; i < 2000; i += 1) {
+      const clip = nextSlashClip(last, roll());
+      expect(clip).not.toBe(last);
+      last = clip;
+    }
+  });
+  it('stays inside the list on a roll of 1, a negative roll or NaN', () => {
+    for (const roll of [1, 1.5, -0.3, Number.NaN]) expect(SLASH_CLIPS).toContain(nextSlashClip('slash', roll));
+  });
+});
+
+describe('the cross-cut (ink-kill spec §4.2)', () => {
+  it('falls on every fifth combo step, where the ×N! flash fires, and never at combo 0', () => {
+    expect([0, 1, 4, 5, 6, 9, 10, 15, 23, 100].filter(isComboStep)).toEqual([5, 10, 15, 100]);
+  });
+  it('keeps the pair under full strength where the two strokes cross', () => {
+    const first = SLASH_INK_ALPHA;
+    const second = SLASH_INK_ALPHA * CROSS_CUT_ALPHA_RATIO;
+    expect(second).toBeLessThan(first);
+    expect(first + second * (1 - first)).toBeLessThan(1);
+  });
+});
+
+describe('relitInkWidthPx', () => {
+  it('stands the stroke a little over two word-heights tall: through the word and clear of it', () => {
+    const cell = INK_SHEETS.relit;
+    const cellHeightPx = (relitInkWidthPx(52, 0) / cell.cellW) * cell.cellH;
+    // The stroke climbs 1.6 of the cell's 2.75 units (ink_brush.py relit_clip).
+    const strokeHeight = (cellHeightPx * 1.6) / 2.75;
+    expect(strokeHeight / 52).toBeGreaterThan(2);
+    expect(strokeHeight / 52).toBeLessThan(2.6);
+  });
+  it('does not stretch with the word, and grows by the slash\'s combo tiers', () => {
+    const base = relitInkWidthPx(52, 0);
+    expect(relitInkWidthPx(52, 4)).toBeCloseTo(base, 5);
+    expect(relitInkWidthPx(52, 5)).toBeCloseTo(base * 1.08, 5);
+    expect(relitInkWidthPx(52, 500)).toBeCloseTo(base * 1.32, 5);
+  });
+  it('is a different shape of cell from a slash: taller than it is wide by more', () => {
+    const relit = INK_SHEETS.relit.cellH / INK_SHEETS.relit.cellW;
+    const slash = INK_SHEETS.slash.cellH / INK_SHEETS.slash.cellW;
+    expect(relit).toBeGreaterThan(slash * 1.5);
+  });
+});
+
 describe('ink clip tuning', () => {
   it('plays each clip on an existing duration token', () => {
-    expect(INK_LIFE_MS).toEqual({ slash: MOTION.burstMs, floor: MOTION.slowMs, enso: MOTION.lingerMs });
+    expect(INK_LIFE_MS).toEqual({
+      slash: MOTION.burstMs, 'slash-2': MOTION.burstMs, 'slash-3': MOTION.burstMs, 'slash-4': MOTION.burstMs,
+      relit: MOTION.burstMs, floor: MOTION.slowMs, enso: MOTION.lingerMs,
+    });
   });
   it('keeps every ink below full strength: words stay the brightest thing on the field', () => {
-    for (const alpha of [SLASH_INK_ALPHA, FLOOR_INK_ALPHA, ENSO_ALPHA, INK_FRINGE_ALPHA_RATIO]) {
+    for (const alpha of [SLASH_INK_ALPHA, FLOOR_INK_ALPHA, ENSO_ALPHA, INK_FRINGE_ALPHA_RATIO, CROSS_CUT_ALPHA_RATIO]) {
       expect(alpha).toBeGreaterThan(0);
       expect(alpha).toBeLessThan(1);
     }

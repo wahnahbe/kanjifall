@@ -6,6 +6,10 @@ import { MOTION } from '../design/motion';
  *  multiplied over it (a Pixi tint, or the canvas multiply in InkEnso), never
  *  from the sheet itself.
  *
+ *  The kill has four slashes, the same kind of stroke from a different hand
+ *  each time, and a stroke of its own for a word that had gone dark: `relit`
+ *  rises steeply where every slash runs shallow.
+ *
  *  Every clip tears along horizontal bands, so a sprite showing one may be
  *  mirrored or turned half way round and nothing else.
  *
@@ -16,7 +20,10 @@ import { MOTION } from '../design/motion';
  *
  *  Pure numbers only; the Pixi loader is inkTextures.ts and the DOM player
  *  is ui/InkEnso.tsx. */
-export type InkClip = 'slash' | 'floor' | 'enso';
+export type InkClip = 'slash' | 'slash-2' | 'slash-3' | 'slash-4' | 'relit' | 'floor' | 'enso';
+/** The four slashes a kill chooses between (ink-kill spec §3). */
+export const SLASH_CLIPS = ['slash', 'slash-2', 'slash-3', 'slash-4'] as const satisfies readonly InkClip[];
+export type SlashClip = (typeof SLASH_CLIPS)[number];
 export type InkStyle = 'glitch' | 'calm';
 
 export interface InkSheet {
@@ -39,6 +46,10 @@ function sheet(name: string, frames: number, cols: number, cellW: number, cellH:
 }
 export const INK_SHEETS: Readonly<Record<InkClip, InkSheet>> = Object.freeze({
   slash: sheet('slash', 24, 4, 512, 256),
+  'slash-2': sheet('slash-2', 24, 4, 512, 256),
+  'slash-3': sheet('slash-3', 24, 4, 512, 256),
+  'slash-4': sheet('slash-4', 24, 4, 512, 256),
+  relit: sheet('relit', 24, 5, 384, 352),
   floor: sheet('floor', 24, 3, 512, 192),
   enso: sheet('enso', 40, 7, 384, 384),
 });
@@ -46,6 +57,10 @@ export const INK_SHEETS: Readonly<Record<InkClip, InkSheet>> = Object.freeze({
  *  sizes and places one sizes and places the other. */
 export const INK_CALM_SHEETS: Readonly<Record<InkClip, InkSheet>> = Object.freeze({
   slash: sheet('slash-calm', 5, 2, 512, 256),
+  'slash-2': sheet('slash-2-calm', 5, 2, 512, 256),
+  'slash-3': sheet('slash-3-calm', 5, 2, 512, 256),
+  'slash-4': sheet('slash-4-calm', 5, 2, 512, 256),
+  relit: sheet('relit-calm', 5, 3, 384, 352),
   floor: sheet('floor-calm', 6, 2, 512, 192),
   enso: sheet('enso-calm', 9, 3, 384, 384),
 });
@@ -54,11 +69,15 @@ export function inkSheet(clip: InkClip, style: InkStyle): InkSheet {
   return style === 'calm' ? INK_CALM_SHEETS[clip] : INK_SHEETS[clip];
 }
 
-/** How long each clip plays, on the existing duration tokens: the kill slash
+/** How long each clip plays, on the existing duration tokens: a kill stroke
  *  shares the droplets' life so the ink and its spray leave together, the
  *  floor impact is a slow beat, and the ceremony's enso lingers. */
 export const INK_LIFE_MS: Readonly<Record<InkClip, number>> = Object.freeze({
   slash: MOTION.burstMs,
+  'slash-2': MOTION.burstMs,
+  'slash-3': MOTION.burstMs,
+  'slash-4': MOTION.burstMs,
+  relit: MOTION.burstMs,
   floor: MOTION.slowMs,
   enso: MOTION.lingerMs,
 });
@@ -107,14 +126,50 @@ export const INK_FRINGE_ALPHA_RATIO = 0.6;
 export const INK_FRINGE_OFFSET_RATIO = 0.1; // × wordPx, on the stage
 export const INK_FRINGE_LEAD_FRAMES = 1;
 
+function comboTier(combo: number): number {
+  return Math.min(Math.floor(Math.max(combo, 0) / 5), 4);
+}
+
 /** Displayed width of the kill slash's cell (its height is half that). Grows
  *  with the same combo tier the droplet count does (every 5 combo, capped at
  *  4 tiers). `wordHalfWidthPx` is 0 when the word's sprite is already gone. */
 export function slashInkWidthPx(wordPx: number, wordHalfWidthPx: number, combo: number): number {
-  const tier = Math.min(Math.floor(Math.max(combo, 0) / 5), 4);
   const base = Math.max(wordPx * SLASH_INK_MIN_WIDTH_RATIO, wordHalfWidthPx * 2 * SLASH_INK_WORD_COVER);
-  return base * (1 + tier * SLASH_INK_TIER_GROWTH);
+  return base * (1 + comboTier(combo) * SLASH_INK_TIER_GROWTH);
 }
+
+// The relit stroke: its cell's displayed width. The stroke climbs about 0.6
+// of its cell's height, so this stands it a little over two word-heights
+// tall: through the word and clear of it at both ends. It does not stretch
+// with the word, since it crosses the word instead of running along it.
+const RELIT_INK_WIDTH_RATIO = 4.2; // × wordPx
+/** Displayed width of the relit stroke's cell, grown by the same combo tier. */
+export function relitInkWidthPx(wordPx: number, combo: number): number {
+  return wordPx * RELIT_INK_WIDTH_RATIO * (1 + comboTier(combo) * SLASH_INK_TIER_GROWTH);
+}
+
+/** Which slash the next stroke is: any of the four but the one played last,
+ *  so two strokes in a row are never the same picture. `roll` is in [0, 1):
+ *  presentation randomness, never the engine's seeded stream. */
+export function nextSlashClip(last: SlashClip | null, roll: number): SlashClip {
+  const pool = SLASH_CLIPS.filter((clip) => clip !== last);
+  // A roll that is not above 0 (NaN included) takes the first, as inkFrameIndex does.
+  const index = roll > 0 ? Math.min(pool.length - 1, Math.floor(roll * pool.length)) : 0;
+  return pool[index];
+}
+
+/** Every fifth combo step, where the `×N!` flash fires, the kill is a
+ *  cross-cut: a second slash laid over the first. */
+export function isComboStep(combo: number): boolean {
+  return combo > 0 && combo % 5 === 0;
+}
+// Both strokes start on the kill's frame. A clip is only ever whole in two
+// short windows (as it is drawn, and when it snaps back before breaking up
+// for good), so a second stroke that started later would be torn whenever
+// the first was whole, and the cross would never be seen as one.
+/** The second cut's alpha, as a share of the first's. Where the two cross,
+ *  ink lies on ink, and the pair must still sit under the words. */
+export const CROSS_CUT_ALPHA_RATIO = 0.8;
 
 /** Floor impact: displayed width of the cell, in word-heights. Narrower than
  *  the impact glow (12) it rises out of. */

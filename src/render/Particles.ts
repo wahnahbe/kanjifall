@@ -2,6 +2,7 @@ import { Container, Graphics } from 'pixi.js';
 import { getSettings } from '../data/settings';
 import { mixColor } from '../design/colorMix';
 import { PALETTE } from '../design/palette';
+import { visualParams } from '../design/visualParams';
 import { dropletPolygon } from './killFx';
 import {
   burstCount, killBurstBase, spawnBurst, stepParticles, type SimParticle,
@@ -16,6 +17,11 @@ const SPLASH_BASE = 7;
 const SPLASH_UPWARD_BIAS = 220; // rises, then gravity (240px/s²) brings it back within --duration-burst
 const CONFETTI_PALETTE = [PALETTE.ink, PALETTE.system, PALETTE.accent];
 const CONFETTI_BASE = 40;
+
+/** Read at each burst, so a settings change applies to the next one. */
+function particleScale(): number {
+  return visualParams(getSettings().effects).particleScale;
+}
 
 /** Pixi-facing half of the particle system: owns the live pool and the single
  *  `Graphics` used to draw it every frame. The pool/physics live in
@@ -35,7 +41,7 @@ export class Particles {
   /** Kill splatter at a word's death position; size grows with combo tier.
    *  Half ink, half ink-with-a-cyan-cast, all droplets (spec §4.3). */
   killBurst(x: number, y: number, combo: number): void {
-    const count = burstCount(getSettings().effects, killBurstBase(combo));
+    const count = burstCount(particleScale(), killBurstBase(combo));
     const cast = Math.floor(count / 2);
     spawnBurst(this.pool, x, y, KILL_COLOR, count - cast, Math.random, { shape: 'droplet' });
     spawnBurst(this.pool, x, y, KILL_CAST_COLOR, cast, Math.random, { shape: 'droplet' });
@@ -44,14 +50,14 @@ export class Particles {
   /** Miss splash (spec §4.3): vermillion droplets thrown up from the impact
    *  point; the sim's gravity brings them back down. */
   splash(x: number, y: number): void {
-    const count = burstCount(getSettings().effects, SPLASH_BASE);
+    const count = burstCount(particleScale(), SPLASH_BASE);
     spawnBurst(this.pool, x, y, MISS_COLOR, count, Math.random, { shape: 'droplet', upwardBias: SPLASH_UPWARD_BIAS });
   }
 
   /** Wave-clear confetti: one particle per staggered x position across the
    *  top edge, cycling through the palette. Dots, unchanged. */
   confettiSweep(width: number): void {
-    const count = burstCount(getSettings().effects, CONFETTI_BASE);
+    const count = burstCount(particleScale(), CONFETTI_BASE);
     for (let i = 0; i < count; i += 1) {
       const x = ((i + 0.5) / count) * width;
       const color = CONFETTI_PALETTE[i % CONFETTI_PALETTE.length];

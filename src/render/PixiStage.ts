@@ -13,12 +13,13 @@ import { loadBrushTexture } from './brushStroke';
 import { buildFilters, filterKinds } from './filters';
 import { tryFlareTexture } from './flareTexture';
 import {
-  FLOOR_INK_ALPHA, FLOOR_INK_WIDTH_RATIO, INK_FRINGE_ALPHA_RATIO, INK_FRINGE_LEAD_FRAMES,
-  INK_FRINGE_OFFSET_RATIO, INK_LIFE_MS, INK_SHEETS, inkCalmFrame, inkFrameIndex, inkSheet, SLASH_INK_ALPHA,
-  slashInkWidthPx,
+  CROSS_CUT_ALPHA_RATIO, FLOOR_INK_ALPHA, FLOOR_INK_WIDTH_RATIO, INK_FRINGE_ALPHA_RATIO,
+  INK_FRINGE_LEAD_FRAMES, INK_FRINGE_OFFSET_RATIO, INK_LIFE_MS, INK_SHEETS, inkCalmFrame, inkFrameIndex, inkSheet,
+  isComboStep, nextSlashClip, relitInkWidthPx, SLASH_CLIPS, SLASH_INK_ALPHA, slashInkWidthPx,
+  type InkClip, type SlashClip,
 } from './inkFlipbook';
 import { tryInkFrames, warmInkFrames } from './inkTextures';
-import { flareFrame, SLASH_ANGLE_RAD, SLASH_LENGTH_RATIO, SLASH_LIFE_MS, SLASH_SEED, slashFrame, slashHeightPx } from './killFx';
+import { flareFrame } from './killFx';
 import { LAPSE_TAG_RATIO, LIGHT_FLICKER_LIFE_MS, lightFlickerFrame, RELIT_LABEL, revealLayout, type RevealLayout } from './light';
 import { buildLightGlyph, type LightGlyph } from './lightGlyph';
 import { Particles } from './Particles';
@@ -30,6 +31,9 @@ interface Fx {
   lifeMs: number;
   update: (view: Container, t: number) => void; // t in [0,1]
 }
+
+/** The ink clips the stage plays; the ceremony's enso is the DOM's. */
+type StageInkClip = Exclude<InkClip, 'enso'>;
 
 const PARTICLES_Z_INDEX = 10; // above word sprites and fx, which sit at the default 0
 const SHAKE_DURATION_MS = 150;
@@ -56,9 +60,10 @@ const DEADLINE_INSET_PX = 1;
 const FLOOR_GLOW_DISTANCE = 12;
 const FLOOR_GLOW_OUTER_STRENGTH = 3;
 const FLOOR_TEXTURE_SEED = 11;
-// Ink flipbooks (kill slash, floor impact) sit just in front of the flare and
-// the impact glow at +0.5, and behind the lapse glyph at +0.75 and everything
-// at the default 0: the words, the reveal, the slash.
+// Ink flipbooks (kill strokes, floor impact) sit just in front of the flare
+// and the impact glow at +0.5, and behind the lapse glyph at +0.75 and
+// everything at the default 0: the words and the reveal. Ink never covers a
+// live word; it is cut behind them.
 const INK_Z_INDEX = FLOOR_Z_INDEX + 0.6;
 // Miss-reveal underline (spec §5.4) — a flat rect, not a texture: see
 // spawnReveal()'s doc comment for why this one skips the brush-stroke treatment.
@@ -81,28 +86,6 @@ const flashPop: (view: Container, t: number) => void = (view, t) => {
   view.scale.set(pop);
   view.alpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
 };
-
-// The kill slash (second-pass spec §4.3): a dry-brush stroke in ink. It is
-// displayed at about 2.6 x wordPx long (roughly 100-260px), so the canvas
-// width is sized near that, not at the floor's 1200 — squeezing a
-// screen-width stroke down to slash scale collapses the noise wavelength into
-// speckle (the same lesson as WordSprite's underline). `displacementScale` is
-// turned down with the canvas so the short stroke's ends are not smeared.
-// Vertically the sprite is scaled to `slashHeightPx` (killFx.ts), about 1.9x
-// the 14-unit canvas at 52px words; that stretch was judged acceptable by eye
-// in the second-pass QA walk (it reads as a dry-brush cut, not a smear).
-const SLASH_STROKE_OPTIONS = { width: 300, height: 14, displacementScale: 8 };
-// Shared and cached for the same reason as WordSprite's underline texture:
-// every kill fires a slash, and none of them may kick off its own decode.
-// Sprites never destroy their texture (updateFx's `context: true` is a
-// Graphics concern and a Sprite ignores it), so sharing one is safe. Created
-// lazily from an instance method, never at module scope — loadBrushTexture()
-// touches `Image`/`document`, which node-environment tests do not have.
-let slashTexturePromise: Promise<Texture> | null = null;
-function slashTexture(): Promise<Texture> {
-  slashTexturePromise ??= loadBrushTexture(cssHex(PALETTE.ink), SLASH_SEED, SLASH_STROKE_OPTIONS);
-  return slashTexturePromise;
-}
 
 // Kicked off the moment this module is evaluated — i.e. at app boot, in
 // flight while the player is still reading the title screen — rather than
@@ -157,6 +140,8 @@ export class PixiStage {
   // word exists to miss or kill.
   private mode: GameMode = 'reading';
   private shakeMs = 0;
+  // The slash the last stroke used, so the next one is a different picture.
+  private lastSlash: SlashClip | null = null;
   private destroyed = false;
   // Sentinel so the FIRST applyFilters() call always applies, no matter what
   // filterKinds(initial settings) happens to join to (including '' when
@@ -182,11 +167,6 @@ export class PixiStage {
     this.applyBackdrop();
     this.scale = playScale(app.screen.height);
     void this.mountFloor();
-    // Warm the shared kill textures: the first kill of a session would
-    // otherwise show its slash late while the texture decodes. The slash
-    // chain's own `.catch` already logs a failure; this second `.catch` only
-    // silences the warm-up's duplicate rejection.
-    void slashTexture().catch(() => undefined);
     tryFlareTexture();
     this.warmInk();
     this.unsubscribeSettings = subscribeSettings(() => {
@@ -306,32 +286,37 @@ export class PixiStage {
     this.swells.delete(id);
   }
 
-  /** Three things at once (second-pass spec §4.3): a brush slash drawn across
-   *  the word (a hairline blade over a broad stroke of ink that glitches
-   *  apart at 'full' and is drawn and faded whole at 'reduced'), droplets
-   *  thrown out of it that grow with combo tier, and a neon flare blooming
-   *  behind.
-   *  Each is gated by its own visualParams number, so effects 'off' plays
-   *  none of them — the word simply vanishes. Every 5th combo step adds a
-   *  `×N!` flash (skipped at 'off': spec §5.1).
+  /** Three things at once (second-pass spec §4.3, ink-kill spec §4): a stroke
+   *  of ink cut across the word, droplets thrown out of it that grow with
+   *  combo tier, and a neon flare blooming behind. The stroke glitches apart
+   *  at 'full' and is drawn and faded whole at 'reduced'.
    *
-   *  Clearing a dark word is a relit kill (lapse spec §6.3). Today's kill plays
-   *  first and unchanged, nothing deferred, and then the light comes on over
-   *  it: a detached glyph copy flickers dark to lit under the slash, and a
-   *  `relit` flash pops in accent, unless this kill is a ×5 step and `×N!`
-   *  already has the flash. Both are decoration: the copy needs a halo to
-   *  light, the flash needs effects above 'off'. */
+   *  The stroke is one of four slashes, never the one before. Every fifth
+   *  combo step, where the `×N!` flash fires, the kill is a cross-cut: a
+   *  second slash on the same frame, mirrored so it runs the other way.
+   *  Each part is gated by its own visualParams number, so effects 'off'
+   *  plays none of them and the word simply vanishes.
+   *
+   *  Clearing a dark word is a relit kill (lapse spec §6.3). Its stroke is
+   *  its own: it rises through the word instead of cutting across it, on the
+   *  kill's frame like any other. Then the light comes on over it: a
+   *  detached glyph copy flickers dark to lit, and a `relit` flash pops in
+   *  accent, unless this kill is a ×5 step and `×N!` already has the flash.
+   *  Both are decoration: the copy needs a halo to light, the flash needs
+   *  killFlash. */
   playKill(word: AirborneWord, combo: number): void {
     const px = word.x * this.app.screen.width;
     const py = Math.min(word.y, 0.95) * this.app.screen.height;
     // The kill event fires from inside handleKey()/tick(), before the next
     // sync() has swept the dead word's sprite away, so its measured size is
     // normally still here. If it ever is not, fall back to the nominal size
-    // and no half-width (the slash then starts at the word's centre).
+    // and no half-width (the slash is then its floor width).
     const sprite = this.sprites.get(word.instanceId);
     const halfW = sprite?.halfWidth ?? 0;
     const wordPx = sprite?.wordPx ?? this.scale.wordPx;
-    const { slashAlpha, flareAlpha, inkAlpha } = this.params;
+    const { flareAlpha, inkAlpha, killFlash } = this.params;
+    const comboStep = isComboStep(combo);
+    const relit = word.light === 'dark';
 
     // tryFlareTexture() never throws: a missing 2D context costs the flare,
     // never the kill (it logs once and returns null).
@@ -348,53 +333,32 @@ export class PixiStage {
         view.alpha = f.alpha * flareAlpha;
       });
     }
-    // The body of the slash. Its glitch tears along horizontal bands, so the
-    // only turn that keeps it honest is a half one: the same stroke drawn
-    // from the other end.
-    const inkScale = slashInkWidthPx(wordPx, halfW, combo) / INK_SHEETS.slash.cellW;
-    const halfTurn = Math.random() < 0.5 ? Math.PI : 0;
-    this.pushInkStroke('slash', SLASH_INK_ALPHA * inkAlpha, wordPx, (ink) => {
-      ink.anchor.set(0.5);
-      ink.position.set(px, py);
-      ink.tint = PALETTE.ink;
-      ink.scale.set(inkScale);
-      ink.rotation = halfTurn;
-    });
-    if (slashAlpha > 0) {
-      // Non-fatal, like the floor and the lock underline: a failed decode
-      // costs the slash, never the kill — and must not surface as an
-      // unhandled rejection.
-      void slashTexture()
-        .then((texture) => {
-          if (this.destroyed) return;
-          const slash = new Sprite(texture);
-          slash.anchor.set(0, 0.5);
-          slash.position.set(px - halfW, py);
-          slash.rotation = SLASH_ANGLE_RAD;
-          // width/height first: they set scale.x, which is then the full-width
-          // scale the draw-on animates up to.
-          slash.width = wordPx * SLASH_LENGTH_RATIO;
-          slash.height = slashHeightPx(wordPx);
-          const fullWidth = slash.scale.x;
-          this.pushFx(slash, SLASH_LIFE_MS, (view, t) => {
-            const f = slashFrame(t * SLASH_LIFE_MS);
-            view.scale.x = fullWidth * f.scaleX;
-            view.alpha = f.alpha * slashAlpha;
-          });
-        })
-        .catch((error: unknown) => {
-          console.warn('[PixiStage] slash stroke texture failed to load — kill plays without it', error);
-        });
+
+    const strokeAlpha = SLASH_INK_ALPHA * inkAlpha;
+    const slashScale = slashInkWidthPx(wordPx, halfW, combo) / INK_SHEETS.slash.cellW;
+    if (relit) {
+      // Never turned or mirrored: the light comes on upward.
+      const relitScale = relitInkWidthPx(wordPx, combo) / INK_SHEETS.relit.cellW;
+      this.pushInkStroke('relit', strokeAlpha, wordPx, (ink) => {
+        ink.anchor.set(0.5);
+        ink.position.set(px, py);
+        ink.tint = PALETTE.ink;
+        ink.scale.set(relitScale);
+      });
+    } else {
+      this.pushSlash(px, py, slashScale, 1, strokeAlpha, wordPx);
+    }
+    if (comboStep) {
+      this.pushSlash(px, py, slashScale, -1, strokeAlpha * CROSS_CUT_ALPHA_RATIO, wordPx);
     }
     this.particles.killBurst(px, py, combo);
 
     // The light comes on (lapse spec §6.3). The copy is built from the event's
     // word, not the sprite (a swept sprite costs nothing), and pushed before
-    // the flashes below so they draw over it; the slash, which lands a
-    // microtask later, draws across it. It starts dark and runs dark, lit,
-    // dark, lit over three snap steps (a single step to lit at reduced), then
-    // rests lit and fades out with the flare.
-    if (word.light === 'dark' && this.params.haloAlpha > 0) {
+    // the flashes below so they draw over it; the ink is behind it. It starts
+    // dark and runs dark, lit, dark, lit over three snap steps (a single step
+    // to lit at reduced), then rests lit and fades out with the flare.
+    if (relit && this.params.haloAlpha > 0) {
       const glyph = this.buildGlyphAt(word, wordPx);
       this.pushFx(glyph.view, MOTION.flareMs, (view, t) => {
         const age = t * MOTION.flareMs;
@@ -403,13 +367,11 @@ export class PixiStage {
       });
     }
 
-    const comboStep = combo > 0 && combo % 5 === 0;
-    const flashes = getSettings().effects !== 'off';
-    if (comboStep && flashes) {
+    if (comboStep && killFlash === 1) {
       this.spawnFx(word, `×${combo}!`, PALETTE.accent, 500, flashPop);
     }
     // `×N!` wins a shared kill (spec §10); the relit voice still plays.
-    if (word.light === 'dark' && flashes && !comboStep) {
+    if (relit && killFlash === 1 && !comboStep) {
       this.spawnFx(word, RELIT_LABEL, PALETTE.accent, 500, flashPop);
     }
   }
@@ -647,8 +609,25 @@ export class PixiStage {
   private warmInk(): void {
     if (this.params.inkAlpha <= 0) return;
     const style = this.params.inkGlitch === 1 ? 'glitch' : 'calm';
-    warmInkFrames(inkSheet('slash', style));
-    warmInkFrames(inkSheet('floor', style));
+    for (const clip of [...SLASH_CLIPS, 'relit', 'floor'] as const) warmInkFrames(inkSheet(clip, style));
+  }
+
+  /** One slash across a word: one of the four, never the one the last stroke
+   *  used. Its glitch tears along horizontal bands, so the only turns that
+   *  keep it honest are a half one (the same stroke drawn from the other
+   *  end, rolled here) and a mirror (`mirror` -1: the stroke runs the other
+   *  way, which is how a cross-cut's second stroke crosses its first). */
+  private pushSlash(px: number, py: number, scale: number, mirror: 1 | -1, alpha: number, wordPx: number): void {
+    const clip = nextSlashClip(this.lastSlash, Math.random());
+    this.lastSlash = clip;
+    const halfTurn = Math.random() < 0.5 ? Math.PI : 0;
+    this.pushInkStroke(clip, alpha, wordPx, (ink) => {
+      ink.anchor.set(0.5);
+      ink.position.set(px, py);
+      ink.tint = PALETTE.ink;
+      ink.scale.set(scale * mirror, scale);
+      ink.rotation = halfTurn;
+    });
   }
 
   /** One stroke of ink, in the style the effects level asks for. Glitching,
@@ -657,7 +636,7 @@ export class PixiStage {
    *  company wherever the stroke tears. Calm, it is the stroke alone, drawn
    *  and then faded. `place` runs once per sprite and must not roll dice of
    *  its own. */
-  private pushInkStroke(clip: 'slash' | 'floor', alpha: number, wordPx: number, place: (ink: Sprite) => void): void {
+  private pushInkStroke(clip: StageInkClip, alpha: number, wordPx: number, place: (ink: Sprite) => void): void {
     if (this.params.inkGlitch === 0) {
       this.pushCalmInk(clip, alpha, place);
       return;
@@ -675,7 +654,7 @@ export class PixiStage {
   /** Plays a clip's calm style once: the stroke is drawn at the glitch clip's
    *  own pace, then its last cell holds and fades over the rest of the same
    *  life. No fringe, nothing torn. Decoration, under pushInk's rules. */
-  private pushCalmInk(clip: 'slash' | 'floor', alpha: number, place: (ink: Sprite) => void): void {
+  private pushCalmInk(clip: StageInkClip, alpha: number, place: (ink: Sprite) => void): void {
     if (alpha <= 0) return;
     const frames = tryInkFrames(inkSheet(clip, 'calm'));
     if (frames === null) return;
@@ -697,7 +676,7 @@ export class PixiStage {
    *  The frames are shared, cached textures; updateFx destroys the sprite
    *  without `texture: true`, which leaves them alone. `leadFrames` runs this
    *  copy that many frames ahead of the clock. */
-  private pushInk(clip: 'slash' | 'floor', alpha: number, place: (ink: Sprite) => void, leadFrames = 0): void {
+  private pushInk(clip: StageInkClip, alpha: number, place: (ink: Sprite) => void, leadFrames = 0): void {
     if (alpha <= 0) return;
     const frames = tryInkFrames(INK_SHEETS[clip]);
     if (frames === null) return;

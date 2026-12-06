@@ -8,7 +8,6 @@ export const MOTION = Object.freeze({
   slowMs: 600,
   bleedMs: 260,
   snapMs: 90,
-  slashMs: 120,
   flareMs: 420,
   burstMs: 480,
   transitionMs: 360,

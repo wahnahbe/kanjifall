@@ -28,8 +28,6 @@ export interface VisualParams {
   bleed: 0 | 1;
   /** 1 = flickers happen (lock, spawn halo, settle, deadline, sign); 0 = none (§7.7). */
   flicker: 0 | 1;
-  /** Kill slash, 0..1 (§4.3). */
-  slashAlpha: number;
   /** Kill flare, 0..1 (§4.3). */
   flareAlpha: number;
   /** Approach halo tint toward vermillion, 0..1 (§4.3). */
@@ -38,13 +36,21 @@ export interface VisualParams {
   swellAlpha: number;
   /** Miss impact glow, 0..1 (§4.3). */
   impactAlpha: number;
-  /** Ink flipbooks: kill slash, floor impact, ceremony enso, 0..1. */
+  /** Ink flipbooks: kill strokes, floor impact, ceremony enso, 0..1. */
   inkAlpha: number;
   /** 1 = the ink flipbooks glitch apart and carry their neon fringe; 0 = the
    *  calm stroke: drawn, held and faded, nothing torn. The glitch is the one
    *  decoration allowed to tear a form more than three times, so it is `full`
    *  only (ink spec §4). */
   inkGlitch: 0 | 1;
+  /** 1 = a kill may pop a label over the word (`×N!`, `relit`); 0 = none.
+   *  The combo itself is state and stays in the HUD at every level. */
+  killFlash: 0 | 1;
+  /** Share of a burst's particles that fly (kill droplets, miss splash,
+   *  wave-clear confetti), 0..1. Counts round up. */
+  particleScale: number;
+  /** 1 = the stage blooms (juice-pass spec §5.2); 0 = no bloom filter. */
+  bloom: 0 | 1;
   /** Miss screen-shake jitter, px (§4.3). */
   shakePx: number;
   /** Screen transition blur radius, px (§4.4). */
@@ -57,18 +63,18 @@ export interface VisualParams {
 
 const FULL: VisualParams = Object.freeze({
   chromaticSplitPx: 1.4, haloAlpha: 1, glowAlpha: 1, grainAlpha: 1, atmosphereAlpha: 1, drift: 1,
-  spawnBlurPx: 8, bleed: 1, flicker: 1, slashAlpha: 1, flareAlpha: 1, approachTintAlpha: 1, swellAlpha: 1,
-  impactAlpha: 1, inkAlpha: 1, inkGlitch: 1, shakePx: 2, transitionBlurPx: 12, transitionMs: MOTION.transitionMs, waveBeat: 'centre',
+  spawnBlurPx: 8, bleed: 1, flicker: 1, flareAlpha: 1, approachTintAlpha: 1, swellAlpha: 1,
+  impactAlpha: 1, inkAlpha: 1, inkGlitch: 1, killFlash: 1, particleScale: 1, bloom: 1, shakePx: 2, transitionBlurPx: 12, transitionMs: MOTION.transitionMs, waveBeat: 'centre',
 });
 const REDUCED: VisualParams = Object.freeze({
   chromaticSplitPx: 0, haloAlpha: 0.5, glowAlpha: 0.5, grainAlpha: 0.5, atmosphereAlpha: 0.5, drift: 0,
-  spawnBlurPx: 0, bleed: 1, flicker: 0, slashAlpha: 1, flareAlpha: 0.5, approachTintAlpha: 1, swellAlpha: 0,
-  impactAlpha: 0.5, inkAlpha: 0.5, inkGlitch: 0, shakePx: 0, transitionBlurPx: 0, transitionMs: MOTION.transitionMs, waveBeat: 'fade',
+  spawnBlurPx: 0, bleed: 1, flicker: 0, flareAlpha: 0.5, approachTintAlpha: 1, swellAlpha: 0,
+  impactAlpha: 0.5, inkAlpha: 0.5, inkGlitch: 0, killFlash: 1, particleScale: 0.5, bloom: 0, shakePx: 0, transitionBlurPx: 0, transitionMs: MOTION.transitionMs, waveBeat: 'fade',
 });
 const OFF: VisualParams = Object.freeze({
   chromaticSplitPx: 0, haloAlpha: 0, glowAlpha: 0, grainAlpha: 0, atmosphereAlpha: 0, drift: 0,
-  spawnBlurPx: 0, bleed: 0, flicker: 0, slashAlpha: 0, flareAlpha: 0, approachTintAlpha: 0, swellAlpha: 0,
-  impactAlpha: 0, inkAlpha: 0, inkGlitch: 0, shakePx: 0, transitionBlurPx: 0, transitionMs: MOTION.fastMs, waveBeat: 'slot',
+  spawnBlurPx: 0, bleed: 0, flicker: 0, flareAlpha: 0, approachTintAlpha: 0, swellAlpha: 0,
+  impactAlpha: 0, inkAlpha: 0, inkGlitch: 0, killFlash: 0, particleScale: 0, bloom: 0, shakePx: 0, transitionBlurPx: 0, transitionMs: MOTION.fastMs, waveBeat: 'slot',
 });
 
 export function visualParams(effects: Settings['effects']): VisualParams {

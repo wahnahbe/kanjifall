@@ -1,39 +1,16 @@
 import { MOTION } from '../design/motion';
 
-/** Second-pass spec §4.3 Kill. Pure frames and geometry; PixiStage applies them. */
+/** Second-pass spec §4.3 Kill: the flare and the droplets. Pure frames and
+ *  geometry; PixiStage applies them. The stroke across the word is an ink
+ *  flipbook (inkFlipbook.ts); the procedural slash that used to sit on top
+ *  of it was retired in the ink-kill pass. */
 
-export const SLASH_SEED = 9; // distinct from floor 11, underline 4, title rule 7, frames 3
-export const SLASH_LENGTH_RATIO = 2.6; // × wordPx
-export const SLASH_ANGLE_RAD = (-16 * Math.PI) / 180;
-export const SLASH_THICKNESS_RATIO = 0.5; // × wordPx
-export const SLASH_MIN_THICKNESS_PX = 8;
 export const FLARE_SCALE_MIN = 0.1;
 export const FLARE_SCALE_MAX = 1.7;
 const GOLDEN_CONJUGATE = 0.6180339887;
 
 function easeOut(t: number): number {
   return 1 - (1 - t) * (1 - t);
-}
-
-const SLASH_HOLD_MS = MOTION.snapMs;
-const SLASH_FADE_MS = MOTION.snapMs * 2;
-export const SLASH_LIFE_MS = MOTION.slashMs + SLASH_HOLD_MS + SLASH_FADE_MS;
-
-/** The slash sprite's displayed height. The brush texture paints a bar only
- *  5/26 of its canvas (the floor's proportions), so the sprite has to be far
- *  taller than the ink it shows: half a word-height gives ≈5px of ink at 52px
- *  words, a brush cut rather than a hairline. The floor only binds below 16px. */
-export function slashHeightPx(wordPx: number): number {
-  return Math.max(SLASH_MIN_THICKNESS_PX, wordPx * SLASH_THICKNESS_RATIO);
-}
-
-/** scaleX 0→1 over --duration-slash (decelerating), hold one snap, fade over two. */
-export function slashFrame(ageMs: number): { scaleX: number; alpha: number; done: boolean } {
-  if (ageMs >= SLASH_LIFE_MS) return { scaleX: 1, alpha: 0, done: true };
-  if (ageMs < MOTION.slashMs) return { scaleX: easeOut(ageMs / MOTION.slashMs), alpha: 1, done: false };
-  const sinceDrawn = ageMs - MOTION.slashMs;
-  if (sinceDrawn < SLASH_HOLD_MS) return { scaleX: 1, alpha: 1, done: false };
-  return { scaleX: 1, alpha: 1 - (sinceDrawn - SLASH_HOLD_MS) / SLASH_FADE_MS, done: false };
 }
 
 /** Scale 0.1→1.7 (decelerating), alpha 1→0, over --duration-flare. */

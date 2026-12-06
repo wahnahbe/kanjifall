@@ -6,11 +6,15 @@ import {
 const rng = () => 0.5;
 
 describe('particle sim (pure)', () => {
-  it('burstCount scales by effects level', () => {
-    expect(burstCount('full', 10)).toBe(10);
-    expect(burstCount('reduced', 10)).toBe(5);
-    expect(burstCount('reduced', 9)).toBe(5);
-    expect(burstCount('off', 10)).toBe(0);
+  it('burstCount scales by visualParams.particleScale: all, half rounded up, none', () => {
+    expect(burstCount(1, 10)).toBe(10);
+    expect(burstCount(0.5, 10)).toBe(5);
+    expect(burstCount(0.5, 9)).toBe(5);
+    expect(burstCount(0, 10)).toBe(0);
+  });
+  it('burstCount never exceeds its base or goes negative on an out-of-range scale', () => {
+    expect(burstCount(3, 10)).toBe(10);
+    expect(burstCount(-1, 10)).toBe(0);
   });
 
   it('killBurstBase grows with combo tier and caps', () => {
