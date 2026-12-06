@@ -7,7 +7,12 @@ import type { Card } from '../../engine/types';
 vi.mock('../../audio/sfx', () => ({
   sfx: { tierFanfare: vi.fn(), ceremonyChime: vi.fn() },
 }));
+vi.mock('../../audio/speech', () => ({
+  SPEECH_WAIT_MS: 4000,
+  speech: { speak: vi.fn(), warm: vi.fn(), forget: vi.fn() },
+}));
 import { sfx } from '../../audio/sfx';
+import { speech } from '../../audio/speech';
 import { AcquisitionCeremony } from '../screens/AcquisitionCeremony';
 
 const neko: Card = {
@@ -159,5 +164,47 @@ describe('ceremony chime (juice-pass spec §6)', () => {
     render(<AcquisitionCeremony cards={[neko]} onIntroduced={vi.fn()} onComplete={vi.fn()} />);
     await userEvent.keyboard('inu{Enter}');
     expect(sfx.ceremonyChime).not.toHaveBeenCalled();
+  });
+});
+
+describe('the word is spoken (PRD R20, ink-voice spec §5)', () => {
+  beforeEach(() => {
+    vi.mocked(speech.speak).mockClear();
+    vi.mocked(speech.warm).mockClear();
+    vi.mocked(speech.forget).mockClear();
+  });
+
+  it('says each word once as it is shown, and fetches the rest ahead', async () => {
+    render(<AcquisitionCeremony cards={[neko, sore]} onIntroduced={vi.fn()} onComplete={vi.fn()} />);
+    expect(speech.speak).toHaveBeenCalledTimes(1);
+    expect(speech.speak).toHaveBeenLastCalledWith(neko, 4000);
+    expect(vi.mocked(speech.warm).mock.calls.map(([card]) => card.id)).toEqual(['neko', 'sore']);
+
+    await userEvent.keyboard('neko{Enter}');
+    expect(speech.speak).toHaveBeenCalledTimes(2);
+    expect(speech.speak).toHaveBeenLastCalledWith(sore, 4000);
+  });
+
+  it('typing, a wrong answer and Backspace do not say it again', async () => {
+    render(<AcquisitionCeremony cards={[neko]} onIntroduced={vi.fn()} onComplete={vi.fn()} />);
+    await userEvent.keyboard('inu{Enter}ne{Backspace}');
+    expect(speech.speak).toHaveBeenCalledTimes(1);
+  });
+
+  it('a skipped word is not said again, and the next one is', async () => {
+    render(<AcquisitionCeremony cards={[neko, sore]} onIntroduced={vi.fn()} onComplete={vi.fn()} />);
+    await userEvent.keyboard('{Escape}');
+    expect(vi.mocked(speech.speak).mock.calls.map(([card]) => card.id)).toEqual(['neko', 'sore']);
+  });
+
+  it('waits for the word it is showing, and gives up on it when the ceremony moves on or closes', async () => {
+    const { unmount } = render(<AcquisitionCeremony cards={[neko, sore]} onIntroduced={vi.fn()} onComplete={vi.fn()} />);
+    // Longer than a word that has left the field is waited for.
+    expect(vi.mocked(speech.speak).mock.calls[0][1]).toBeGreaterThan(1000);
+    expect(speech.forget).not.toHaveBeenCalled();
+    await userEvent.keyboard('neko{Enter}');
+    expect(speech.forget).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(speech.forget).toHaveBeenCalledTimes(2);
   });
 });

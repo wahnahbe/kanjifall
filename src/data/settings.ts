@@ -6,6 +6,9 @@ import { z } from 'zod';
 export const settingsSchema = z.object({
   sound: z.boolean(),
   volume: z.number().min(0).max(1),
+  /** Words are spoken (PRD R20). Under `sound`: off when sound is off.
+   *  Defaulted, so settings stored before it existed still load. */
+  voice: z.boolean().default(true),
   effects: z.union([z.literal('full'), z.literal('reduced'), z.literal('off')]),
   crt: z.boolean(),
 });
@@ -21,6 +24,7 @@ export function defaultSettings(): Settings {
   return {
     sound: true,
     volume: 0.6,
+    voice: true,
     effects: prefersReducedMotion() ? 'reduced' : 'full',
     crt: false,
   };

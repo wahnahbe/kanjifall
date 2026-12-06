@@ -5,11 +5,14 @@ import type {
 } from '../engine/types';
 import { PixiStage } from '../render/PixiStage';
 import { attachSfx } from '../audio/attachSfx';
+import { attachSpeech } from '../audio/attachSpeech';
 import { sfx } from '../audio/sfx';
+import { speech } from '../audio/speech';
 import { createHeaderDuck } from './hud/headerDuck';
 import { createPerfectWaveTracker } from './perfectWave';
 
 const playSfx = attachSfx(sfx);
+const saySpeech = attachSpeech(speech);
 
 const IDLE_SNAPSHOT: EngineSnapshot = {
   status: 'idle', mode: 'reading', score: 0, lives: 0, wave: 0, combo: 0, maxCombo: 0,
@@ -117,6 +120,7 @@ export function useEngine() {
       if (event.type === 'waveStarting' || event.type === 'gameOver') setLastWon(null);
       try {
         playSfx(event, engine.getSnapshot());
+        saySpeech(event);
       } catch (error) {
         console.warn('[sfx] voice failed', error);
       }

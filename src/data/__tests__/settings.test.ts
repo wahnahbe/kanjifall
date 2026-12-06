@@ -11,8 +11,20 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('settings store', () => {
-  it('defaults: sound on, volume 0.6, effects full (no reduced-motion), crt off', () => {
-    expect(getSettings()).toEqual({ sound: true, volume: 0.6, effects: 'full', crt: false });
+  it('defaults: sound on, volume 0.6, voice on, effects full (no reduced-motion), crt off', () => {
+    expect(getSettings()).toEqual({ sound: true, volume: 0.6, voice: true, effects: 'full', crt: false });
+  });
+
+  it('settings stored before the voice setting existed load whole, with the voice on (PRD R20)', () => {
+    localStorage.setItem('kotoba-settings-v1', JSON.stringify({ sound: false, volume: 0.3, effects: 'off', crt: true }));
+    resetSettingsCache();
+    expect(getSettings()).toEqual({ sound: false, volume: 0.3, voice: true, effects: 'off', crt: true });
+  });
+
+  it('the voice setting persists', () => {
+    updateSettings({ voice: false });
+    resetSettingsCache();
+    expect(getSettings().voice).toBe(false);
   });
 
   it('prefers-reduced-motion defaults effects to reduced', () => {

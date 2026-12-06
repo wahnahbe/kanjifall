@@ -19,7 +19,9 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let contextFailed = false;
 
-function ensureContext(): { ctx: AudioContext; master: GainNode } | null {
+/** The one AudioContext and its master gain, created on first use. Shared
+ *  with the spoken words (speech.ts), so the volume setting governs both. */
+export function audioOutput(): { ctx: AudioContext; master: GainNode } | null {
   if (contextFailed || typeof AudioContext === 'undefined') return null;
   if (ctx === null) {
     try {
@@ -138,7 +140,7 @@ export function scheduleVoice(audio: BaseAudioContext, out: AudioNode, voice: Vo
 
 function play(voice: Voice): void {
   if (!getSettings().sound) return; // BEFORE ensureContext — mute never builds audio
-  const audio = ensureContext();
+  const audio = audioOutput();
   if (audio === null) return;
   try {
     scheduleVoice(audio.ctx, audio.master, voice, audio.ctx.currentTime);

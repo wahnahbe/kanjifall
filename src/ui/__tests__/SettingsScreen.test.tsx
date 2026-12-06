@@ -41,6 +41,20 @@ describe('SettingsScreen (juice-pass spec §3.2)', () => {
     expect(off).toHaveAttribute('aria-checked', 'false');
   });
 
+  it('Speak words writes through, and is disabled while sound is off (PRD R20)', async () => {
+    render(<SettingsScreen onBack={() => {}} />);
+    const toggle = screen.getByLabelText('Speak words') as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    await userEvent.click(toggle);
+    expect(getSettings().voice).toBe(false);
+    expect(JSON.parse(localStorage.getItem('kotoba-settings-v1')!)).toMatchObject({ voice: false });
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByTestId('sound-toggle'));
+    expect(toggle.disabled).toBe(true);
+    // Its own value is kept for when sound comes back.
+    expect(getSettings().voice).toBe(true);
+  });
+
   it('volume slider is disabled while sound is off and writes when on', () => {
     render(<SettingsScreen onBack={() => {}} />);
     const slider = screen.getByTestId('volume-slider') as HTMLInputElement;
