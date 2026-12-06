@@ -115,7 +115,10 @@ gitignored; the filename predates the KanjiFall rename). The app never
 deletes or silently recreates this file — if it can't be opened you get an
 error screen with the path and recovery steps instead of a silent reset. To
 back it up, stop the server and copy the file (plus its `-wal`/`-shm`
-siblings, if present). Schema changes are applied to it when the server
+siblings, if present). To start over, stop the server and move those
+files somewhere else, such as a `data/backup-<date>/` folder (gitignored):
+the next start makes a new, empty database, and moving them back in its
+place restores the old one. Schema changes are applied to it when the server
 starts and only ever add to it; the forgotten-word counts are complete from
 the first run after 6 December 2026, when lapses began to be recorded.
 
