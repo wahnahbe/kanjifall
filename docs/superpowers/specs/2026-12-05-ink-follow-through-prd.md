@@ -1,8 +1,8 @@
 # Ink Follow-Through — Product Requirements
 
 **Date:** 2026-12-05
-**Status:** In progress. Phase 0 (R1 to R4) landed in wahnahbe/kanjifall#13. Phase 1 (R7 to R10, R22) landed in wahnahbe/kanjifall#14; its design is `2026-12-05-ink-kill-design.md`. Phase 2 (R11, R12, R21) landed in wahnahbe/kanjifall#15; its design is `2026-12-05-ink-miss-design.md`. Phase 3 (R13) landed in wahnahbe/kanjifall#16; its design is `2026-12-05-ink-sound-design.md`. Phase 4 (R14 to R17) is built on `ink-phase-4-moments`; its design is `2026-12-05-ink-moments-design.md`. Q1 to Q3, Q5 to Q8 and Q10 are decided (§9.1); Q4 is built as recommended and awaits the owner (§9.2); Q9 and Q11 are still open
-**Branch:** One per phase: `ink-follow-through` (phase 0, merged), `ink-phase-1-kill` (phase 1, merged), `ink-phase-2-miss` (phase 2, merged), `ink-phase-3-sound` (phase 3, merged), `ink-phase-4-moments` (phase 4)
+**Status:** In progress. Phase 0 (R1 to R4) landed in wahnahbe/kanjifall#13. Phase 1 (R7 to R10, R22) landed in wahnahbe/kanjifall#14; its design is `2026-12-05-ink-kill-design.md`. Phase 2 (R11, R12, R21) landed in wahnahbe/kanjifall#15; its design is `2026-12-05-ink-miss-design.md`. Phase 3 (R13) landed in wahnahbe/kanjifall#16; its design is `2026-12-05-ink-sound-design.md`. Phase 4 (R14 to R17) landed in wahnahbe/kanjifall#17; its design is `2026-12-05-ink-moments-design.md`. Phase 5's R18 is built on `ink-phase-5-learning`; its design is `2026-12-05-ink-learning-design.md`. R19 and R20 are not started. Q1 to Q3, Q5 to Q8 and Q10 are decided (§9.1); Q4 is built as recommended and awaits the owner (§9.2); Q9 and Q11 are still open
+**Branch:** One per phase: `ink-follow-through` (phase 0, merged), `ink-phase-1-kill` (phase 1, merged), `ink-phase-2-miss` (phase 2, merged), `ink-phase-3-sound` (phase 3, merged), `ink-phase-4-moments` (phase 4, merged), `ink-phase-5-learning` (phase 5, R18)
 **Scope:** Everything the brushed-ink flipbooks left unfinished, in 23 requirements: conformance gaps in what shipped, a second pass on the kill and the miss, sound for the new moments, the larger moments still drawn in dots, and the learning data the game records and never shows.
 **Builds on:** `2026-08-15-visual-identity-design.md` (tokens, colour order, legibility), `2026-10-07-visual-identity-second-pass-design.md` (motion grammar §4.1, effects contract §6, flicker rule §7.7, deferred list §11), `2026-08-08-juice-pass-design.md` (SFX, settings), `2026-10-24-the-lapse-design.md` (lesson, lapse, comeback, deferred list §12), and the ink flipbooks merged in wahnahbe/kanjifall#11 and wahnahbe/kanjifall#12.
 
@@ -250,8 +250,8 @@ The results overlay simply appears.
 
 Deferred in lapse §12. `attempts.comeback` is recorded and never read.
 
-- [ ] The results screen's missed list marks a word that was a lapse, in words, not colour alone.
-- [ ] The stats screen shows how many comebacks were relit and how many were dropped again.
+- [ ] The results screen's missed list marks a word that was a lapse, in words, not colour alone. **Amended 2026-12-06 (phase 5).** The word is `forgot`, in dead ink; a row without it is a lesson. It stays on the row until the word is cleared.
+- [ ] The stats screen shows how many comebacks were relit and how many were dropped again. **Amended 2026-12-06 (phase 5).** It also shows how many words were forgotten and how often, and lists them, the ones not cleared since first. For that the lapse is now recorded: `attempts.lapse`, one additive column, where this requirement assumed `comeback` was enough. See `2026-12-05-ink-learning-design.md` §3.
 - [ ] The learned gate and the review weights are unchanged.
 
 #### R19 · The captured analytics are drawn — P2
@@ -328,6 +328,8 @@ This is a local, single-player game with no telemetry, so the measures are gates
 | Q7 | What is the tier mark? A seal is the obvious form, but seals are vermillion and vermillion is reserved for danger. | **An ink seal:** a square seal impression beside the tier line, in the cream ink colour with the cyan fringe. Seal shape, not seal colour. | Owner, 2026-12-06 | R14 |
 | Q8 | How long may the game-over beat hold before the results? | **1200 ms,** one beat, the wave-start beat's length. A key pressed during it skips to the results. | Owner, 2026-12-06 | R16 |
 | Q10 | Does "perfect" include wrong answers, and does wave 1 count? | **Wrong answers disqualify a wave. Wave 1 does not count:** the ensō is first earnable on wave 2. | Owner, 2026-12-06 | R17 |
+
+Two decisions of phase 5 were not numbered questions here and are recorded with it (`2026-12-05-ink-learning-design.md` §2). Both were put to the owner on 2026-12-06 with a recommendation, and both recommendations were taken: the lapse is **recorded in a new `attempts.lapse` column** (old rows count as not a lapse), and a lapse is called **`forgot`** on the missed list, with an unmarked row meaning a lesson.
 
 Q1 to Q3 were the builder's recommendation, accepted as offered. Q5 was the design's to answer. Q6 was built first and put to the owner with the phase 3 proof. Q7, Q8 and Q10 were put to the owner before phase 4 was drawn, each with a recommendation, and each recommendation was taken.
 
