@@ -9,14 +9,14 @@ powers a personal analytics profile: words learned, a vocab-only JLPT level
 estimate, a 30-day trend, a leech list, and pace tracking against your exam
 date.
 
-![Gameplay: words falling while a reading is typed](docs/screenshots/gameplay.png)
+![Gameplay: two brushed ink strokes cross a word just cleared, while the next reading is typed and other words fall](docs/screenshots/gameplay.png)
 
 KanjiFall is a **reinforcement** tool, not a flashcard app: arcade pressure
 cements half-known words. New vocabulary arrives through paced *acquisition
 ceremonies* — each new word pauses the game to show its reading, meaning, and
 an example sentence, and you type it once before it ever falls:
 
-![Acquisition ceremony introducing a new word](docs/screenshots/ceremony.png)
+![Acquisition ceremony introducing a new word inside a brushed ink circle](docs/screenshots/ceremony.png)
 
 ## Features
 
