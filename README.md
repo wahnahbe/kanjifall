@@ -135,19 +135,22 @@ the bundled Yuji Syuku font and the colour tokens.
 
 The ink is drawn in [Blender](https://www.blender.org) (5.3), bristle by
 bristle in Grease Pencil, and committed as sprite sheets in
-`public/fx/ink/`: the slash that cuts a word down, the burst where a missed
-word hits the floor, and the enso brushed around a new word. Each one
-glitches apart. You only need this to change how the ink looks:
+`public/fx/ink/`: the slashes that cut a word down (four of them, so two
+kills in a row never look the same), the rising stroke for a word won back,
+the burst where a missed word hits the floor, and the enso brushed around a
+new word. Each one glitches apart. You only need this to change how the ink
+looks:
 
 ```bash
 blender -b --factory-startup --python scripts/blender/ink_flipbooks.py -- --clip slash --quality final
 ```
 
-Run it once per clip (`slash`, `floor`, `enso`); each takes under a minute.
-Each clip also has a calm version (`slash-calm`, `floor-calm`, `enso-calm`):
-the same stroke with nothing torn, which is what plays when effects are set
-to "reduced". Render it too whenever you change a clip's strokes, with the
-same seed, so the two stay the same stroke.
+Run it once per clip (`slash`, `slash-2`, `slash-3`, `slash-4`, `relit`,
+`floor`, `enso`); each takes under a minute. Each clip also has a calm
+version (`slash-calm`, `slash-2-calm`, ..., `enso-calm`): the same stroke
+with nothing torn, which is what plays when effects are set to "reduced".
+Render it too whenever you change a clip's strokes, so the two stay the same
+stroke. Each clip carries its own seed, so a re-render gives the same ink.
 
 The strokes and their glitch timelines are in `scripts/blender/ink_brush.py`. The sheets
 are greyscale ink with alpha, so their colour in the game is always a palette

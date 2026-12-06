@@ -1,6 +1,5 @@
 // Mutates its pools in place — a deliberate 60fps hot-path exception to the
 // repo's immutability norm; the pool never escapes the render layer.
-import type { Settings } from '../data/settings';
 
 export type ParticleShape = 'dot' | 'droplet';
 
@@ -35,11 +34,11 @@ const LIFE_RANGE_MS = 500;
 const SIZE_MIN = 2;
 const SIZE_RANGE = 3;
 
-/** off→0, reduced→ceil(base/2), full→base (juice-pass spec §5.1 scaling column). */
-export function burstCount(effects: Settings['effects'], base: number): number {
-  if (effects === 'off') return 0;
-  if (effects === 'reduced') return Math.ceil(base / 2);
-  return base;
+/** How many of a burst's `base` particles fly at `scale`, which is
+ *  visualParams.particleScale: all of them at 1, half rounded up at 0.5, none
+ *  at 0 (juice-pass spec §5.1 scaling column). */
+export function burstCount(scale: number, base: number): number {
+  return Math.ceil(base * Math.min(Math.max(scale, 0), 1));
 }
 
 /** 10 + min(floor(combo/5),4)*6 → 10..34: the base burst size for a kill at this combo tier. */

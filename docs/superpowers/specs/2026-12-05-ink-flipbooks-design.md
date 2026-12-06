@@ -50,6 +50,8 @@ This spec gives three moments a real brush stroke, drawn bristle by bristle, tha
 | Varied by | A half-turn, at random | A mirror, at random | Nothing |
 | Layer | Pixi stage, above the floor and its glows, below the words | Same | A DOM canvas inside the ceremony overlay |
 
+**Amended 2026-12-05 (phase 1).** The kill now has four slashes and a stroke of its own for a relit kill, and a fifth-step combo plays two. `2026-12-05-ink-kill-design.md` describes them; the Slash column above is the first of the four.
+
 **Why the alphas are under 1.** Words must stay the brightest thing on the field (first spec §3.1). The slash is ink-coloured and cuts behind neighbouring words, so it stops at 0.85. The floor ink is the dimmest ink there is, danger red on the dark ground behind the floor's own glow, so it runs high at 0.9; the miss reveal is drawn over it. The ensō sits around the ceremony's text, and the lines below the word are small and dim, so it stays at 0.3 and is gone before the word has been typed.
 
 **Why only a mirror or a half-turn.** The glitch bands are horizontal in the cell. Any other rotation would tilt them, and a scanline that is not level stops reading as one.
@@ -104,13 +106,13 @@ Changing the level takes effect on the next kill, miss or ceremony card; an effe
 - **A calm clip is derived, not authored.** `calm()` takes a clip, keeps the cells in which its strokes are drawn plus one, zeroes the three timelines and makes the cell a single band. The single band matters: a glitch clip's bristles are cut where its bands meet even before anything moves, which shows as seams that jump from cell to cell.
 - **Rendering.** EEVEE, orthographic camera, transparent film, Standard view transform so the greys authored are the greys in the sheet. Each cell is rendered at four times its size and averaged down premultiplied, which antialiases hair-thin bristles better than the engine's own filter.
 - **Packing.** The shading is lifted so the brightest ink sits near white, because the game multiplies a token over it. An edge guard fades anything the glitch throws at the cell's border, except on the side the clip is anchored to. Empty texels keep a neutral grey so bilinear filtering never drags a dark edge in. WebP at quality 90 with lossless alpha.
-- **Determinism.** Everything is seeded (`--seed`, default 7). Re-rendering a glitch clip that has not been edited reproduces its sheet byte for byte; this was checked for the slash when the script was generalised and again when the calm clips were added. A calm clip must be rendered with its glitch clip's seed, or it is a different stroke.
+- **Determinism.** Everything is seeded (`--seed`, default 7). Re-rendering a glitch clip that has not been edited reproduces its sheet byte for byte; this was checked for the slash when the script was generalised and again when the calm clips were added. A calm clip must be rendered with its glitch clip's seed, or it is a different stroke. **Amended 2026-12-05 (phase 1).** Each clip now carries its own seed in `ink_brush.py`, and a calm clip takes its glitch clip's by construction; `--seed` is only an override.
 
 ```bash
 blender -b --factory-startup --python scripts/blender/ink_flipbooks.py -- --clip slash --quality final
 ```
 
-Clip names: `slash`, `floor`, `enso`, and each with `-calm`. `npm run dev` serves a viewer at `/scripts/blender/ink-preview.html` that plays both styles with the game's own timing.
+Clip names: `slash`, `slash-2`, `slash-3`, `slash-4`, `relit`, `floor`, `enso`, and each with `-calm`. `npm run dev` serves a viewer at `/scripts/blender/ink-preview.html` that plays both styles with the game's own timing.
 
 ## 6. Runtime
 
@@ -132,7 +134,7 @@ Clip names: `slash`, `floor`, `enso`, and each with `-calm`. `npm run dev` serve
 | `ink-floor-calm.webp` | 53 KB |
 | `ink-enso-calm.webp` | 120 KB |
 
-About 1.5 MB with the JSON, against the PRD's ceiling of 4 MB for `public/fx/ink/`. Only one style of the two stage clips is decoded in a session unless the setting is changed mid-run; the ensō's sheet loads the first time a ceremony shows.
+About 1.5 MB with the JSON, against the PRD's ceiling of 4 MB for `public/fx/ink/`. **Amended 2026-12-05 (phase 1).** The three new slashes and the relit stroke bring it to 2.78 MB; their weights are in `2026-12-05-ink-kill-design.md` §8. Only one style of the two stage clips is decoded in a session unless the setting is changed mid-run; the ensō's sheet loads the first time a ceremony shows.
 
 ## 8. Testing
 
@@ -152,4 +154,4 @@ Made in place in `2026-10-07-visual-identity-second-pass-design.md`, each marked
 
 ## 10. What this leaves
 
-Tracked in the PRD, not here: slash variants (R7), combo escalation (R8), retiring the hairline slash (R9), a stroke of its own for a relit kill (R10), floor ink that tells a lapse from a lesson (R11), and sound (R13).
+Done in phase 1 (`2026-12-05-ink-kill-design.md`): slash variants (R7), combo escalation (R8), retiring the hairline slash (R9), a stroke of its own for a relit kill (R10). Tracked in the PRD, not here: floor ink that tells a lapse from a lesson (R11), and sound (R13).

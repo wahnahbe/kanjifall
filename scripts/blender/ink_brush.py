@@ -10,8 +10,13 @@ interlaced, then everything is snapped to a coarsening grid until it breaks
 into stair-steps and scan bars.
 
   slash  one stroke cut across a word                         (kill)
+  relit  a rising stroke, pressed low and lifted to a point   (kill of a dark word)
   floor  a streak slammed into the floor, swept out both ways (miss)
   enso   a circle brushed around a new word                   (ceremony)
+
+The kill has four slashes (`slash`, `slash-2` ... `slash-4`): the same kind
+of stroke from a different hand each time, so two kills in a row are never
+the same picture.
 
 The bands are horizontal in the cell, so the game may mirror a clip or turn
 it half way round, and nothing else.
@@ -30,8 +35,9 @@ import bpy
 import numpy as np
 
 # Every clip is authored at 128 px per unit, so a bristle is the same
-# hairline in all three.
+# hairline in all of them.
 PX_PER_UNIT = 128
+DEFAULT_SEED = 7  # a clip that names no seed of its own
 U_MAX = 1.16  # a stroke overshoots its nominal end: the frayed tip
 
 
@@ -83,20 +89,39 @@ def along_path(centre):
 # stroke's `start` (past the end of `heads` it is fully drawn). The ink
 # starts running dry at `dry_from` along the stroke, by `dry_run`.
 
-SLASH_ANGLE = math.radians(16)  # the game's own slash line: killFx.ts SLASH_ANGLE_RAD
+SLASH_ANGLE = math.radians(16)  # the line every kill has been cut along since the second pass
+
+# What happens to a kill stroke over its 24 cells: drawn in three, torn in
+# the next five, snaps back whole for a beat, then breaks up for good.
+KILL_TIMELINE = dict(
+    frames=24, hold=2,
+    glitch=(0.0, 0.0, 0.15, 0.55, 1.0, 1.0, 0.85, 0.7, 0.3, 0.12, 0.1, 0.2,
+            0.6, 0.8, 0.55, 0.4, 0.55, 0.7, 0.8, 0.9, 1.0, 1.0, 1.0, 1.0),
+    erode=(0.0,) * 9 + (0.02, 0.04, 0.07, 0.1, 0.14, 0.18, 0.23, 0.29, 0.36,
+                        0.44, 0.53, 0.63, 0.74, 0.86, 0.95),
+    snap=(0.0,) * 12 + (0.012, 0.016, 0.02, 0.024, 0.03, 0.036, 0.042, 0.05,
+                        0.058, 0.066, 0.075, 0.085),
+)
 
 
-def slash_clip():
-    direction = np.array([math.cos(SLASH_ANGLE), math.sin(SLASH_ANGLE)])
+def slash_clip(seed=7, angle=SLASH_ANGLE, length=2.9, bow=0.08, hook=0.07, sway=0.0,
+               half_width=0.19, shift=-0.08, **brush):
+    """One stroke cut across a word. The defaults are the first slash; the
+    others change the hand: how steep, how long, which way it bows, how hard
+    it was set down, how much ink the brush carried (`brush` goes to the
+    stroke: taper, dry_from, dry_run)."""
+    direction = np.array([math.cos(angle), math.sin(angle)])
     normal = np.array([-direction[1], direction[0]])
-    slope = math.tan(SLASH_ANGLE)
+    slope = math.tan(angle)
 
     def path(u):
-        along = (u - 0.5) * 2.9
+        along = (u - 0.5) * length
         # A shallow bow, and a small hook where the brush was set down.
-        side = 0.08 * (4 * u * (1 - u) - 0.6) - 0.07 * (1 - smooth(0.0, 0.12, u))
+        side = bow * (4 * u * (1 - u) - 0.6) - hook * (1 - smooth(0.0, 0.12, u))
+        if sway:
+            side = side + sway * np.sin(u * math.tau)
         centre = along[:, None] * direction[None, :] + side[:, None] * normal[None, :]
-        centre[:, 0] += -0.08  # leaves room past the tip for the flecks it throws
+        centre[:, 0] += shift  # leaves room past the tip for the flecks it throws
         return centre, np.broadcast_to(direction, centre.shape), np.broadcast_to(normal, centre.shape)
 
     def scatter(rng, spread):
@@ -104,18 +129,36 @@ def slash_clip():
         return x, x * slope + rng.normal(0, spread)
 
     return dict(
-        units=(4.0, 2.0), bottom=-1.0, frames=24, hold=2,
-        # Drawn in three cells, torn in the next five, snaps back whole for
-        # a beat, then breaks up for good.
-        glitch=(0.0, 0.0, 0.15, 0.55, 1.0, 1.0, 0.85, 0.7, 0.3, 0.12, 0.1, 0.2,
-                0.6, 0.8, 0.55, 0.4, 0.55, 0.7, 0.8, 0.9, 1.0, 1.0, 1.0, 1.0),
-        erode=(0.0,) * 9 + (0.02, 0.04, 0.07, 0.1, 0.14, 0.18, 0.23, 0.29, 0.36,
-                            0.44, 0.53, 0.63, 0.74, 0.86, 0.95),
-        snap=(0.0,) * 12 + (0.012, 0.016, 0.02, 0.024, 0.03, 0.036, 0.042, 0.05,
-                            0.058, 0.066, 0.075, 0.085),
+        units=(4.0, 2.0), bottom=-1.0, seed=seed, **KILL_TIMELINE,
         scatter=scatter,
-        strokes=[dict(path=path, half_width=0.19, bristles=170, points=200, flecks=70,
-                      start=0, heads=(0.2, 0.52, 0.8, 1.0))],
+        strokes=[dict(path=path, half_width=half_width, bristles=170, points=200, flecks=70,
+                      start=0, heads=(0.2, 0.52, 0.8, 1.0), **brush)],
+    )
+
+
+def slash_variant(**hand):
+    return lambda: slash_clip(**hand)
+
+
+def relit_clip():
+    """Clearing a word that had gone dark: not a cut but a rising stroke,
+    the brush pressed low on the left and lifted through the word to a
+    point. It climbs steeply where every slash runs shallow, so it is told
+    from them by its line alone. The game never turns or mirrors it: the
+    light comes on upward."""
+    p0, p1, p2 = np.array([-0.55, -0.8]), np.array([0.12, -0.5]), np.array([0.45, 0.8])
+
+    def path(u):  # a quadratic curve: setting off sideways, then up
+        centre = ((1 - u) ** 2)[:, None] * p0 + (2 * u * (1 - u))[:, None] * p1 + (u ** 2)[:, None] * p2
+        return (centre, *along_path(centre))
+
+    return dict(
+        units=(3.0, 2.75), bottom=-1.25, seed=13, **KILL_TIMELINE,
+        strokes=[dict(path=path, half_width=0.2, taper=0.82, dry_from=0.3, dry_run=0.5,
+                      bristles=140, points=170, flecks=44,
+                      # Two thirds of a slash's length: keep the grain of the ink the same size.
+                      grain=1.9 / 2.9,
+                      start=0, heads=(0.22, 0.56, 0.84, 1.0))],
     )
 
 
@@ -215,7 +258,21 @@ def calm(make):
     return clip
 
 
-GLITCH_CLIPS = {"slash": slash_clip, "floor": floor_clip, "enso": enso_clip}
+GLITCH_CLIPS = {
+    "slash": slash_clip,
+    # Long, thin and flat, bowing the other way: a fast cut with a light hand.
+    "slash-2": slash_variant(seed=19, angle=math.radians(11), length=3.05, bow=-0.1, hook=0.02,
+                             half_width=0.15, shift=-0.12, dry_from=0.12, dry_run=0.5),
+    # Short, steep and heavy: a chop, set down hard, the brush still full.
+    "slash-3": slash_variant(seed=31, angle=math.radians(22), length=2.5, bow=0.13, hook=0.11,
+                             half_width=0.24, shift=-0.05, taper=0.4, dry_from=0.34, dry_run=0.5),
+    # A dry brush that wavers: streaks most of its length.
+    "slash-4": slash_variant(seed=43, length=2.85, bow=0.03, hook=0.05, sway=0.06,
+                             half_width=0.2, taper=0.6, dry_from=0.04, dry_run=0.66),
+    "relit": relit_clip,
+    "floor": floor_clip,
+    "enso": enso_clip,
+}
 CLIPS = {**GLITCH_CLIPS, **{f"{name}-calm": calm(make) for name, make in GLITCH_CLIPS.items()}}
 
 
@@ -484,8 +541,11 @@ def commit(scene, frames):
 def render_frames(name, frames_dir, supersample, seed, load_rgba, save_png):
     """Author, draw and render every cell into frames_dir as NNN.png at the
     cell size. Renders `supersample` times larger and averages down, which
-    antialiases hair-thin bristles far better than the engine's own filter."""
+    antialiases hair-thin bristles far better than the engine's own filter.
+    `seed` None means the clip's own, which is what the game's sheets use."""
     clip = CLIPS[name]()
+    if seed is None:
+        seed = clip.get("seed", DEFAULT_SEED)
     strokes = build_strokes(clip, seed)
     frames = [author_frame(clip, strokes, seed, f) for f in range(clip["frames"])]
     scene = build_scene(clip, supersample)

@@ -94,7 +94,6 @@
   --duration-slow: 600ms;
   --duration-bleed: 260ms;      /* spawn bleed-in, header bleed, control stagger */
   --duration-snap: 90ms;        /* one flicker step: lock, spawn halo, settle */
-  --duration-slash: 120ms;      /* the kill slash drawing itself */
   --duration-flare: 420ms;      /* kill flare, impact glow */
   --duration-burst: 480ms;      /* droplet life (splatter and splash) */
   --duration-transition: 360ms; /* screen crossfade */

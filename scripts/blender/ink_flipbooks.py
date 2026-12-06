@@ -4,13 +4,15 @@ Each clip is brushed ink that glitches apart, drawn in Grease Pencil (see
 ink_brush.py) and packed as a greyscale-shaded RGBA flipbook the game tints
 with a palette token:
 
-  slash  one stroke cut across a word                         (kill)
+  slash  one stroke cut across a word, in four hands          (kill)
+         slash, slash-2, slash-3, slash-4
+  relit  a rising stroke lifted to a point                    (kill of a dark word)
   floor  a streak slammed into the floor, swept out both ways (miss)
   enso   a circle brushed around a new word                   (ceremony)
 
-Each has a calm version (slash-calm, floor-calm, enso-calm): the stroke
-drawn and left whole, for effects 'reduced'. It is a handful of cells, and
-the game fades the last one.
+Each has a calm version (slash-calm, slash-2-calm, ...): the stroke drawn
+and left whole, for effects 'reduced'. It is a handful of cells, and the
+game fades the last one.
 
 Run headless, one clip at a time:
 
@@ -48,8 +50,9 @@ QUALITY = {"draft": 1, "final": 4}
 # nothing over its last `fade_out` cells; a calm clip ends on the whole
 # stroke (`fade_out` 0), and plays at the frame rate of the clip it is the
 # calm version of.
+KILL = dict(play_fps=50, fade_out=5, anchor=(0.5, 0.5), guard=0.1)
 GLITCH_CLIPS = {
-    "slash": dict(play_fps=50, fade_out=5, anchor=(0.5, 0.5), guard=0.1),
+    "slash": KILL, "slash-2": KILL, "slash-3": KILL, "slash-4": KILL, "relit": KILL,
     "floor": dict(play_fps=40, fade_out=6, anchor=(0.5, 1.0), guard=0.1),
     "enso": dict(play_fps=18, fade_out=10, anchor=(0.5, 0.5), guard=0.05),
 }
@@ -176,7 +179,8 @@ def main():
     ap.add_argument("--clip", required=True, choices=sorted(CLIPS))
     ap.add_argument("--quality", default="draft", choices=sorted(QUALITY))
     ap.add_argument("--stage", default="render,pack")
-    ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--seed", type=int, default=None,
+                    help="override the clip's own seed (the game's sheets use the clip's)")
     args = ap.parse_args(argv)
     stages = set(args.stage.split(","))
     frames_dir = os.path.join(WORK, f"{args.clip}-{args.quality}", "frames")

@@ -133,7 +133,7 @@ Added to `tokens.css`, mirrored in `src/design/motion.ts`, with the parity test 
 |---|---|---|
 | `--duration-bleed` | 260ms | Spawn bleed-in, header bleed, control stagger |
 | `--duration-snap` | 90ms | One flicker step (lock, spawn halo, transition settle) |
-| `--duration-slash` | 120ms | The kill slash drawing itself |
+| `--duration-slash` | 120ms | The kill slash drawing itself. **Retired 2026-12-05** with the procedural slash (`2026-12-05-ink-kill-design.md` §4.1); the token is gone from `tokens.css` and `motion.ts`. |
 | `--duration-flare` | 420ms | Kill flare, impact glow |
 | `--duration-burst` | 480ms | Droplet life (splatter and splash) |
 | `--duration-transition` | 360ms | Screen crossfade |
@@ -157,6 +157,8 @@ All in `PixiStage`, as passive consumers of the same engine events it already co
 - *Flare.* A radial sprite (generated gradient texture: ink core, cyan edge, transparent rim) at the word's centre, scale 0.1 → 1.7, alpha 1 → 0 over `--duration-flare`, behind the word layer.
 
 Reduced: splatter halved (existing), flare at half alpha, slash unchanged. Off: none. The combo pop in the HUD is unchanged.
+
+**Amended 2026-12-05.** The slash described above is retired at every level. The stroke across the word is an ink flipbook: one of four slashes, a cross-cut on every fifth combo step, and a rising stroke of its own for a relit kill (`2026-12-05-ink-kill-design.md`). At reduced it is the calm clip, not the procedural slash. The splatter and the flare are as written.
 
 **Approach** (decoration). `approachProgress(y) = clamp((y − 0.8) / 0.2, 0, 1)` as a pure function in `src/render/approach.ts`. With progress, the word's halo colour lerps from `--color-system` toward `--color-danger` (`approachTint(progress)`, pure, returning a palette number), and a swell sprite under the floor at the word's x grows from `scaleX` 0.2 to 1 in `--color-danger` at 60% alpha, blurred. The swell is removed on kill or miss. Both are decoration: the floor and the deadline are the state, and position is already the signal, so §9.4 is satisfied without the tint. Reduced: tint only, no swell. Off: none.
 
@@ -230,8 +232,10 @@ No new settings. Everything maps onto `effects: 'full' | 'reduced' | 'off'` and 
 | Brush-edged chrome | structure | Glow | Flat | Flat |
 | Spawn bleed / halo flicker | decoration | Both | Alpha only | Appear |
 | Lock reticle + underline | state | Snap + flicker | Snap | Snap |
-| Slash / splatter / flare | decoration | All | Slash, half splatter, half flare | None |
-| Kill slash ink (added 2026-12-05) | decoration | Glitch clip with fringe | Calm clip, no fringe, half alpha | None |
+| Splatter / flare (amended 2026-12-05: the procedural slash is retired) | decoration | All | Half splatter, half flare | None |
+| Kill stroke ink: slash or relit (added 2026-12-05) | decoration | Glitch clip with fringe | Calm clip, no fringe, half alpha | None |
+| Cross-cut second stroke, every fifth combo step (added 2026-12-05) | decoration | Glitch clip with fringe, 0.8 of the first | Calm clip, no fringe | None |
+| Kill label, `×N!` or `relit` | decoration | Pops | Pops | None |
 | Floor impact ink (added 2026-12-05) | decoration | Glitch clip with fringe | Calm clip, no fringe, half alpha | None |
 | Ceremony ensō (added 2026-12-05) | decoration | Glitch clip with fringe | Calm clip, no fringe, half alpha | Absent |
 | Approach tint / swell | decoration | Both | Tint | None |
