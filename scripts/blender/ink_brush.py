@@ -1,0 +1,485 @@
+"""Brushed ink that glitches apart: the three clips, drawn in Grease Pencil.
+
+Nothing here is simulated. A brush stroke is a bundle of bristles, each a
+Grease Pencil stroke of its own, so the ink runs dry the way a real brush
+does: neighbouring bristles give out together and leave streaks of bare
+ground toward the tail. Every cell is a separate drawing, which is what lets
+the glitch be geometry instead of a filter: the bristles are cut along
+horizontal bands and the bands are thrown sideways, dropped, echoed and
+interlaced, then everything is snapped to a coarsening grid until it breaks
+into stair-steps and scan bars.
+
+  slash  one stroke cut across a word                         (kill)
+  floor  a streak slammed into the floor, swept out both ways (miss)
+  enso   a circle brushed around a new word                   (ceremony)
+
+The bands are horizontal in the cell, so the game may mirror a clip or turn
+it half way round, and nothing else.
+
+Imported by ink_flipbooks.py, which owns the command line and the packing.
+"""
+
+import math
+import os
+
+import bpy
+import numpy as np
+
+# Every clip is authored at 128 px per unit, so a bristle is the same
+# hairline in all three.
+PX_PER_UNIT = 128
+U_MAX = 1.16  # a stroke overshoots its nominal end: the frayed tip
+
+
+def smooth(a, b, x):
+    t = np.clip((x - a) / (b - a), 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def ramp(frames, start, lo, hi, power=1.0):
+    """0 until `start`, then lo -> hi by the last frame."""
+    out = [0.0] * start
+    n = frames - start
+    out += [lo + (hi - lo) * (i / (n - 1)) ** power for i in range(n)]
+    return tuple(out)
+
+
+class ValueNoise:
+    """Tileable 2D value noise in [0, 1]."""
+
+    def __init__(self, rng, size=64):
+        self.table = rng.random((size, size))
+        self.size = size
+
+    def __call__(self, x, y):
+        x, y = np.broadcast_arrays(np.asarray(x, np.float64), np.asarray(y, np.float64))
+        xi, yi = np.floor(x).astype(int), np.floor(y).astype(int)
+        fx, fy = x - xi, y - yi
+        fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+        n, t = self.size, self.table
+        top = t[xi % n, yi % n] * (1 - fx) + t[(xi + 1) % n, yi % n] * fx
+        bottom = t[xi % n, (yi + 1) % n] * (1 - fx) + t[(xi + 1) % n, (yi + 1) % n] * fx
+        return top * (1 - fy) + bottom * fy
+
+
+def along_path(centre):
+    """Unit tangent and left-hand normal at each point of a polyline."""
+    d = np.gradient(centre, axis=0)
+    tangent = d / np.linalg.norm(d, axis=1, keepdims=True)
+    return tangent, np.stack([-tangent[:, 1], tangent[:, 0]], axis=1)
+
+
+# ---------------------------------------------------------------- clips ----
+#
+# A clip is: the cell (`units`, and the y its bottom edge sits at), a
+# per-cell timeline (`glitch` strength, `erode` how far the ink has dried
+# back, `snap` the grid it is quantised to), and its strokes. A stroke is a
+# `path(u)` returning (centre, tangent, normal) for u in [0, U_MAX], a
+# width, and `heads`: how far along the brush has got on each cell after the
+# stroke's `start` (past the end of `heads` it is fully drawn). The ink
+# starts running dry at `dry_from` along the stroke, by `dry_run`.
+
+SLASH_ANGLE = math.radians(16)  # the game's own slash line: killFx.ts SLASH_ANGLE_RAD
+
+
+def slash_clip():
+    direction = np.array([math.cos(SLASH_ANGLE), math.sin(SLASH_ANGLE)])
+    normal = np.array([-direction[1], direction[0]])
+    slope = math.tan(SLASH_ANGLE)
+
+    def path(u):
+        along = (u - 0.5) * 2.9
+        # A shallow bow, and a small hook where the brush was set down.
+        side = 0.08 * (4 * u * (1 - u) - 0.6) - 0.07 * (1 - smooth(0.0, 0.12, u))
+        centre = along[:, None] * direction[None, :] + side[:, None] * normal[None, :]
+        centre[:, 0] += -0.08  # leaves room past the tip for the flecks it throws
+        return centre, np.broadcast_to(direction, centre.shape), np.broadcast_to(normal, centre.shape)
+
+    def scatter(rng, spread):
+        x = rng.uniform(-1.7, 1.6)
+        return x, x * slope + rng.normal(0, spread)
+
+    return dict(
+        units=(4.0, 2.0), bottom=-1.0, frames=24, hold=2,
+        # Drawn in three cells, torn in the next five, snaps back whole for
+        # a beat, then breaks up for good.
+        glitch=(0.0, 0.0, 0.15, 0.55, 1.0, 1.0, 0.85, 0.7, 0.3, 0.12, 0.1, 0.2,
+                0.6, 0.8, 0.55, 0.4, 0.55, 0.7, 0.8, 0.9, 1.0, 1.0, 1.0, 1.0),
+        erode=(0.0,) * 9 + (0.02, 0.04, 0.07, 0.1, 0.14, 0.18, 0.23, 0.29, 0.36,
+                            0.44, 0.53, 0.63, 0.74, 0.86, 0.95),
+        snap=(0.0,) * 12 + (0.012, 0.016, 0.02, 0.024, 0.03, 0.036, 0.042, 0.05,
+                            0.058, 0.066, 0.075, 0.085),
+        scatter=scatter,
+        strokes=[dict(path=path, half_width=0.19, bristles=170, points=200, flecks=70,
+                      start=0, heads=(0.2, 0.52, 0.8, 1.0))],
+    )
+
+
+def floor_clip():
+    """A word hitting the floor: the streak it fell down, and the ink it
+    drove out of the impact, along the floor to either side and up in two
+    shorter spurts. Every stroke is pressed at the impact and frays away
+    from it. The cell's bottom edge is the floor, so nothing may be drawn
+    below y = 0."""
+
+    def streak(u):  # bottom up: pressed hard at the floor, frayed at the top
+        centre = np.stack([0.02 + 0.05 * u + 0.03 * np.sin(u * 5.0), 0.07 + 1.15 * u], axis=1)
+        return (centre, *along_path(centre))
+
+    def sweep(reach, lift, power):
+        def path(u):
+            centre = np.stack([math.copysign(0.05, reach) + reach * u,
+                               0.105 + lift * np.clip(u, 0, None) ** power], axis=1)
+            return (centre, *along_path(centre))
+        return path
+
+    def spurt(degrees, length):
+        angle = math.radians(degrees)
+        def path(u):  # thrown up and out, already starting to fall
+            centre = np.stack([0.04 * math.cos(angle) + math.cos(angle) * length * u,
+                               0.1 + math.sin(angle) * length * u - 0.16 * u * u], axis=1)
+            return (centre, *along_path(centre))
+        return path
+
+    strokes = [
+        dict(path=streak, half_width=0.085, taper=0.8, bristles=80, points=120, flecks=12,
+             start=0, heads=(0.6,)),
+        dict(path=sweep(-1.55, 0.2, 2.2), half_width=0.095, taper=0.62, bristles=110, points=170,
+             flecks=30, start=1, heads=(0.3, 0.62, 0.86, 1.0)),
+        dict(path=sweep(1.3, 0.26, 2.0), half_width=0.085, taper=0.62, bristles=100, points=150,
+             flecks=26, start=1, heads=(0.34, 0.66, 0.88, 1.0)),
+        dict(path=spurt(34, 0.85), half_width=0.06, taper=0.7, bristles=60, points=100,
+             flecks=14, start=1, heads=(0.45, 0.85, 1.0)),
+        dict(path=spurt(142, 0.68), half_width=0.055, taper=0.7, bristles=56, points=90,
+             flecks=12, start=1, heads=(0.5, 0.88, 1.0)),
+    ]
+    frames = 24
+    return dict(
+        units=(4.0, 1.5), bottom=0.0, frames=frames, hold=2, floor=0.0,
+        glitch=(0.0, 0.0, 0.2, 0.6, 1.0, 1.0, 0.8, 0.5, 0.2, 0.1, 0.15, 0.5,
+                0.8, 0.6, 0.4, 0.55, 0.7, 0.8, 0.9, 1.0, 1.0, 1.0, 1.0, 1.0),
+        erode=ramp(frames, 9, 0.02, 0.95, 1.5),
+        snap=ramp(frames, 12, 0.012, 0.085, 1.2),
+        strokes=strokes,
+    )
+
+
+def enso_clip():
+    """An enso: the circle drawn in one breath, here around a new word. It
+    is left open, as they are, with the frayed tail reaching for the start.
+    It is drawn slowly, holds, ticks twice, and is gone before the word has
+    been typed."""
+    radius, sweep = 1.08, math.tau * 0.8
+
+    def path(u):
+        theta = math.radians(215) - sweep * u  # from lower left, clockwise over the top
+        r = radius * (0.975 + 0.05 * u)
+        centre = np.stack([r * np.cos(theta), r * np.sin(theta)], axis=1)
+        return (centre, *along_path(centre))
+
+    frames = 40
+    return dict(
+        units=(3.0, 3.0), bottom=-1.5, frames=frames, hold=1,
+        glitch=(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.1, 0.15, 0.5, 0.9, 0.7,
+                0.25, 0.08, 0.06, 0.08, 0.1, 0.55, 0.75, 0.3, 0.1, 0.1, 0.15, 0.3,
+                0.5, 0.7, 0.6, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 1.0, 1.0,
+                1.0, 1.0, 1.0, 1.0),
+        erode=ramp(frames, 19, 0.02, 0.95, 1.4),
+        snap=ramp(frames, 24, 0.012, 0.085, 1.2),
+        # A full brush: it carries its ink most of the way round.
+        strokes=[dict(path=path, half_width=0.13, taper=0.55, dry_from=0.52, dry_run=0.5,
+                      bristles=130, points=420, flecks=36,
+                      # Twice the slash's length: keep the grain of the ink the same size.
+                      grain=radius * sweep / 2.9,
+                      start=0, heads=(0.1, 0.26, 0.44, 0.6, 0.74, 0.86, 0.95, 1.0))],
+    )
+
+
+CLIPS = {"slash": slash_clip, "floor": floor_clip, "enso": enso_clip}
+
+
+# ---------------------------------------------------------------- brush ----
+
+def build_stroke(rng, spec):
+    """One stroke as arrays of shape (bristle, point). `margin` is how much
+    ink a bristle has left at a point: it is drawn where that is > 0."""
+    noise = ValueNoise(rng)
+    bristles, points = spec["bristles"], spec["points"]
+    grain = spec.get("grain", 1.0)
+    u = np.linspace(0.0, U_MAX, points)
+    v = np.linspace(-1, 1, bristles) + rng.normal(0, 0.4 / bristles, bristles)
+    U, V = np.meshgrid(u, v)
+
+    # Pressed down hard at the start, lifting off toward the tail.
+    width = spec["half_width"] * np.sqrt(smooth(0.0, 0.07, u)) * (1 - spec.get("taper", 0.52) * np.clip(u, 0, 1) ** 1.4)
+    width *= 1 + 0.1 * (noise(u * 7 * grain, 3.3) - 0.5)
+    centre, tangent, normal = spec["path"](u)
+    wander = 0.05 * (noise(V * 9 + 11, U * 5 * grain) - 0.5)
+    lateral = width[None, :] * (V + wander)
+    pos = centre[None, :, :] + lateral[:, :, None] * normal[None, :, :]
+
+    # Ink reserve: broad streaks that run dry together, plus fine variation.
+    ink = 0.62 * noise(V * 7 + 3, U * 3.2 * grain) + 0.38 * noise(V * 34 + 50, U * 9 * grain)
+    dry = (0.21 + spec.get("dry_run", 0.56) * smooth(spec.get("dry_from", 0.2), 1.02, U)
+           + 0.3 * np.abs(V) ** 3 + 0.9 * smooth(1.0, U_MAX, U))
+    dry -= 0.16 * (1 - smooth(0.0, 0.2, U))  # the press at the start is loaded
+    start = 0.02 * rng.random(bristles)[:, None] + 0.11 * V ** 2  # a rounded heel
+    margin = np.where(U < start, -1.0, ink - dry)
+    # Bristles do not arrive in a straight line while the stroke is drawn.
+    lead = 0.07 * (noise(v * 11 + 90, 0.5) - 0.5) + 0.02 * rng.random(bristles)
+
+    radius = np.maximum(width[None, :] / bristles * 1.5, 0.0032)
+    radius = radius * (0.7 + 0.6 * rng.random(bristles)[:, None])
+    load = noise(V * 13 + 21, U * 1.6 * grain)
+    opacity = np.clip(0.42 + 0.75 * load + 0.15 * (rng.random(bristles)[:, None] - 0.5), 0.3, 1.0)
+    grey = 0.7 + 0.3 * noise(V * 16 + 7, U * 2.5 * grain)
+
+    # Flecks thrown off the brush: most from the tip, forward, the rest
+    # sideways off the edges. (u it leaves at, where, fling, size, opacity)
+    flecks = []
+    for _ in range(spec["flecks"]):
+        from_tip = rng.random() < 0.42
+        fu = rng.uniform(0.98, 1.1) if from_tip else rng.uniform(0.18, 0.95)
+        k = min(int(fu / U_MAX * (points - 1)), points - 1)
+        sign = rng.choice([-1.0, 1.0])
+        if from_tip:
+            fling = tangent[k] * rng.uniform(0.08, 0.5) + normal[k] * rng.normal(0, 0.11)
+            base = centre[k]
+        else:
+            fling = tangent[k] * rng.uniform(0.02, 0.2) + normal[k] * sign * rng.exponential(0.1)
+            base = centre[k] + normal[k] * sign * width[k]
+        flecks.append((fu, base, fling, 0.004 + 0.022 * rng.random() ** 4, 0.7 + 0.3 * rng.random()))
+    return dict(U=U, pos=pos, margin=margin, lead=lead, radius=radius, opacity=opacity,
+                grey=grey, flecks=flecks, centre=centre, normal=normal,
+                start=spec["start"], heads=spec["heads"], bristles=bristles)
+
+
+def build_strokes(clip, seed):
+    # The first stroke takes the bare seed, as the slash always has.
+    return [build_stroke(np.random.default_rng(seed if k == 0 else [seed, k]), spec)
+            for k, spec in enumerate(clip["strokes"])]
+
+
+# --------------------------------------------------------------- glitch ----
+
+def glitch_plan(clip, strokes, seed, frame):
+    """What the glitch does to one cell: horizontal bands with a sideways
+    throw each, plus holes, scan bars and data blocks along the ink."""
+    a = clip["glitch"][frame]
+    rng = np.random.default_rng([seed, 1000 + frame // clip["hold"]])
+    cuts = [clip["bottom"]]
+    while cuts[-1] < clip["bottom"] + clip["units"][1]:
+        cuts.append(cuts[-1] + rng.uniform(0.025, 0.2))
+    n = len(cuts) - 1
+    big = rng.random(n) < 0.42 * a
+    dx = np.where(big, rng.choice([-1, 1], n) * rng.uniform(0.12, 0.62, n) * a,
+                  rng.normal(0, 0.025, n) * a)
+    drop = rng.random(n) < 0.1 * a
+    echo = (rng.random(n) < 0.22 * a) & ~drop
+    echo_dx = rng.choice([-1, 1], n) * rng.uniform(0.08, 0.3, n)
+    interlace = rng.random(n) < 0.3 * a
+
+    def on_ink(spread):
+        if "scatter" in clip:
+            return clip["scatter"](rng, spread)
+        stroke = strokes[rng.integers(len(strokes))]
+        k = rng.integers(len(stroke["centre"]))
+        x, y = stroke["centre"][k] + stroke["normal"][k] * rng.normal(0, spread)
+        return x, max(y, clip["bottom"] + 0.04)
+
+    holes = [(*on_ink(0.2), rng.uniform(0.06, 0.28), rng.uniform(0.015, 0.06))
+             for _ in range(int(round(a * 3)))]
+    bars = [(*on_ink(0.16), rng.uniform(0.06, 0.4), int(rng.integers(1, 5)),
+             rng.uniform(0.0035, 0.007), rng.uniform(0.45, 1.0))
+            for _ in range(int(round(a * 6)))]
+    blocks = [(*on_ink(0.13), rng.uniform(0.012, 0.07), rng.uniform(0.01, 0.035),
+               rng.uniform(0.5, 1.0))
+              for _ in range(int(round(a * 9)))]
+    return dict(cuts=np.array(cuts), dx=dx, drop=drop, echo=echo, echo_dx=echo_dx,
+                interlace=interlace, holes=holes, bars=bars, blocks=blocks)
+
+
+def author_frame(clip, strokes, seed, frame):
+    """One cell as a list of strokes: (xy, radius, opacity, grey, flat_caps)."""
+    plan = glitch_plan(clip, strokes, seed, frame)
+    erode = clip["erode"][frame]
+    snap = clip["snap"][frame]
+    floor = clip.get("floor")
+    out = []
+
+    def displace(xy):
+        band = np.clip(np.searchsorted(plan["cuts"], xy[:, 1], side="right") - 1, 0, len(plan["dx"]) - 1)
+        moved = xy.copy()
+        moved[:, 0] += plan["dx"][band]
+        alive = ~plan["drop"][band]
+        # Interlaced bands lose every other scanline.
+        alive &= ~(plan["interlace"][band] & (np.mod(xy[:, 1], 0.034) < 0.015))
+        for cx, cy, hw, hh in plan["holes"]:
+            alive &= ~((np.abs(moved[:, 0] - cx) < hw) & (np.abs(moved[:, 1] - cy) < hh))
+        return moved, band, alive
+
+    def snapped(xy):
+        return xy if snap <= 0 else np.round(xy / snap) * snap
+
+    def chunky(radius):
+        """Once the stroke is on the grid its lines fatten toward pixels."""
+        return radius if snap <= 0 else np.maximum(radius, snap * 0.3)
+
+    def emit_runs(xy, radius, opacity, grey, key):
+        """A bristle becomes one stroke per unbroken run inside one band."""
+        edges = np.flatnonzero(np.diff(key) != 0) + 1
+        for s, e in zip(np.concatenate([[0], edges]), np.concatenate([edges, [len(key)]])):
+            if key[s] < 0 or e - s < 2:
+                continue
+            out.append((snapped(xy[s:e]), chunky(radius[s:e]), opacity[s:e], grey[s:e], snap > 0))
+            if plan["echo"][key[s]]:
+                ghost = xy[s:e].copy()
+                ghost[:, 0] += plan["echo_dx"][key[s]]
+                out.append((snapped(ghost), chunky(radius[s:e] * 0.8), opacity[s:e] * 0.42, grey[s:e], snap > 0))
+
+    for stroke in strokes:
+        local = frame - stroke["start"]
+        if local < 0:
+            continue
+        heads = stroke["heads"]
+        drawing_on = local < len(heads)
+        head = heads[local] if drawing_on else U_MAX
+        margin = stroke["margin"] - erode
+        for i in range(stroke["bristles"]):
+            reach = head + stroke["lead"][i] if drawing_on else U_MAX
+            present = (margin[i] > 0) & (stroke["U"][i] <= reach)
+            if not present.any():
+                continue
+            xy, band, alive = displace(stroke["pos"][i])
+            # Thin toward where the ink gives out, so streaks end in points.
+            taper = 0.3 + 0.7 * np.clip(margin[i] / 0.07, 0, 1)
+            emit_runs(xy, stroke["radius"][i] * taper, stroke["opacity"][i], stroke["grey"][i],
+                      np.where(present & alive, band, -1))
+
+        for fu, base, fling, size, opacity in stroke["flecks"]:
+            if head < fu:
+                continue
+            airborne = drawing_on and (local == 0 or heads[local - 1] < fu)
+            centre = base + fling * (0.55 if airborne else 1.0)
+            if floor is not None and centre[1] < floor + 2 * size:
+                centre = np.array([centre[0], 2 * (floor + 2 * size) - centre[1]])  # off the floor
+            moved, _, alive = displace(centre[None, :])
+            if not alive[0] or erode * 1.25 > opacity * (0.5 + size * 20):
+                continue
+            unit = fling / (np.linalg.norm(fling) + 1e-9)
+            stretch = size * (4.0 if airborne else 1.6)
+            xy = np.stack([moved[0] - unit * stretch * 1.4, moved[0] + unit * stretch * 0.6])
+            out.append((snapped(xy), np.array([size * 0.2, size]), np.full(2, opacity), np.full(2, 0.92), False))
+
+    def flat_line(x0, x1, y, r, opacity):
+        xy = np.array([[x0, y], [x1, y]])
+        out.append((snapped(xy), np.full(2, r), np.full(2, opacity * (1 - erode)), np.full(2, 0.95), True))
+
+    for cx, cy, hw, lines, r, opacity in plan["bars"]:
+        for k in range(lines):
+            flat_line(cx - hw, cx + hw, cy + (k - (lines - 1) / 2) * 0.022, r, opacity)
+    for cx, cy, hw, hh, opacity in plan["blocks"]:
+        r = 0.004
+        for y in np.arange(cy - hh + r, cy + hh, r * 1.6):  # stacked into a solid
+            flat_line(cx - hw, cx + hw, y, r, opacity)
+    return out
+
+
+# ---------------------------------------------------------------- scene ----
+
+def cell_px(clip):
+    return int(clip["units"][0] * PX_PER_UNIT), int(clip["units"][1] * PX_PER_UNIT)
+
+
+def build_scene(clip, supersample):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    cam_data = bpy.data.cameras.new("InkCam")
+    cam_data.type = "ORTHO"
+    cam_data.ortho_scale = max(clip["units"])
+    cam = bpy.data.objects.new("InkCam", cam_data)
+    cam.location = (0, clip["bottom"] + clip["units"][1] / 2, 5)  # looking down -Z: x right, y up
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    # Grease Pencil is drawn by the GPU engines; flat ink needs no path tracer.
+    scene.render.engine = "BLENDER_EEVEE"
+    w, h = cell_px(clip)
+    scene.render.resolution_x = w * supersample
+    scene.render.resolution_y = h * supersample
+    scene.render.resolution_percentage = 100
+    scene.render.film_transparent = True
+    # Standard, not AgX: the greys authored here are the greys in the sheet.
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "None"
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.render.image_settings.color_depth = "16"
+    scene.frame_start = 1
+    scene.frame_end = clip["frames"]
+    return scene
+
+
+def attribute(attrs, name, data_type, domain="POINT"):
+    return attrs.get(name) or attrs.new(name, data_type, domain)
+
+
+def commit(scene, frames):
+    """One Grease Pencil object, one drawing per cell."""
+    gp = bpy.data.grease_pencils.new("Ink")
+    ob = bpy.data.objects.new("Ink", gp)
+    scene.collection.objects.link(ob)
+    mat = bpy.data.materials.new("Ink")
+    bpy.data.materials.create_gpencil_data(mat)
+    mat.grease_pencil.color = (1, 1, 1, 1)
+    gp.materials.append(mat)
+    layer = gp.layers.new("ink")
+    layer.use_lights = False
+    for f, strokes in enumerate(frames):
+        drawing = layer.frames.new(f + 1).drawing
+        if not strokes:
+            continue
+        sizes = [len(s[0]) for s in strokes]
+        total = sum(sizes)
+        drawing.add_strokes(sizes)
+        xyz = np.zeros((total, 3), dtype=np.float32)
+        xyz[:, :2] = np.concatenate([s[0] for s in strokes])
+        rgba = np.ones((total, 4), dtype=np.float32)  # alpha 1: replace the material colour
+        rgba[:, :3] = np.concatenate([s[3] for s in strokes])[:, None]
+        flat = np.array([1 if s[4] else 0 for s in strokes], dtype=np.int8)
+        attrs = drawing.attributes
+        attrs["position"].data.foreach_set("vector", xyz.ravel())
+        attribute(attrs, "radius", "FLOAT").data.foreach_set(
+            "value", np.concatenate([s[1] for s in strokes]).astype(np.float32))
+        attribute(attrs, "opacity", "FLOAT").data.foreach_set(
+            "value", np.concatenate([s[2] for s in strokes]).astype(np.float32))
+        attribute(attrs, "vertex_color", "FLOAT_COLOR").data.foreach_set("color", rgba.ravel())
+        for cap in ("start_cap", "end_cap"):
+            attribute(attrs, cap, "INT8", "CURVE").data.foreach_set("value", flat)
+    print(f"[ink] {sum(len(s) for s in frames)} strokes over {len(frames)} drawings")
+    return ob
+
+
+def render_frames(name, frames_dir, supersample, seed, load_rgba, save_png):
+    """Author, draw and render every cell into frames_dir as NNN.png at the
+    cell size. Renders `supersample` times larger and averages down, which
+    antialiases hair-thin bristles far better than the engine's own filter."""
+    clip = CLIPS[name]()
+    strokes = build_strokes(clip, seed)
+    frames = [author_frame(clip, strokes, seed, f) for f in range(clip["frames"])]
+    scene = build_scene(clip, supersample)
+    commit(scene, frames)
+    os.makedirs(frames_dir, exist_ok=True)
+    w, h = cell_px(clip)
+    for f in range(clip["frames"]):
+        path = os.path.join(frames_dir, f"{f:03d}.png")
+        scene.frame_set(f + 1)
+        scene.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        if supersample > 1:
+            px = load_rgba(path)
+            px[..., :3] *= px[..., 3:4]  # average premultiplied, or edges darken
+            px = px.reshape(h, supersample, w, supersample, 4).mean(axis=(1, 3))
+            alpha = px[..., 3:4]
+            px[..., :3] = np.where(alpha > 1e-5, px[..., :3] / np.maximum(alpha, 1e-5), 1.0)
+            save_png(px, path)
+    print(f"[ink] rendered {clip['frames']} cells -> {frames_dir}")

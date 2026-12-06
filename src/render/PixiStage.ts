@@ -13,8 +13,8 @@ import { loadBrushTexture } from './brushStroke';
 import { buildFilters, filterKinds } from './filters';
 import { tryFlareTexture } from './flareTexture';
 import {
-  FLOOR_INK_ALPHA, FLOOR_INK_WIDTH_RATIO, INK_LIFE_MS, INK_SHEETS, inkFrameIndex, SLASH_GHOST_ALPHA_RATIO,
-  SLASH_GHOST_LEAD_FRAMES, SLASH_GHOST_OFFSET_RATIO, SLASH_INK_ALPHA, slashInkWidthPx,
+  FLOOR_INK_ALPHA, FLOOR_INK_WIDTH_RATIO, INK_FRINGE_ALPHA_RATIO, INK_FRINGE_LEAD_FRAMES,
+  INK_FRINGE_OFFSET_RATIO, INK_LIFE_MS, INK_SHEETS, inkFrameIndex, SLASH_INK_ALPHA, slashInkWidthPx,
 } from './inkFlipbook';
 import { tryInkFrames, warmInkFrames } from './inkTextures';
 import { flareFrame, SLASH_ANGLE_RAD, SLASH_LENGTH_RATIO, SLASH_LIFE_MS, SLASH_SEED, slashFrame, slashHeightPx } from './killFx';
@@ -348,19 +348,10 @@ export class PixiStage {
     }
     // The body of the slash. Its glitch tears along horizontal bands, so the
     // only turn that keeps it honest is a half one: the same stroke drawn
-    // from the other end. The neon fringe goes down first, under the ink.
+    // from the other end.
     const inkScale = slashInkWidthPx(wordPx, halfW, combo) / INK_SHEETS.slash.cellW;
     const halfTurn = Math.random() < 0.5 ? Math.PI : 0;
-    const fringeDx = (Math.random() < 0.5 ? -1 : 1) * wordPx * SLASH_GHOST_OFFSET_RATIO;
-    this.pushInk('slash', SLASH_INK_ALPHA * SLASH_GHOST_ALPHA_RATIO * inkAlpha, (ghost) => {
-      ghost.anchor.set(0.5);
-      ghost.position.set(px + fringeDx, py);
-      ghost.tint = PALETTE.system;
-      ghost.blendMode = 'add';
-      ghost.scale.set(inkScale);
-      ghost.rotation = halfTurn;
-    }, SLASH_GHOST_LEAD_FRAMES);
-    this.pushInk('slash', SLASH_INK_ALPHA * inkAlpha, (ink) => {
+    this.pushFringedInk('slash', SLASH_INK_ALPHA * inkAlpha, wordPx, (ink) => {
       ink.anchor.set(0.5);
       ink.position.set(px, py);
       ink.tint = PALETTE.ink;
@@ -457,12 +448,14 @@ export class PixiStage {
     this.particles.splash(px, killY);
     const { impactAlpha, inkAlpha, shakePx, flicker } = this.params;
     // The stage ends at the kill line, so the ink stands on it, bottom-anchored.
-    this.pushInk('floor', FLOOR_INK_ALPHA * inkAlpha, (ink) => {
+    // Mirrored at random: the longer sweep goes left or right.
+    const inkScale = (wordPx * FLOOR_INK_WIDTH_RATIO) / INK_SHEETS.floor.cellW;
+    const mirror = Math.random() < 0.5 ? -1 : 1;
+    this.pushFringedInk('floor', FLOOR_INK_ALPHA * inkAlpha, wordPx, (ink) => {
       ink.anchor.set(0.5, 1);
       ink.position.set(px, killY);
       ink.tint = PALETTE.danger;
-      ink.scale.set((wordPx * FLOOR_INK_WIDTH_RATIO) / ink.texture.width);
-      if (Math.random() < 0.5) ink.scale.x = -ink.scale.x;
+      ink.scale.set(inkScale * mirror, inkScale);
     });
     // Impact glow along the floor.
     const impactTex = impactAlpha > 0 ? tryFlareTexture() : null;
@@ -645,6 +638,21 @@ export class PixiStage {
     const glyph = buildLightGlyph(this.displayFor(word), wordPx, resolution, this.params);
     glyph.view.position.set(word.x * this.app.screen.width, Math.min(word.y, 0.95) * this.app.screen.height);
     return glyph;
+  }
+
+  /** An ink flipbook with its neon fringe: a copy in the system colour goes
+   *  down first, under the ink, a little to one side and a frame ahead, so
+   *  the two part company wherever the stroke glitches. `place` runs for
+   *  both and must not roll dice of its own. */
+  private pushFringedInk(clip: 'slash' | 'floor', alpha: number, wordPx: number, place: (ink: Sprite) => void): void {
+    const dx = (Math.random() < 0.5 ? -1 : 1) * wordPx * INK_FRINGE_OFFSET_RATIO;
+    this.pushInk(clip, alpha * INK_FRINGE_ALPHA_RATIO, (fringe) => {
+      place(fringe);
+      fringe.x += dx;
+      fringe.tint = PALETTE.system;
+      fringe.blendMode = 'add';
+    }, INK_FRINGE_LEAD_FRAMES);
+    this.pushInk(clip, alpha, place);
   }
 
   /** Plays an ink flipbook once: one sprite stepped through the clip's frames

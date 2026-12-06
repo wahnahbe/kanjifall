@@ -1,14 +1,17 @@
 import { MOTION } from '../design/motion';
 
-/** The ink flipbooks in public/fx/ink/, made in Blender by
- *  scripts/blender/ink_flipbooks.py: a drawn brush slash that glitches apart,
- *  and two clips of ink in water. Each sheet is greyscale-shaded ink with
- *  alpha: colour comes from a palette token multiplied over it (a Pixi tint,
- *  or the canvas multiply in InkBloom), never from the sheet itself.
+/** The ink flipbooks in public/fx/ink/, drawn in Blender by
+ *  scripts/blender/ink_flipbooks.py: brush strokes that glitch apart. Each
+ *  sheet is greyscale-shaded ink with alpha: colour comes from a palette token
+ *  multiplied over it (a Pixi tint, or the canvas multiply in InkEnso), never
+ *  from the sheet itself.
+ *
+ *  Every clip tears along horizontal bands, so a sprite showing one may be
+ *  mirrored or turned half way round and nothing else.
  *
  *  Pure numbers only; the Pixi loader is inkTextures.ts and the DOM player
- *  is ui/InkBloom.tsx. */
-export type InkClip = 'slash' | 'floor' | 'bloom';
+ *  is ui/InkEnso.tsx. */
+export type InkClip = 'slash' | 'floor' | 'enso';
 
 export interface InkSheet {
   /** Spritesheet JSON, Pixi's format; the image sits beside it. */
@@ -26,16 +29,16 @@ export interface InkSheet {
 export const INK_SHEETS: Readonly<Record<InkClip, InkSheet>> = Object.freeze({
   slash: { json: '/fx/ink/ink-slash.json', image: '/fx/ink/ink-slash.webp', frames: 24, cols: 4, cellW: 512, cellH: 256 },
   floor: { json: '/fx/ink/ink-floor.json', image: '/fx/ink/ink-floor.webp', frames: 24, cols: 3, cellW: 512, cellH: 192 },
-  bloom: { json: '/fx/ink/ink-bloom.json', image: '/fx/ink/ink-bloom.webp', frames: 40, cols: 7, cellW: 384, cellH: 384 },
+  enso: { json: '/fx/ink/ink-enso.json', image: '/fx/ink/ink-enso.webp', frames: 40, cols: 7, cellW: 384, cellH: 384 },
 });
 
 /** How long each clip plays, on the existing duration tokens: the kill slash
  *  shares the droplets' life so the ink and its spray leave together, the
- *  floor impact is a slow beat, and the ceremony bloom lingers. */
+ *  floor impact is a slow beat, and the ceremony's enso lingers. */
 export const INK_LIFE_MS: Readonly<Record<InkClip, number>> = Object.freeze({
   slash: MOTION.burstMs,
   floor: MOTION.slowMs,
-  bloom: MOTION.lingerMs,
+  enso: MOTION.lingerMs,
 });
 
 /** The frame showing at progress `t` in [0, 1]. Holds the last frame at and
@@ -60,12 +63,13 @@ const SLASH_INK_TIER_GROWTH = 0.08;
  *  ink-coloured and cuts behind neighbouring words, which must stay the
  *  brightest thing on the field. */
 export const SLASH_INK_ALPHA = 0.85;
-/** The glitch's neon fringe: a second copy of the slash in the system colour,
- *  nudged sideways and one frame ahead, so wherever the stroke tears the two
- *  disagree. Its alpha is a share of the slash's own. */
-export const SLASH_GHOST_ALPHA_RATIO = 0.6;
-export const SLASH_GHOST_OFFSET_RATIO = 0.1; // × wordPx
-export const SLASH_GHOST_LEAD_FRAMES = 1;
+
+/** The glitch's neon fringe, on every clip: a second copy of the ink in the
+ *  system colour, nudged sideways and one frame ahead, so wherever the stroke
+ *  tears the two disagree. Its alpha is a share of the ink's own. */
+export const INK_FRINGE_ALPHA_RATIO = 0.6;
+export const INK_FRINGE_OFFSET_RATIO = 0.1; // × wordPx, on the stage
+export const INK_FRINGE_LEAD_FRAMES = 1;
 
 /** Displayed width of the kill slash's cell (its height is half that). Grows
  *  with the same combo tier the droplet count does (every 5 combo, capped at
@@ -78,11 +82,16 @@ export function slashInkWidthPx(wordPx: number, wordHalfWidthPx: number, combo: 
 
 /** Floor impact: displayed width of the cell, in word-heights. Narrower than
  *  the impact glow (12) it rises out of. */
-export const FLOOR_INK_WIDTH_RATIO = 8;
-/** Peak alpha of the floor impact at effects 'full'. */
-export const FLOOR_INK_ALPHA = 0.7;
+export const FLOOR_INK_WIDTH_RATIO = 9;
+/** Peak alpha of the floor impact at effects 'full'. High, because it is the
+ *  dimmest ink there is: danger red, on the dark ground, behind the floor's
+ *  own glow. The miss reveal is drawn over it. */
+export const FLOOR_INK_ALPHA = 0.9;
 
-/** Ceremony bloom opacity at effects 'full': a backdrop behind text that has
- *  to stay easy to read, some of it small and dim. The clip also fades itself
+/** Ceremony enso opacity at effects 'full'. The circle is drawn around the
+ *  new word, not under it, but the lines below the word are wide enough to
+ *  cross it and some of them are small and dim. The clip also fades itself
  *  out by its last frame, so the ink is gone while the word is being typed. */
-export const BLOOM_ALPHA = 0.2;
+export const ENSO_ALPHA = 0.3;
+/** The enso's fringe offset, in cell pixels (the canvas is one cell). */
+export const ENSO_FRINGE_OFFSET_PX = 5;

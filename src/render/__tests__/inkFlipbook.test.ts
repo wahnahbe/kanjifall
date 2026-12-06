@@ -3,11 +3,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MOTION } from '../../design/motion';
 import {
-  BLOOM_ALPHA, FLOOR_INK_ALPHA, INK_LIFE_MS, INK_SHEETS, inkCellOrigin, inkFrameIndex, SLASH_GHOST_ALPHA_RATIO,
+  ENSO_ALPHA, FLOOR_INK_ALPHA, INK_FRINGE_ALPHA_RATIO, INK_LIFE_MS, INK_SHEETS, inkCellOrigin, inkFrameIndex,
   SLASH_INK_ALPHA, slashInkWidthPx, type InkClip,
 } from '../inkFlipbook';
 
-const CLIPS: readonly InkClip[] = ['slash', 'floor', 'bloom'];
+const CLIPS: readonly InkClip[] = ['slash', 'floor', 'enso'];
 
 describe('inkFrameIndex', () => {
   it('walks every frame once across the life', () => {
@@ -29,7 +29,7 @@ describe('inkFrameIndex', () => {
 
 describe('inkCellOrigin', () => {
   it('reads the sheet left to right, top to bottom', () => {
-    const sheet = INK_SHEETS.bloom; // 7 columns of 384
+    const sheet = INK_SHEETS.enso; // 7 columns of 384
     expect(inkCellOrigin(sheet, 0)).toEqual({ x: 0, y: 0 });
     expect(inkCellOrigin(sheet, 6)).toEqual({ x: 6 * 384, y: 0 });
     expect(inkCellOrigin(sheet, 7)).toEqual({ x: 0, y: 384 });
@@ -57,10 +57,10 @@ describe('slashInkWidthPx', () => {
 
 describe('ink clip tuning', () => {
   it('plays each clip on an existing duration token', () => {
-    expect(INK_LIFE_MS).toEqual({ slash: MOTION.burstMs, floor: MOTION.slowMs, bloom: MOTION.lingerMs });
+    expect(INK_LIFE_MS).toEqual({ slash: MOTION.burstMs, floor: MOTION.slowMs, enso: MOTION.lingerMs });
   });
   it('keeps every ink below full strength: words stay the brightest thing on the field', () => {
-    for (const alpha of [SLASH_INK_ALPHA, SLASH_INK_ALPHA * SLASH_GHOST_ALPHA_RATIO, FLOOR_INK_ALPHA, BLOOM_ALPHA]) {
+    for (const alpha of [SLASH_INK_ALPHA, FLOOR_INK_ALPHA, ENSO_ALPHA, INK_FRINGE_ALPHA_RATIO]) {
       expect(alpha).toBeGreaterThan(0);
       expect(alpha).toBeLessThan(1);
     }
@@ -69,7 +69,7 @@ describe('ink clip tuning', () => {
 
 /** INK_SHEETS restates what scripts/blender/ink_flipbooks.py wrote beside each
  *  image. A re-render that changes a clip's frame count or cell size must
- *  fail here, not show up as a sliced-wrong ceremony bloom. */
+ *  fail here, not show up as a sliced-wrong ceremony enso. */
 describe.each(CLIPS)('public/fx/ink sheet parity: %s', (clip) => {
   const sheet = INK_SHEETS[clip];
   const publicDir = join(process.cwd(), 'public');
