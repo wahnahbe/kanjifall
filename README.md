@@ -122,6 +122,11 @@ place restores the old one. Schema changes are applied to it when the server
 starts and only ever add to it; the forgotten-word counts are complete from
 the first run after 6 December 2026, when lapses began to be recorded.
 
+Nothing leaves your computer: the game makes no requests to anywhere else.
+The server listens on `127.0.0.1` only, and answers only requests addressed
+to `localhost` that come from a page served from your own computer, so a
+website open in another tab cannot read or change your data.
+
 ## Rebuilding the card data (optional)
 
 The JLPT card files in `public/data/` are committed and deterministic — you
