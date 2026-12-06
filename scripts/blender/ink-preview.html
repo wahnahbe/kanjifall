@@ -28,7 +28,9 @@
 <body>
 <h1>Ink flipbooks</h1>
 <p>Each sheet is greyscale ink with alpha; the colour here is a palette token multiplied over it,
-   the way a Pixi tint would. Click a panel to replay it (the kill slash replays from either end).</p>
+   the way a Pixi tint would. Click a panel to replay it (the kill slash replays from either end).
+   The top row is what plays at effects "full"; the calm row is what plays at "reduced": the same
+   strokes, drawn and then faded by the game, with nothing torn.</p>
 <div class="bar">
   <span>tint</span>
   <button data-tint="#f6f1e6" aria-pressed="true">ink</button>
@@ -40,11 +42,16 @@
 </div>
 <div class="grid" id="grid"></div>
 <script type="module">
-const CLIPS = [
+// The game's own timing, so this page cannot drift from what plays.
+import { INK_SHEETS, inkCalmFrame } from '/src/render/inkFlipbook.ts';
+
+const GLITCH = [
   { name: 'slash', label: 'Kill slash', view: [560, 300], scale: 1.0, at: [0.5, 0.5], spin: true },
   { name: 'floor', label: 'Floor impact', view: [560, 260], scale: 1.0, at: [0.5, 0.86], floor: true },
   { name: 'enso', label: 'Ceremony enso', view: [420, 420], scale: 1.05, at: [0.5, 0.5], hold: true },
 ];
+// `calmOf` is the glitch clip a calm sheet belongs to: it plays at that clip's pace, over its life.
+const CLIPS = [...GLITCH, ...GLITCH.map((c) => ({ ...c, name: `${c.name}-calm`, label: `${c.label}, calm`, calmOf: c.name }))];
 let tint = '#f6f1e6';
 let speed = 1;
 
@@ -86,7 +93,8 @@ function draw(m, now) {
   ctx.fillStyle = '#070910';
   ctx.fillRect(0, 0, vw, vh);
   const n = m.frames.length;
-  const life = (n / m.data.meta.fps) * 1000 / speed;
+  const clipFrames = m.calmOf ? INK_SHEETS[m.calmOf].frames : n;
+  const life = (clipFrames / m.data.meta.fps) * 1000 / speed;
   const gap = m.hold ? 1400 : 500;
   let age = now - c.start;
   if (age > life + gap) {
@@ -94,7 +102,8 @@ function draw(m, now) {
     if (m.spin) c.angle = Math.random() < 0.5 ? Math.PI : 0;
   }
   // rAF's timestamp can trail the performance.now() a replay was stamped with.
-  const idx = Math.max(0, Math.floor((age / life) * n));
+  const calm = m.calmOf ? inkCalmFrame(age / life, n, clipFrames) : null;
+  const idx = calm ? calm.index : Math.max(0, Math.floor((age / life) * n));
   const cx = vw * m.at[0];
   const cy = vh * m.at[1];
   if (m.floor) {
@@ -120,6 +129,7 @@ function draw(m, now) {
   ctx.save();
   ctx.translate(cx, cy);
   if (m.spin) ctx.rotate(c.angle);
+  ctx.globalAlpha = calm ? calm.alpha : 1;
   ctx.drawImage(m.scratch, -dw * f.anchor.x, -dh * f.anchor.y, dw, dh);
   ctx.restore();
 }

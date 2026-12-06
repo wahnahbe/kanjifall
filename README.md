@@ -134,7 +134,7 @@ the bundled Yuji Syuku font and the colour tokens.
 ## Rebuilding the ink flipbooks (optional)
 
 The ink is drawn in [Blender](https://www.blender.org) (5.3), bristle by
-bristle in Grease Pencil, and committed as three sprite sheets in
+bristle in Grease Pencil, and committed as sprite sheets in
 `public/fx/ink/`: the slash that cuts a word down, the burst where a missed
 word hits the floor, and the enso brushed around a new word. Each one
 glitches apart. You only need this to change how the ink looks:
@@ -144,11 +144,17 @@ blender -b --factory-startup --python scripts/blender/ink_flipbooks.py -- --clip
 ```
 
 Run it once per clip (`slash`, `floor`, `enso`); each takes under a minute.
+Each clip also has a calm version (`slash-calm`, `floor-calm`, `enso-calm`):
+the same stroke with nothing torn, which is what plays when effects are set
+to "reduced". Render it too whenever you change a clip's strokes, with the
+same seed, so the two stay the same stroke.
+
 The strokes and their glitch timelines are in `scripts/blender/ink_brush.py`. The sheets
 are greyscale ink with alpha, so their colour in the game is always a palette
 token. `npm run dev` serves a viewer at `/scripts/blender/ink-preview.html`.
-If a clip's frame count or cell size changes, update `INK_SHEETS` in
-`src/render/inkFlipbook.ts` to match; a test fails until you do.
+If a clip's frame count or cell size changes, update `INK_SHEETS` or
+`INK_CALM_SHEETS` in `src/render/inkFlipbook.ts` to match; a test fails until
+you do.
 
 ## Documentation
 

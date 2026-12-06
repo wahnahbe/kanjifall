@@ -37,6 +37,19 @@ describe('InkEnso', () => {
     },
   );
 
+  it.each([['full', 'glitch'], ['reduced', 'calm']] as const)(
+    'at effects=%s it plays the %s style',
+    (effects, style) => {
+      updateSettings({ effects });
+      render(<InkEnso />);
+      const canvas = screen.getByTestId<HTMLCanvasElement>('ceremony-enso');
+      expect(canvas.dataset.inkStyle).toBe(style);
+      // Both styles share one cell, so the canvas and its CSS box never change.
+      expect(canvas.width).toBe(INK_SHEETS.enso.cellW);
+      expect(canvas.height).toBe(INK_SHEETS.enso.cellH);
+    },
+  );
+
   it('is decoration: absent at effects=off', () => {
     updateSettings({ effects: 'off' });
     render(<InkEnso />);
