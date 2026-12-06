@@ -7,7 +7,7 @@ function fakePlayer(): Sfx {
   return {
     kill: vi.fn(), miss: vi.fn(), wrongSubmit: vi.fn(), waveClear: vi.fn(),
     gameOver: vi.fn(), ceremonyChime: vi.fn(), tierFanfare: vi.fn(),
-    lapse: vi.fn(), relit: vi.fn(),
+    lapse: vi.fn(), relit: vi.fn(), waveBeat: vi.fn(),
   } as unknown as Sfx;
 }
 
@@ -39,6 +39,15 @@ describe('attachSfx', () => {
     expect(player.miss).toHaveBeenCalledTimes(1);
   });
 
+  it('a cross-cut is not a voice of its own: the fifth step goes to kill(combo), which hears it', () => {
+    const player = fakePlayer();
+    const listen = attachSfx(player);
+    listen({ type: 'wordKilled', word, msToKill: 1, points: 1, combo: 5, relit: false } as GameEvent, { cleared: false });
+    listen({ type: 'wordKilled', word, msToKill: 1, points: 1, combo: 10, relit: true } as GameEvent, { cleared: false });
+    expect(player.kill).toHaveBeenCalledWith(5);
+    expect(player.relit).toHaveBeenCalledWith(10);
+  });
+
   it('routes a relit kill to relit(combo), a plain kill to kill(combo)', () => {
     const player = fakePlayer();
     const listen = attachSfx(player);
@@ -66,5 +75,7 @@ describe('attachSfx', () => {
     expect(player.kill).not.toHaveBeenCalled();
     expect(player.ceremonyChime).not.toHaveBeenCalled();
     expect(player.tierFanfare).not.toHaveBeenCalled();
+    // The wave beat's voice is WaveStart's: waveStarting fires before any ceremony, the beat after it.
+    expect(player.waveBeat).not.toHaveBeenCalled();
   });
 });
