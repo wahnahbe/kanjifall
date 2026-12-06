@@ -120,6 +120,44 @@ export const statsOverviewSchema = z.object({
 });
 export type StatsOverview = z.infer<typeof statsOverviewSchema>;
 
+/** A group of attempts and how many of them were kills. The client works
+ *  out the rate, and decides what is too few to show one for. */
+const tallySchema = z.object({ attempts: z.number().int(), kills: z.number().int() });
+
+/** The five views the first spec captured data for and never drew (PRD R19).
+ *  Every count is of the last `windowDays` days. */
+export const statsPatternsSchema = z.object({
+  windowDays: z.number().int(),
+  /** Fewest attempts a bucket needs before a rate is shown for it. */
+  minSample: z.number().int(),
+  /** Attempts counted, both directions. 0 means there is nothing to draw. */
+  attempts: z.number().int(),
+  /** Kanji missed most often when read, weakest first. Reading mode only. */
+  kanji: z.object({
+    ranked: z.number().int(),
+    rows: z.array(z.object({
+      kanji: z.string(), words: z.number().int(), attempts: z.number().int(), misses: z.number().int(),
+      /** Words it was missed in, most missed first. */
+      examples: z.array(z.string()),
+    })),
+  }),
+  /** By time since the word was last attempted, shortest gap first. */
+  retention: z.array(tallySchema.extend({ maxGapMs: z.number().int().nullable() })),
+  wrong: z.object({
+    total: z.number().int(), typo: z.number().int(), confusion: z.number().int(), other: z.number().int(),
+    /** Words whose reading was typed while they were not falling. */
+    confusions: z.array(z.object({
+      cardId: z.string(), kanji: z.string().nullable(), kana: z.string(), gloss: z.string(),
+      count: z.number().int(),
+    })),
+  }),
+  /** By minutes into a session. `toMinute` is null for the open last bucket. */
+  minutes: z.array(tallySchema.extend({ fromMinute: z.number().int(), toMinute: z.number().int().nullable() })),
+  /** By local hour of day, in blocks. */
+  hours: z.array(tallySchema.extend({ fromHour: z.number().int(), toHour: z.number().int() })),
+});
+export type StatsPatterns = z.infer<typeof statsPatternsSchema>;
+
 export const tierProgressSchema = z.object({
   level: z.union([z.literal(5), z.literal(4), z.literal(3), z.literal(2)]),
   /** Active tier for the level, or null when every tier passes. */

@@ -16,4 +16,25 @@ export const STATS = {
   leechMinEncounters: 3,
   leechLimit: 15,
   forgottenLimit: 15,
+  // --- The patterns tab (PRD R19, ink-patterns spec §3) ---
+  /** Every pattern view counts this many days back from now, and says so. */
+  patternsWindowDays: 90,
+  /** A bucket with fewer attempts than this is shown with its count and no
+   *  rate: three attempts are not a pattern. Also the fewest attempts a
+   *  kanji needs before it can be ranked. */
+  patternsMinSample: 5,
+  kanjiLimit: 12,
+  kanjiExamples: 3,
+  /** Upper edges of the retention buckets: time since the word was last
+   *  attempted. The last bucket is everything longer. */
+  retentionGapEdgesMs: [10 * 60_000, 3_600_000, 86_400_000, 3 * 86_400_000, 7 * 86_400_000],
+  /** Play with no pause longer than this is one session. */
+  sessionGapMs: 10 * 60_000,
+  sessionBucketMinutes: 5,
+  /** The last session bucket is this many minutes in, and later. */
+  sessionLastBucketStartMinutes: 30,
+  hourBlock: 3,
+  /** A wrong answer this close to a falling word's reading is a typo. */
+  typoMaxEdits: 1,
+  confusionLimit: 5,
 } as const;

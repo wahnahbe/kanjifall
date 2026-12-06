@@ -2,7 +2,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Profile, StatsOverview } from '../../shared/api';
+import type { Profile, StatsOverview, StatsPatterns } from '../../shared/api';
 import { StatsScreen } from '../screens/StatsScreen';
 
 const ok = (body: unknown): Response =>
@@ -58,6 +58,17 @@ const baseOverview: StatsOverview = {
 };
 
 const baseProfile: Profile = { targetLevel: 2, examDate: '2026-12-06', dailyWordGoal: 20 };
+
+const basePatterns: StatsPatterns = {
+  windowDays: 90,
+  minSample: 5,
+  attempts: 30,
+  kanji: { ranked: 1, rows: [{ kanji: '日', words: 2, attempts: 8, misses: 3, examples: ['毎日'] }] },
+  retention: [10 * 60_000, 3_600_000, 86_400_000, 259_200_000, 604_800_000, null].map((maxGapMs) => ({ attempts: 5, kills: 4, maxGapMs })),
+  wrong: { total: 2, typo: 1, confusion: 0, other: 1, confusions: [] },
+  minutes: [0, 5, 10, 15, 20, 25, 30].map((fromMinute) => ({ attempts: 0, kills: 0, fromMinute, toMinute: fromMinute < 30 ? fromMinute + 5 : null })),
+  hours: [0, 3, 6, 9, 12, 15, 18, 21].map((fromHour) => ({ attempts: 0, kills: 0, fromHour, toHour: fromHour + 3 })),
+};
 
 describe('StatsScreen', () => {
   it('renders all five analytics sections from the fetched overview and profile', async () => {
@@ -353,5 +364,113 @@ describe('StatsScreen', () => {
 
     await waitFor(() => expect(screen.queryByTestId('profile-error')).not.toBeInTheDocument());
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
+  });
+
+  describe('the two tabs (PRD R19)', () => {
+    const urls = (fetchMock: ReturnType<typeof vi.fn>): string[] => fetchMock.mock.calls.map((call) => String(call[0]));
+
+    it('opens on Progress and does not fetch the patterns until their tab is opened', async () => {
+      const fetchMock = vi.fn().mockResolvedValueOnce(ok(baseOverview)).mockResolvedValueOnce(ok(baseProfile));
+      vi.stubGlobal('fetch', fetchMock);
+
+      render(<StatsScreen onBack={() => {}} />);
+      await screen.findByTestId('stats-screen');
+
+      expect(screen.getByRole('tab', { name: 'Progress' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: 'Patterns' })).toHaveAttribute('aria-selected', 'false');
+      expect(screen.getByTestId('stats-panel-progress')).toBeVisible();
+      expect(screen.queryByTestId('stats-panel-patterns')).not.toBeInTheDocument();
+      expect(urls(fetchMock)).toEqual(['/api/stats/overview', '/api/profile']);
+    });
+
+    it('the Patterns tab fetches once, shows the five views, and hides the progress panel', async () => {
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(ok(baseOverview)).mockResolvedValueOnce(ok(baseProfile))
+        .mockResolvedValueOnce(ok(basePatterns));
+      vi.stubGlobal('fetch', fetchMock);
+
+      render(<StatsScreen onBack={() => {}} />);
+      await screen.findByTestId('stats-screen');
+      await userEvent.click(screen.getByRole('tab', { name: 'Patterns' }));
+
+      expect(await screen.findByTestId('pattern-kanji')).toHaveTextContent('Weakest kanji');
+      for (const id of ['pattern-retention', 'pattern-wrong', 'pattern-minutes', 'pattern-hours']) {
+        expect(screen.getByTestId(id)).toBeInTheDocument();
+      }
+      expect(screen.getByRole('tab', { name: 'Patterns' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByTestId('stats-panel-progress')).not.toBeVisible();
+
+      // Back and forth: the data is kept, not fetched again.
+      await userEvent.click(screen.getByRole('tab', { name: 'Progress' }));
+      expect(screen.getByTestId('stats-panel-progress')).toBeVisible();
+      expect(screen.queryByTestId('stats-panel-patterns')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('tab', { name: 'Patterns' }));
+      expect(screen.getByTestId('pattern-kanji')).toBeInTheDocument();
+      expect(urls(fetchMock)).toEqual(['/api/stats/overview', '/api/profile', '/api/stats/patterns']);
+    });
+
+    it('an unsaved profile edit survives a look at the patterns', async () => {
+      vi.stubGlobal('fetch', vi.fn()
+        .mockResolvedValueOnce(ok(baseOverview)).mockResolvedValueOnce(ok(baseProfile))
+        .mockResolvedValueOnce(ok(basePatterns)));
+
+      render(<StatsScreen onBack={() => {}} />);
+      await screen.findByTestId('stats-screen');
+      fireEvent.change(screen.getByLabelText('Daily goal'), { target: { value: '35' } });
+      await userEvent.click(screen.getByRole('tab', { name: 'Patterns' }));
+      await screen.findByTestId('pattern-kanji');
+      await userEvent.click(screen.getByRole('tab', { name: 'Progress' }));
+      expect(screen.getByLabelText('Daily goal')).toHaveValue(35);
+    });
+
+    it('a failed patterns fetch stays inside the tab, and Retry fetches again', async () => {
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(ok(baseOverview)).mockResolvedValueOnce(ok(baseProfile))
+        .mockResolvedValueOnce(failResponse(500))
+        .mockResolvedValueOnce(ok(basePatterns));
+      vi.stubGlobal('fetch', fetchMock);
+
+      render(<StatsScreen onBack={() => {}} />);
+      await screen.findByTestId('stats-screen');
+      await userEvent.click(screen.getByRole('tab', { name: 'Patterns' }));
+
+      expect(await screen.findByTestId('patterns-error')).toHaveTextContent('Could not load the patterns');
+      // The screen is still the stats screen, and Progress still works.
+      expect(screen.getByTestId('stats-screen')).toBeInTheDocument();
+      expect(screen.queryByTestId('db-error')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(await screen.findByTestId('pattern-kanji')).toBeInTheDocument();
+      // Retry is gone with the error; focus is on the tab, not lost to the page.
+      expect(screen.getByRole('tab', { name: 'Patterns' })).toHaveFocus();
+      expect(urls(fetchMock).filter((u) => u === '/api/stats/patterns')).toHaveLength(2);
+    });
+
+    it('a body that is not the patterns shape is an error, not a crash', async () => {
+      vi.stubGlobal('fetch', vi.fn()
+        .mockResolvedValueOnce(ok(baseOverview)).mockResolvedValueOnce(ok(baseProfile))
+        .mockResolvedValueOnce(ok({ nope: true })));
+
+      render(<StatsScreen onBack={() => {}} />);
+      await screen.findByTestId('stats-screen');
+      await userEvent.click(screen.getByRole('tab', { name: 'Patterns' }));
+      expect(await screen.findByTestId('patterns-error')).toBeInTheDocument();
+    });
+
+    it('arrow keys move between the tabs', async () => {
+      vi.stubGlobal('fetch', vi.fn()
+        .mockResolvedValueOnce(ok(baseOverview)).mockResolvedValueOnce(ok(baseProfile))
+        .mockResolvedValueOnce(ok(basePatterns)));
+
+      render(<StatsScreen onBack={() => {}} />);
+      await screen.findByTestId('stats-screen');
+      screen.getByRole('tab', { name: 'Progress' }).focus();
+      await userEvent.keyboard('{ArrowRight}');
+      expect(screen.getByRole('tab', { name: 'Patterns' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: 'Patterns' })).toHaveFocus();
+      await screen.findByTestId('pattern-kanji');
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(screen.getByRole('tab', { name: 'Progress' })).toHaveAttribute('aria-selected', 'true');
+    });
   });
 });

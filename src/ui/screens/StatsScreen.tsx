@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { profileSchema, statsOverviewSchema, type Profile, type StatsOverview } from '../../shared/api';
+import {
+  profileSchema, statsOverviewSchema, statsPatternsSchema, type Profile, type StatsOverview, type StatsPatterns,
+} from '../../shared/api';
 import { LapsePanel, LeechTable, LevelBars, StreakGrid, TrendChart } from '../hud/charts';
+import { PatternsPanel } from '../hud/patterns';
 import { ServerErrorScreen, type ServerErrorInfo } from './ServerErrorScreen';
 
 const TARGET_LEVELS = [5, 4, 3, 2] as const;
@@ -103,6 +106,21 @@ type LoadState =
   | { phase: 'error'; info: ServerErrorInfo }
   | { phase: 'ready'; overview: StatsOverview; profile: Profile };
 
+/** The second tab's data is fetched the first time the tab is opened, and
+ *  kept for as long as the screen is up (PRD R19, ink-patterns spec §5.1).
+ *  A failure stays inside the tab: the progress tab is still good. */
+type PatternsState =
+  | { phase: 'idle' }
+  | { phase: 'loading' }
+  | { phase: 'error' }
+  | { phase: 'ready'; patterns: StatsPatterns };
+
+const TABS = [
+  { id: 'progress', label: 'Progress' },
+  { id: 'patterns', label: 'Patterns' },
+] as const;
+type TabId = (typeof TABS)[number]['id'];
+
 interface StatsScreenProps {
   onBack: () => void;
 }
@@ -111,6 +129,22 @@ export function StatsScreen({ onBack }: StatsScreenProps) {
   const [state, setState] = useState<LoadState>({ phase: 'loading' });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabId>('progress');
+  const [patterns, setPatterns] = useState<PatternsState>({ phase: 'idle' });
+
+  const loadPatterns = useCallback(async () => {
+    setPatterns({ phase: 'loading' });
+    try {
+      setPatterns({ phase: 'ready', patterns: statsPatternsSchema.parse(await getJson('/api/stats/patterns')) });
+    } catch {
+      setPatterns({ phase: 'error' });
+    }
+  }, []);
+
+  const selectTab = (next: TabId): void => {
+    setTab(next);
+    if (next === 'patterns' && (patterns.phase === 'idle' || patterns.phase === 'error')) void loadPatterns();
+  };
 
   const load = useCallback(async () => {
     setState({ phase: 'loading' });
@@ -173,6 +207,31 @@ export function StatsScreen({ onBack }: StatsScreenProps) {
     <div className="stats-screen" data-testid="stats-screen">
       <h2>Your stats</h2>
 
+      <div className="stats-tabs" role="tablist" aria-label="Stats views">
+        {TABS.map(({ id, label }, index) => (
+          <button
+            key={id} type="button" role="tab" id={`stats-tab-${id}`} data-testid={`stats-tab-${id}`}
+            aria-selected={tab === id} aria-controls={`stats-panel-${id}`} tabIndex={tab === id ? 0 : -1}
+            onClick={() => selectTab(id)}
+            onKeyDown={(event) => {
+              // Arrow keys move between tabs, as the tab pattern expects.
+              if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+              const next = TABS[(index + (event.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length].id;
+              selectTab(next);
+              document.getElementById(`stats-tab-${next}`)?.focus();
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Hidden, not unmounted, when the other tab is up: the profile form's
+          unsaved draft must survive a look at the patterns. */}
+      <div
+        className="stats-tabpanel" role="tabpanel" id="stats-panel-progress" aria-labelledby="stats-tab-progress"
+        data-testid="stats-panel-progress" hidden={tab !== 'progress'}
+      >
       <section>
         <p>
           <span className="stat-label">Reading</span>{' '}
@@ -222,6 +281,35 @@ export function StatsScreen({ onBack }: StatsScreenProps) {
         error={saveError}
         onDraftChange={() => setSaveError(null)}
       />
+      </div>
+
+      {tab === 'patterns' && (
+        <div
+          className="stats-tabpanel" role="tabpanel" id="stats-panel-patterns" aria-labelledby="stats-tab-patterns"
+          data-testid="stats-panel-patterns"
+        >
+          {(patterns.phase === 'idle' || patterns.phase === 'loading') && (
+            <section><p data-testid="patterns-loading">Loading patterns…</p></section>
+          )}
+          {patterns.phase === 'error' && (
+            <section>
+              <p data-testid="patterns-error">Could not load the patterns. Is the server running?</p>
+              <button
+                type="button"
+                onClick={() => {
+                  // The button is about to be replaced by the loading line. Focus
+                  // goes to the tab that owns the panel, not to the page.
+                  document.getElementById('stats-tab-patterns')?.focus();
+                  void loadPatterns();
+                }}
+              >
+                Retry
+              </button>
+            </section>
+          )}
+          {patterns.phase === 'ready' && <PatternsPanel patterns={patterns.patterns} />}
+        </div>
+      )}
 
       <button onClick={onBack}>Back</button>
     </div>

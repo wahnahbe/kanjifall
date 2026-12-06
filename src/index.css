@@ -589,6 +589,33 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 .leech-table { border-collapse: collapse; width: 100%; }
 .leech-table td { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-dim); padding: var(--space-1) var(--space-3); }
 .leech-table td:first-child { font-family: var(--font-word); font-size: var(--text-base); color: var(--color-ink); }
+/* The two tabs (PRD R19). The app's brushed buttons, with selection shown the
+   way every other selection is: the frame recoloured, never the border. The
+   selected tab is also heavier and brighter, so it is not colour alone. */
+.stats-tabs { display: flex; gap: var(--space-3); }
+.stats-tabs [role='tab'] { color: var(--color-ink-dim); }
+.stats-tabs [role='tab'][aria-selected='true'] { color: var(--color-ink); font-weight: 700; }
+.stats-tabs [role='tab'][aria-selected='true']::before { background-color: var(--color-system); }
+/* A panel lays its sections out as the screen itself does. */
+.stats-tabpanel { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1.5rem; }
+.stats-tabpanel[hidden] { display: none; }
+.stats-tabpanel section > button { align-self: flex-start; }
+/* Pattern views (PRD R19): rows of bars, the level bars' own tracks, in a
+   grid so labels, bars and figures line up down the view. Cyan is how much
+   was seen, ink how much of it was cleared, vermillion what went wrong, and
+   vermillion is only ever a bar (spec §9.3). */
+.tally-rows, .kanji-rows, .wrong-rows { display: flex; flex-direction: column; gap: 0.45rem; }
+.tally-row { display: grid; grid-template-columns: 8.5rem 1fr 1fr 7.5rem; align-items: center; gap: 0.6rem; }
+.kanji-row { display: grid; grid-template-columns: 2rem 9rem 1fr; align-items: center; gap: 0.6rem; }
+.wrong-row { display: grid; grid-template-columns: 8.5rem 9rem 1fr; align-items: center; gap: 0.6rem; }
+.tally-head { margin-bottom: -0.2rem; }
+.tally-label { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-ink-dim); }
+.tally-value { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-ink-dim); }
+.level-bar-fill.deficit { background: var(--color-danger); }
+/* Too few attempts for a rate: the track is an outline with nothing in it. */
+.level-bar-track.too-few { background: transparent; border: 1px dashed var(--color-line); }
+.kanji-glyph { font-family: var(--font-word); font-size: var(--text-lg); color: var(--color-ink); line-height: 1; }
+.kanji-examples { font-family: var(--font-word); font-size: var(--text-sm); color: var(--color-ink-dim); }
 /* Forgotten words (PRD R18). Same typographic treatment as the rest of the
    screen. Vermillion appears twice, both times as a mark and never as text
    (spec §9.3): the "dropped again" part of the comeback bar, and the line

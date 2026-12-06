@@ -34,6 +34,10 @@ an example sentence, and you type it once before it ever falls:
   marked `forgot` on the results list, and the stats screen counts those
   lapses, shows whether each word's comeback was taken back or dropped
   again, and lists the words you have not cleared since.
+- **Patterns** — a second tab on the stats screen, over the last 90 days:
+  the kanji you miss most when reading, how well words survive a gap, what
+  kind of wrong answers you type (typo, another word's reading, other), and
+  how accuracy changes through a session and by time of day.
 - **Custom lists** — paste a word list (e.g. exported from your SRS) and play
   it with the same ceremony + review treatment.
 - **Local-first analytics** — everything lives in one SQLite file on your
