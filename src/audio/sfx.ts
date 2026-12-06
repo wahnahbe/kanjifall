@@ -1,18 +1,19 @@
 import { getSettings } from '../data/settings';
+import {
+  ATTACK_MS, ceremonyChimeVoice, gameOverVoice, killVoice, lapseVoice, missVoice, NOISE_Q, NOTE_PEAK,
+  relitVoice, tierFanfareVoice, waveBeatVoice, waveClearVoice, wrongSubmitVoice, type Voice,
+} from './voices';
 
 /**
- * Synthesized SFX (juice-pass spec §4): no assets, all voices are small
- * oscillator + envelope recipes on a lazily-created AudioContext. Every
- * trigger sits downstream of a user key press, so autoplay policy is
- * satisfied; a missing or broken AudioContext makes every call a silent
- * no-op, and sound:false short-circuits before any node exists.
+ * Synthesized SFX (juice-pass spec §4, ink-sound spec): no assets. Every
+ * voice is a recipe in voices.ts, built here from oscillators and filtered
+ * noise on a lazily-created AudioContext. Every trigger sits downstream of
+ * a user key press, so autoplay policy is satisfied; a missing or broken
+ * AudioContext makes every call a silent no-op, and sound:false
+ * short-circuits before any node, the noise included, exists.
  */
 
-/** Pitch for the kill blip: a semitone per combo step above A4, capped one
- *  octave (spec §4.1). Pure — unit-tested directly. */
-export function comboPitch(combo: number): number {
-  return 440 * 2 ** (Math.min(Math.max(combo, 0), 12) / 12);
-}
+export { comboPitch } from './voices';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -43,96 +44,146 @@ export function resetAudioForTests(): void {
   contextFailed = false;
 }
 
-interface NoteSpec {
-  type: OscillatorType;
-  freq: number;
-  startMs: number;
-  durMs: number;
-  peak?: number;
-  endFreq?: number;
+/** One second of white noise, the same second every time: a fixed seed, so
+ *  a voice rendered twice is the same samples twice. */
+export const NOISE_SECONDS = 1;
+const NOISE_SEED = 0x1f2e3d4c;
+/** The envelopes fall to this, not to zero: an exponential ramp cannot
+ *  reach zero. About -60 dB. */
+const SILENCE = 0.001;
+
+// Built on the first voice that has noise in it and kept for the context's
+// life. Keyed by context, so an offline render gets its own.
+const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
+function noiseBuffer(audio: BaseAudioContext): AudioBuffer {
+  let buffer = noiseBuffers.get(audio);
+  if (buffer === undefined) {
+    buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * NOISE_SECONDS), audio.sampleRate);
+    const samples = buffer.getChannelData(0);
+    let state = NOISE_SEED;
+    for (let i = 0; i < samples.length; i += 1) {
+      // mulberry32
+      state = (state + 0x6d2b79f5) | 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      samples[i] = (((t ^ (t >>> 14)) >>> 0) / 4294967296) * 2 - 1;
+    }
+    noiseBuffers.set(audio, buffer);
+  }
+  return buffer;
 }
 
-function playNotes(notes: readonly NoteSpec[]): void {
-  if (!getSettings().sound) return; // BEFORE ensureContext — mute never builds audio
-  const audio = ensureContext();
-  if (audio === null) return;
-  const t0 = audio.ctx.currentTime;
-  for (const note of notes) {
-    const osc = audio.ctx.createOscillator();
-    const gain = audio.ctx.createGain();
+// Each noise layer of a voice reads the buffer from a different place, so
+// two layers sounding together are not the same samples added twice.
+const NOISE_LAYER_OFFSET_S = 0.137;
+
+/** Builds a voice's nodes on `audio`, into `out`, starting at `t0` (in the
+ *  context's time). Exported for the preview page and for rendering a voice
+ *  offline; the game goes through `sfx`. */
+export function scheduleVoice(audio: BaseAudioContext, out: AudioNode, voice: Voice, t0: number): void {
+  for (const note of voice.notes) {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    gain.gain.value = 0; // closed until its first event: see the noise layers
     osc.type = note.type;
     const start = t0 + note.startMs / 1000;
     const end = start + note.durMs / 1000;
     osc.frequency.setValueAtTime(note.freq, start);
     if (note.endFreq !== undefined) osc.frequency.exponentialRampToValueAtTime(note.endFreq, end);
     gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(note.peak ?? 0.25, start + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.001, end);
+    gain.gain.linearRampToValueAtTime(note.peak ?? NOTE_PEAK, start + (note.attackMs ?? ATTACK_MS) / 1000);
+    gain.gain.exponentialRampToValueAtTime(SILENCE, end);
     osc.connect(gain);
-    gain.connect(audio.master);
+    gain.connect(out);
     osc.start(start);
     osc.stop(end + 0.02);
+  }
+  voice.noise.forEach((layer, index) => {
+    const source = audio.createBufferSource();
+    const filter = audio.createBiquadFilter();
+    const gain = audio.createGain();
+    // A gain node is open (1) until its first event. The source's start and
+    // that event are both rounded to a sample, not always to the same one, so
+    // a layer left open could let one sample of noise through at full level
+    // before its envelope began: a click five times louder than a tear.
+    gain.gain.value = 0;
+    source.buffer = noiseBuffer(audio);
+    source.loop = true;
+    filter.type = layer.filter;
+    filter.Q.value = layer.q ?? NOISE_Q;
+    const start = t0 + layer.startMs / 1000;
+    const end = start + layer.durMs / 1000;
+    filter.frequency.setValueAtTime(layer.freq, start);
+    if (layer.endFreq !== undefined) filter.frequency.exponentialRampToValueAtTime(layer.endFreq, end);
+    if (layer.gate !== undefined) {
+      // A tear: switched, not shaped. On, off, on... and off at the end.
+      let at = start;
+      layer.gate.forEach((ms, slice) => {
+        if (at < end) gain.gain.setValueAtTime(slice % 2 === 0 ? layer.peak : 0, at);
+        at += ms / 1000;
+      });
+      gain.gain.setValueAtTime(0, Math.min(at, end));
+    } else {
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(layer.peak, start + (layer.attackMs ?? ATTACK_MS) / 1000);
+      gain.gain.exponentialRampToValueAtTime(SILENCE, end);
+    }
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(out);
+    source.start(start, (index * NOISE_LAYER_OFFSET_S) % NOISE_SECONDS);
+    source.stop(end + 0.02);
+  });
+}
+
+function play(voice: Voice): void {
+  if (!getSettings().sound) return; // BEFORE ensureContext — mute never builds audio
+  const audio = ensureContext();
+  if (audio === null) return;
+  try {
+    scheduleVoice(audio.ctx, audio.master, voice, audio.ctx.currentTime);
+  } catch {
+    // A context that cannot build a node costs the sound, never the moment.
   }
 }
 
 export const sfx = {
+  /** A kill: the brush's swish and its tear under the combo's blip. Every
+   *  fifth combo step the second stroke of the cross-cut is heard too. */
   kill(combo: number): void {
-    playNotes([{ type: 'triangle', freq: comboPitch(combo), startMs: 0, durMs: 90 }]);
+    play(killVoice(combo));
   },
   /** A dark word cleared, leaving its card owned again (lapse spec §7). */
   relit(combo: number): void {
-    playNotes([
-      { type: 'sine', freq: 1600, startMs: 0, durMs: 20, peak: 0.14 },
-      { type: 'sine', freq: 330, endFreq: 660, startMs: 20, durMs: 160, peak: 0.16 },
-      { type: 'sine', freq: 495, endFreq: 990, startMs: 60, durMs: 180, peak: 0.12 },
-      { type: 'triangle', freq: comboPitch(combo), startMs: 200, durMs: 90 },
-    ]);
+    play(relitVoice(combo));
   },
+  /** A lesson on the floor: the thunk, with the impact under it. */
   miss(): void {
-    playNotes([{ type: 'sawtooth', freq: 160, endFreq: 70, startMs: 0, durMs: 320, peak: 0.3 }]);
+    play(missVoice());
   },
   /** Power-down: an owned word dropped, or a dark word dropped again (lapse spec §7). */
   lapse(): void {
-    playNotes([
-      { type: 'sine', freq: 1800, startMs: 0, durMs: 25, peak: 0.18 },
-      { type: 'triangle', freq: 196, endFreq: 38, startMs: 20, durMs: 680, peak: 0.26 },
-      { type: 'sawtooth', freq: 98, endFreq: 22, startMs: 20, durMs: 680, peak: 0.1 },
-    ]);
+    play(lapseVoice());
   },
   wrongSubmit(): void {
-    playNotes([
-      { type: 'square', freq: 220, startMs: 0, durMs: 60, peak: 0.12 },
-      { type: 'square', freq: 196, startMs: 90, durMs: 60, peak: 0.12 },
-    ]);
+    play(wrongSubmitVoice());
+  },
+  /** The wave-start beat: the light rising from the floor. React-owned
+   *  (WaveStart), like the ceremony's chime. */
+  waveBeat(): void {
+    play(waveBeatVoice());
   },
   waveClear(): void {
-    playNotes([
-      { type: 'triangle', freq: 523.25, startMs: 0, durMs: 110 },
-      { type: 'triangle', freq: 659.25, startMs: 110, durMs: 110 },
-      { type: 'triangle', freq: 783.99, startMs: 220, durMs: 160 },
-    ]);
+    play(waveClearVoice());
   },
   gameOver(): void {
-    playNotes([
-      { type: 'sawtooth', freq: 392, startMs: 0, durMs: 180, peak: 0.2 },
-      { type: 'sawtooth', freq: 311.13, startMs: 180, durMs: 180, peak: 0.2 },
-      { type: 'sawtooth', freq: 261.63, startMs: 360, durMs: 320, peak: 0.2 },
-    ]);
+    play(gameOverVoice());
   },
   ceremonyChime(): void {
-    playNotes([
-      { type: 'sine', freq: 880, startMs: 0, durMs: 240, peak: 0.15 },
-      { type: 'sine', freq: 1318.5, startMs: 60, durMs: 300, peak: 0.1 },
-    ]);
+    play(ceremonyChimeVoice());
   },
   tierFanfare(): void {
-    playNotes([
-      { type: 'triangle', freq: 523.25, startMs: 0, durMs: 140 },
-      { type: 'triangle', freq: 659.25, startMs: 140, durMs: 140 },
-      { type: 'triangle', freq: 783.99, startMs: 280, durMs: 140 },
-      { type: 'triangle', freq: 1046.5, startMs: 420, durMs: 420, peak: 0.3 },
-      { type: 'sine', freq: 2093, startMs: 460, durMs: 380, peak: 0.08 },
-    ]);
+    play(tierFanfareVoice());
   },
 };
 export type Sfx = typeof sfx;

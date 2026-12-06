@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound effects</title>
+<link rel="icon" href="/favicon.svg">
+<!-- Dev-only listening page for src/audio/. Open through the Vite dev server:
+     /scripts/audio/sfx-preview.html. Not part of the build. -->
+<style>
+  :root { --ground: #070910; --ink: #f6f1e6; --dim: #a8b0c4; --system: #00e5ff; --accent: #fcee0a; --line: #1b2433; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px 48px; background: var(--ground); color: var(--ink);
+         font: 14px/1.5 ui-monospace, "IBM Plex Mono", monospace; }
+  h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; letter-spacing: 0.04em; }
+  p { color: var(--dim); margin: 0 0 20px; max-width: 76ch; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin-bottom: 24px; }
+  .bar span { color: var(--dim); }
+  button { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line);
+           padding: 4px 12px; cursor: pointer; }
+  button:hover, button:focus-visible { border-color: var(--system); color: var(--system); outline: none; }
+  input[type="range"] { accent-color: var(--system); }
+  .grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  figure { margin: 0; border: 1px solid var(--line); padding: 12px; }
+  canvas { display: block; width: 100%; height: 72px; }
+  figcaption { color: var(--dim); margin-top: 8px; }
+  figcaption b { color: var(--ink); font-weight: 600; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .was { color: var(--dim); }
+</style>
+</head>
+<body>
+<h1>Sound effects</h1>
+<p>Every voice the game plays, built from the same recipes (src/audio/voices.ts) by the same code
+   (scheduleVoice in src/audio/sfx.ts). "Before" plays the voice as it was before the ink pass added
+   noise to it, where it changed. The trace is the voice rendered offline: what you see is what
+   plays. Click a trace to hear it.</p>
+<div class="bar">
+  <span>volume</span>
+  <input id="volume" type="range" min="0" max="1" step="0.05" value="0.6" aria-label="Volume">
+  <span>combo</span>
+  <input id="combo" type="range" min="0" max="15" step="1" value="3" aria-label="Combo">
+  <span id="combo-value">3</span>
+  <button id="run">Play a run of kills, combo 1 to 10</button>
+</div>
+<div class="grid" id="grid"></div>
+<script type="module">
+import { scheduleVoice } from '/src/audio/sfx.ts';
+import * as V from '/src/audio/voices.ts';
+
+// `was` is the voice before this pass, for the ones it changed: the same notes with nothing under them.
+const pitched = (voice, keep) => ({ notes: voice.notes.slice(0, keep ?? voice.notes.length), noise: [] });
+const VOICES = [
+  { name: 'Kill', note: 'swish and tear under the blip; every fifth combo adds the second stroke', make: (c) => V.killVoice(c), was: (c) => pitched(V.killVoice(c)), combo: true },
+  { name: 'Relit kill', note: 'the stroke rises under the two tones', make: (c) => V.relitVoice(c), was: (c) => pitched(V.relitVoice(c)), combo: true },
+  { name: 'Miss (lesson)', note: 'a low impact under the thunk', make: () => V.missVoice(), was: () => pitched(V.missVoice(), 1) },
+  { name: 'Lapse (Power-down)', note: 'unchanged', make: () => V.lapseVoice() },
+  { name: 'Wrong answer', note: 'a dry scratch under the first blip', make: () => V.wrongSubmitVoice(), was: () => pitched(V.wrongSubmitVoice()) },
+  { name: 'Wave beat', note: 'new: the light rising', make: () => V.waveBeatVoice() },
+  { name: 'Wave clear', note: 'unchanged', make: () => V.waveClearVoice() },
+  { name: 'Game over', note: 'unchanged', make: () => V.gameOverVoice() },
+  { name: 'Ceremony chime', note: 'unchanged', make: () => V.ceremonyChimeVoice() },
+  { name: 'Tier fanfare', note: 'unchanged', make: () => V.tierFanfareVoice() },
+];
+
+let live = null;
+let master = null;
+const volume = document.getElementById('volume');
+const combo = document.getElementById('combo');
+function play(voice, afterMs = 0) {
+  if (live === null) { live = new AudioContext(); master = live.createGain(); master.connect(live.destination); }
+  if (live.state === 'suspended') void live.resume();
+  master.gain.value = Number(volume.value);
+  scheduleVoice(live, master, voice, live.currentTime + afterMs / 1000);
+}
+
+async function trace(canvas, voice) {
+  const rate = 48000; // what the measurements in the QA checklist use
+  const seconds = V.voiceDurationMs(voice) / 1000 + 0.05;
+  const offline = new OfflineAudioContext(1, Math.ceil(seconds * rate), rate);
+  scheduleVoice(offline, offline.destination, voice, 0);
+  const data = (await offline.startRendering()).getChannelData(0);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#1b2433';
+  ctx.fillRect(0, h / 2, w, 1);
+  // The same time scale on every trace: 900 ms across, so lengths compare.
+  const perPx = (0.9 * rate) / w;
+  ctx.fillStyle = '#00e5ff';
+  let peak = 0;
+  for (let x = 0; x < w; x += 1) {
+    let lo = 0, hi = 0;
+    for (let i = Math.floor(x * perPx); i < Math.min(data.length, Math.floor((x + 1) * perPx)); i += 1) { lo = Math.min(lo, data[i]); hi = Math.max(hi, data[i]); }
+    peak = Math.max(peak, hi, -lo);
+    ctx.fillRect(x, h / 2 - hi * h / 2, 1, Math.max(1, (hi - lo) * h / 2));
+  }
+  return peak;
+}
+
+const grid = document.getElementById('grid');
+const cards = VOICES.map((v) => {
+  const fig = document.createElement('figure');
+  const canvas = document.createElement('canvas');
+  const cap = document.createElement('figcaption');
+  const row = document.createElement('div');
+  row.className = 'row';
+  const now = () => v.make(Number(combo.value));
+  const playBtn = document.createElement('button');
+  playBtn.textContent = v.was ? 'Now' : 'Play';
+  playBtn.addEventListener('click', () => play(now()));
+  canvas.addEventListener('click', () => play(now()));
+  row.append(playBtn);
+  if (v.was) {
+    const wasBtn = document.createElement('button');
+    wasBtn.textContent = 'Before';
+    wasBtn.className = 'was';
+    wasBtn.addEventListener('click', () => play(v.was(Number(combo.value))));
+    row.append(wasBtn);
+  }
+  fig.append(canvas, cap, row);
+  grid.append(fig);
+  const draw = async () => {
+    const voice = now();
+    const peak = await trace(canvas, voice);
+    cap.innerHTML = `<b>${v.name}</b> · ${V.voiceDurationMs(voice)} ms · peak ${peak.toFixed(2)} · ${voice.notes.length} tone${voice.notes.length === 1 ? '' : 's'}, ${voice.noise.length} noise<br>${v.note}`;
+  };
+  return { v, draw };
+});
+const redraw = () => { for (const c of cards) void c.draw(); };
+redraw();
+window.addEventListener('resize', redraw);
+combo.addEventListener('input', () => {
+  document.getElementById('combo-value').textContent = combo.value;
+  for (const c of cards) if (c.v.combo) void c.draw();
+});
+document.getElementById('run').addEventListener('click', () => {
+  for (let c = 1; c <= 10; c += 1) play(V.killVoice(c), (c - 1) * 380);
+});
+</script>
+</body>
+</html>

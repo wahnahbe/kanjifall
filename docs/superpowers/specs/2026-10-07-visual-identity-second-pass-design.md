@@ -296,6 +296,6 @@ Files touched: `src/ui/tokens.css`, `src/design/{motion,scale,visualParams}.ts` 
 
 ## 11. Deferred
 
-- **Sound** for the slash, the splash and the wave beat. The juice pass owns SFX; a follow-up there can key off the same events.
+- **Sound** for the slash, the splash and the wave beat. The juice pass owns SFX; a follow-up there can key off the same events. **Amended 2026-12-05.** Done in `2026-12-05-ink-sound-design.md`. The wave beat has no event to key off; the component that draws it plays its voice.
 - **Results-screen celebration** in the new grammar (the tier banner and confetti still use the juice pass's CSS). Small, separate.
 - **A full logotype** beyond type and stroke. 漢字落 and the 落 favicon close the first spec's deferral; a drawn mark is not needed now.

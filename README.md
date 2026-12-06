@@ -160,6 +160,15 @@ If a clip's frame count or cell size changes, update `INK_SHEETS` or
 `INK_CALM_SHEETS` in `src/render/inkFlipbook.ts` to match; a test fails until
 you do.
 
+## Listening to the sound effects (optional)
+
+Every sound is synthesized when it plays: tones and filtered noise, no audio
+files. The recipes are plain data in `src/audio/voices.ts`. `npm run dev`
+serves a listening page at `/scripts/audio/sfx-preview.html` with a card for
+each voice: its waveform, a button to play it, and, for the ones the ink pass
+changed, a button to hear how it was before. Change a number in a recipe and
+the page plays the new sound.
+
 ## Documentation
 
 Design specs and implementation plans live in `docs/superpowers/` —

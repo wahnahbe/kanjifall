@@ -179,6 +179,8 @@ Two voices join `src/audio/sfx.ts`, in the existing recipe style (oscillator, fr
 | `lapse()` — **Power-down** | sine 1800Hz, 25ms, peak 0.18; then from 20ms a triangle 196→38Hz over 680ms, peak 0.26, and a sawtooth 98→22Hz over 680ms, peak 0.10 | `wordMissed` with `lapse: true`, and with `light: 'dark'` (a second drop) |
 | `relit(combo)` — the light switching on in front of the kill blip | sine 1600Hz, 20ms, peak 0.14; sine 330→660Hz from 20ms over 160ms, peak 0.16; sine 495→990Hz from 60ms over 180ms, peak 0.12; then the normal kill blip (`comboPitch(combo)`, triangle, 90ms) at 200ms | `wordKilled` with `relit: true` |
 
+**Amended 2026-12-05 (ink follow-through, phase 3).** `relit(combo)` keeps these four notes and gains noise under them: the relit stroke rising under the two tones, and the kill's tear as the blip lands (`2026-12-05-ink-sound-design.md` §3.2). `lapse()` is exactly as written here.
+
 `attachSfx` routes: `wordMissed` → `lapse()` when `lapse` is true or `light` is `'dark'`, else `miss()`; `wordKilled` → `relit(combo)` when `relit`, else `kill(combo)`. Mute, volume and the no-`AudioContext` no-op behave as for every other voice. The reference recipes are playable in `.superpowers/brainstorm/1559-1792877933/content/lapse-reveal.html` and `comeback.html`.
 
 ## 8. Recording

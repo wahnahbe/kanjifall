@@ -1,8 +1,8 @@
 # Ink Follow-Through — Product Requirements
 
 **Date:** 2026-12-05
-**Status:** In progress. Phase 0 (R1 to R4) landed in wahnahbe/kanjifall#13. Phase 1 (R7 to R10, R22) landed in wahnahbe/kanjifall#14; its design is `2026-12-05-ink-kill-design.md`. Phase 2 (R11, R12, R21) is built on `ink-phase-2-miss`; its design is `2026-12-05-ink-miss-design.md`. Q1 to Q3 and Q5 are decided (§9.1); Q4 is built as recommended and awaits the owner (§9.2); Q6 to Q11 are answered when their phase is designed
-**Branch:** One per phase: `ink-follow-through` (phase 0, merged), `ink-phase-1-kill` (phase 1, merged), `ink-phase-2-miss` (phase 2)
+**Status:** In progress. Phase 0 (R1 to R4) landed in wahnahbe/kanjifall#13. Phase 1 (R7 to R10, R22) landed in wahnahbe/kanjifall#14; its design is `2026-12-05-ink-kill-design.md`. Phase 2 (R11, R12, R21) landed in wahnahbe/kanjifall#15; its design is `2026-12-05-ink-miss-design.md`. Phase 3 (R13) is built on `ink-phase-3-sound`; its design is `2026-12-05-ink-sound-design.md`. Q1 to Q3, Q5 and Q6 are decided (§9.1); Q4 is built as recommended and awaits the owner (§9.2); Q7 to Q11 are answered when their phase is designed
+**Branch:** One per phase: `ink-follow-through` (phase 0, merged), `ink-phase-1-kill` (phase 1, merged), `ink-phase-2-miss` (phase 2, merged), `ink-phase-3-sound` (phase 3)
 **Scope:** Everything the brushed-ink flipbooks left unfinished, in 23 requirements: conformance gaps in what shipped, a second pass on the kill and the miss, sound for the new moments, the larger moments still drawn in dots, and the learning data the game records and never shows.
 **Builds on:** `2026-08-15-visual-identity-design.md` (tokens, colour order, legibility), `2026-10-07-visual-identity-second-pass-design.md` (motion grammar §4.1, effects contract §6, flicker rule §7.7, deferred list §11), `2026-08-08-juice-pass-design.md` (SFX, settings), `2026-10-24-the-lapse-design.md` (lesson, lapse, comeback, deferred list §12), and the ink flipbooks merged in wahnahbe/kanjifall#11 and wahnahbe/kanjifall#12.
 
@@ -211,7 +211,7 @@ Deferred in second-pass §11. The player has oscillator voices only.
 - [ ] The player gains a noise source, with the same guarantees as the oscillators: lazy context, silent no-op when audio is missing, mute short-circuits before any node is built.
 - [ ] Kill: a brush swish with a short digital tear under the existing pitch blip. The semitone-per-combo ramp is feedback and stays audible.
 - [ ] Miss: a low impact under the existing thunk. The lapse's Power-down voice is unchanged.
-- [ ] Wave beat: one voice for the light rising, distinct from the wave-clear arpeggio.
+- [ ] Wave beat: one voice for the light rising, distinct from the wave-clear arpeggio. **Amended 2026-12-05 (phase 3).** At effects `off` there is no wave beat, so no voice for it either: a sound with no picture is the reverse this requirement rules out.
 - [ ] Wrong answer (R12), cross-cut (R8) and relit stroke (R10) reuse or extend existing voices; no moment is left with a visual and no sound, or the reverse.
 - [ ] No audio files. Each voice is at most about 700 ms.
 
@@ -324,22 +324,22 @@ This is a local, single-player game with no telemetry, so the measures are gates
 | Q2 | Amend the flash rule to allow the glitch at `full`, or tone the glitch down to fit it? | **Amend the rule; keep `reduced` strict.** | Owner, 2026-12-05 | R4 |
 | Q3 | Retire the old hairline slash everywhere, or keep it as the `reduced` kill? | **Retire it everywhere;** R1's calm stroke takes its place at `reduced`. | Owner, 2026-12-05 | R9 |
 | Q5 | Wrong-answer strike: on the buffer in the DOM, or on the stage above it? | **On the buffer, in the DOM.** The stage ends at the kill line, and a strike there would read as a miss. | Design, 2026-12-05 (`2026-12-05-ink-miss-design.md` §2) | R12 |
+| Q6 | Is a synthesized swish good enough, judged by ear from a mockup? | **Yes.** The voices are accepted as built (`2026-12-05-ink-sound-design.md`). The mockup was the listening page at `/scripts/audio/sfx-preview.html` and a before-and-after recording. | Owner, 2026-12-05 | R13 |
 
-Q1 to Q3 were the builder's recommendation, accepted as offered. Q5 was the design's to answer.
+Q1 to Q3 were the builder's recommendation, accepted as offered. Q5 was the design's to answer. Q6 was built first and put to the owner with the phase 3 proof.
 
 ### 9.2 Still open
 
 | # | Question | Who | Blocks |
 |---|---|---|---|
 | Q4 | Lapse floor ink: dead ink (`--color-ink-faint`) or danger red in a different shape? **Built as dead ink** on the builder's recommendation (`2026-12-05-ink-miss-design.md` §3.3); the owner confirms from the phase 2 capture. Changing it is one line. | Owner | R11 |
-| Q6 | Is a synthesized swish good enough, judged by ear from a mockup? | Owner | R13 |
 | Q7 | What is the tier mark? A seal is the obvious form, but seals are vermillion and vermillion is reserved for danger. | Owner | R14 |
 | Q8 | How long may the game-over beat hold before the results? | Owner | R16 |
 | Q9 | Pronunciation source: the browser's speech synthesis (no Japanese voice on many Linux installs) or recorded audio (size, licence)? | Owner | R20 |
 | Q10 | Does "perfect" include wrong answers, and does wave 1 count? | Owner | R17 |
 | Q11 | Reset `data/kotoba.db`? Delete `.cache/ink/` and the eight merged branches? | Owner | R6, R23 |
 
-Nothing open blocks phase 0. Q4 is the one open question of phase 2, Q6 is needed for phase 3, Q7, Q8 and Q10 for phase 4, Q9 for R20. Q11 can be answered at any time.
+Nothing open blocks phase 0. Q4 is the one open question of phase 2, built and awaiting the owner. Q7, Q8 and Q10 are needed for phase 4, Q9 for R20. Q11 can be answered at any time.
 
 ## 10. Phasing
 
