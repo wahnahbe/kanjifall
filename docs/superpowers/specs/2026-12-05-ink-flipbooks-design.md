@@ -156,4 +156,4 @@ Made in place in `2026-10-07-visual-identity-second-pass-design.md`, each marked
 
 ## 10. What this leaves
 
-Done in phase 1 (`2026-12-05-ink-kill-design.md`): slash variants (R7), combo escalation (R8), retiring the hairline slash (R9), a stroke of its own for a relit kill (R10). Done in phase 2 (`2026-12-05-ink-miss-design.md`): floor ink that tells a lapse from a lesson (R11) and the wrong answer's strike (R12). Tracked in the PRD, not here: sound (R13).
+Done in phase 1 (`2026-12-05-ink-kill-design.md`): slash variants (R7), combo escalation (R8), retiring the hairline slash (R9), a stroke of its own for a relit kill (R10). Done in phase 2 (`2026-12-05-ink-miss-design.md`): floor ink that tells a lapse from a lesson (R11) and the wrong answer's strike (R12). Done in phase 3 (`2026-12-05-ink-sound-design.md`): sound for the slash, the splash, the strike and the wave beat (R13).

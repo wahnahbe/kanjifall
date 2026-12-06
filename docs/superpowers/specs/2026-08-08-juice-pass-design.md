@@ -77,9 +77,13 @@ Seven voices, each a small pure recipe (oscillator type, frequency curve, envelo
 
 `comboPitch(combo)` is exported pure for unit tests. The player exposes exactly these voice methods plus nothing — no generic `play(name)` string API.
 
+**Amended 2026-12-05 (ink follow-through, phase 3).** The player now makes filtered noise as well as tones, under the same three guarantees, and the recipes are data in `src/audio/voices.ts`. `kill`, `miss` and `wrongSubmit` have noise under the tones in the table, which are unchanged; `waveBeat()` joins the list, with the lapse spec's `lapse()` and `relit(combo)`. See `2026-12-05-ink-sound-design.md`.
+
 ### 4.2 Wiring
 
 `attachSfx(player)` returns an event listener installed in `useEngine`'s existing `onEvent` seam — the same place `stage.playKill` is called — mapping the five game events above. The ceremony and results screens import the two React-owned voices directly. Mute/volume are read at play time from the settings store, so no re-wiring on change.
+
+**Amended 2026-12-05 (ink follow-through, phase 3).** A third voice is React-owned: `WaveStart` plays `waveBeat()` as the wave-start beat begins (ink-sound spec §3.4).
 
 ## 5. Visual effects
 
