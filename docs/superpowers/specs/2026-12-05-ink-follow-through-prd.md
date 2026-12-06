@@ -1,8 +1,8 @@
 # Ink Follow-Through — Product Requirements
 
 **Date:** 2026-12-05
-**Status:** In progress. Phase 0 (R1 to R4) landed in wahnahbe/kanjifall#13. Phase 1 (R7 to R10, R22) landed in wahnahbe/kanjifall#14; its design is `2026-12-05-ink-kill-design.md`. Phase 2 (R11, R12, R21) landed in wahnahbe/kanjifall#15; its design is `2026-12-05-ink-miss-design.md`. Phase 3 (R13) landed in wahnahbe/kanjifall#16; its design is `2026-12-05-ink-sound-design.md`. Phase 4 (R14 to R17) landed in wahnahbe/kanjifall#17; its design is `2026-12-05-ink-moments-design.md`. Phase 5's R18 landed in wahnahbe/kanjifall#18; its design is `2026-12-05-ink-learning-design.md`. R19 is built on `ink-phase-5-analytics`; its design is `2026-12-05-ink-patterns-design.md`. R20 is not started. Q1 to Q3, Q5 to Q8 and Q10 are decided (§9.1); Q4 is built as recommended and awaits the owner (§9.2); Q9 and Q11 are still open
-**Branch:** One per phase: `ink-follow-through` (phase 0, merged), `ink-phase-1-kill` (phase 1, merged), `ink-phase-2-miss` (phase 2, merged), `ink-phase-3-sound` (phase 3, merged), `ink-phase-4-moments` (phase 4, merged), `ink-phase-5-learning` (phase 5, R18, merged), `ink-phase-5-analytics` (phase 5, R19)
+**Status:** In progress. Phase 0 (R1 to R4) landed in wahnahbe/kanjifall#13. Phase 1 (R7 to R10, R22) landed in wahnahbe/kanjifall#14; its design is `2026-12-05-ink-kill-design.md`. Phase 2 (R11, R12, R21) landed in wahnahbe/kanjifall#15; its design is `2026-12-05-ink-miss-design.md`. Phase 3 (R13) landed in wahnahbe/kanjifall#16; its design is `2026-12-05-ink-sound-design.md`. Phase 4 (R14 to R17) landed in wahnahbe/kanjifall#17; its design is `2026-12-05-ink-moments-design.md`. Phase 5's R18 landed in wahnahbe/kanjifall#18; its design is `2026-12-05-ink-learning-design.md`. R19 landed in wahnahbe/kanjifall#19; its design is `2026-12-05-ink-patterns-design.md`. R20 is built on `ink-phase-5-voice`; its design is `2026-12-05-ink-voice-design.md`. Q1 to Q3 and Q5 to Q10 are decided (§9.1); Q4 is built as recommended and awaits the owner (§9.2); Q11 is still open
+**Branch:** One per phase: `ink-follow-through` (phase 0, merged), `ink-phase-1-kill` (phase 1, merged), `ink-phase-2-miss` (phase 2, merged), `ink-phase-3-sound` (phase 3, merged), `ink-phase-4-moments` (phase 4, merged), `ink-phase-5-learning` (phase 5, R18, merged), `ink-phase-5-analytics` (phase 5, R19, merged), `ink-phase-5-voice` (phase 5, R20)
 **Scope:** Everything the brushed-ink flipbooks left unfinished, in 23 requirements: conformance gaps in what shipped, a second pass on the kill and the miss, sound for the new moments, the larger moments still drawn in dots, and the learning data the game records and never shows.
 **Builds on:** `2026-08-15-visual-identity-design.md` (tokens, colour order, legibility), `2026-10-07-visual-identity-second-pass-design.md` (motion grammar §4.1, effects contract §6, flicker rule §7.7, deferred list §11), `2026-08-08-juice-pass-design.md` (SFX, settings), `2026-10-24-the-lapse-design.md` (lesson, lapse, comeback, deferred list §12), and the ink flipbooks merged in wahnahbe/kanjifall#11 and wahnahbe/kanjifall#12.
 
@@ -31,7 +31,7 @@ The cost of leaving it: a reduced-motion player gets motion they opted out of, a
 
 - **Engine rule changes.** Scoring, lives, wave pacing, the planner and the comeback queue stay as they are. Pixi, the HUD and audio remain passive consumers of engine events. R21 is the one place a design may argue otherwise, and it must say so.
 - **New colours or fonts.** Colour comes only from the tokens, in the existing order. Ink is `--color-ink`, light is `--color-system`, danger is `--color-danger`.
-- **Recorded audio.** The juice pass ruled out audio assets. R13 stays synthesized. R20 is the only requirement that may reopen this, and it is P2.
+- **Recorded audio.** The juice pass ruled out audio assets. R13 stays synthesized. R20 is the only requirement that may reopen this, and it is P2. **Amended 2026-12-06 (phase 5).** R20 reopened it, for the spoken words alone: 4,652 clips made ahead of time by a speech engine and committed (`2026-12-05-ink-voice-design.md`). Every effect is still synthesized as it plays.
 - **A scheduler.** No due dates or intervals. R18 and R19 display history; they do not change what falls.
 - **Responsive or mobile layout.** Out of scope, as before.
 - **Reopening rejected ideas.** See §4.3.
@@ -271,8 +271,8 @@ The first spec (§5.4) recorded raw signals for views it did not build.
 
 Audio pronunciation was "considered, not chosen" for the ceremony; a listening mode is listed as a possible future mode.
 
-- [ ] A design decides the source first (Q9). Nothing is built until it does.
-- [ ] Whatever is chosen works offline and sends nothing off the machine.
+- [ ] A design decides the source first (Q9). Nothing is built until it does. **Amended 2026-12-06 (phase 5).** Decided by the owner before anything was built: clips made ahead of time with Open JTalk, one per JLPT card, in `public/voice/` (11.3 MB). The owner heard a sample of twelve words before all 4,652 were made. A word is said when the ceremony shows it, when it is cleared and when it lands; never while it falls, and one voice at a time. A word a player has imported that the JLPT data does not have is not said. *Speak words* in the settings turns it off. See `2026-12-05-ink-voice-design.md`.
+- [ ] Whatever is chosen works offline and sends nothing off the machine. **Amended 2026-12-06 (phase 5).** The clips are served by the game's own server like its fonts, and nothing in the browser synthesizes speech. A clip that is missing or will not decode is silence, and play goes on.
 
 ### G. Small fixes and housekeeping
 
@@ -329,23 +329,25 @@ This is a local, single-player game with no telemetry, so the measures are gates
 | Q6 | Is a synthesized swish good enough, judged by ear from a mockup? | **Yes.** The voices are accepted as built (`2026-12-05-ink-sound-design.md`). The mockup was the listening page at `/scripts/audio/sfx-preview.html` and a before-and-after recording. | Owner, 2026-12-05 | R13 |
 | Q7 | What is the tier mark? A seal is the obvious form, but seals are vermillion and vermillion is reserved for danger. | **An ink seal:** a square seal impression beside the tier line, in the cream ink colour with the cyan fringe. Seal shape, not seal colour. | Owner, 2026-12-06 | R14 |
 | Q8 | How long may the game-over beat hold before the results? | **1200 ms,** one beat, the wave-start beat's length. A key pressed during it skips to the results. | Owner, 2026-12-06 | R16 |
+| Q9 | Pronunciation source: the browser's speech synthesis or recorded audio? | **Neither as asked: clips made ahead of time by an offline speech engine** (Open JTalk, the NIT ATR503 voice, CC BY 3.0) and committed. The browser's synthesis had no Japanese voice on this machine and can send text to a server; recorded audio for 4,652 words had no source with a licence that fits. Accepted with it: a synthetic voice, about 11 MB more in the repository, and silence for imported words the data does not have. | Owner, 2026-12-06 | R20 |
 | Q10 | Does "perfect" include wrong answers, and does wave 1 count? | **Wrong answers disqualify a wave. Wave 1 does not count:** the ensō is first earnable on wave 2. | Owner, 2026-12-06 | R17 |
 
 Two decisions of phase 5 were not numbered questions here and are recorded with it (`2026-12-05-ink-learning-design.md` §2). Both were put to the owner on 2026-12-06 with a recommendation, and both recommendations were taken: the lapse is **recorded in a new `attempts.lapse` column** (old rows count as not a lapse), and a lapse is called **`forgot`** on the missed list, with an unmarked row meaning a lesson.
 
 Two more, for R19 (`2026-12-05-ink-patterns-design.md` §2), put to the owner on 2026-12-06 the same way, and both recommendations taken: the five views go on **a second tab of the stats screen**, and each counts **the last 90 days**.
 
-Q1 to Q3 were the builder's recommendation, accepted as offered. Q5 was the design's to answer. Q6 was built first and put to the owner with the phase 3 proof. Q7, Q8 and Q10 were put to the owner before phase 4 was drawn, each with a recommendation, and each recommendation was taken.
+One more, for R20 (`2026-12-05-ink-voice-design.md` §2), put to the owner on 2026-12-06 with Q9: a word is said **at the ceremony, when it is cleared and when it lands**, not on the results list's rows, and never while it falls.
+
+Q1 to Q3 were the builder's recommendation, accepted as offered. Q5 was the design's to answer. Q6 was built first and put to the owner with the phase 3 proof. Q7, Q8 and Q10 were put to the owner before phase 4 was drawn, each with a recommendation, and each recommendation was taken. Q9 was put to the owner before R20 was drawn, with what each source would cost; the owner then heard a sample before the whole set was made.
 
 ### 9.2 Still open
 
 | # | Question | Who | Blocks |
 |---|---|---|---|
 | Q4 | Lapse floor ink: dead ink (`--color-ink-faint`) or danger red in a different shape? **Built as dead ink** on the builder's recommendation (`2026-12-05-ink-miss-design.md` §3.3); the owner confirms from the phase 2 capture. Changing it is one line. | Owner | R11 |
-| Q9 | Pronunciation source: the browser's speech synthesis (no Japanese voice on many Linux installs) or recorded audio (size, licence)? | Owner | R20 |
 | Q11 | Reset `data/kotoba.db`? Delete `.cache/ink/` and the eight merged branches? | Owner | R6, R23 |
 
-Nothing open blocks phase 0. Q4 is the one open question of phase 2, built and awaiting the owner. Q9 is needed for R20. Q11 can be answered at any time.
+Nothing open blocks phase 0. Q4 is the one open question of phase 2, built and awaiting the owner. Q11 can be answered at any time.
 
 ## 10. Phasing
 

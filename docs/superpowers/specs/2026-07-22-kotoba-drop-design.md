@@ -14,7 +14,7 @@ The game is a **reinforcement** tool. Arcade speed pressure cements half-known w
 
 - Mobile support. Desktop browser, physical keyboard required.
 - Real Windows IME input mode (composition-based typing). Romaji-to-kana only.
-- Listening mode (audio falls, type what you hear) — possible future mode.
+- Listening mode (audio falls, type what you hear) — possible future mode. **Amended 2026-12-06 (phase 5).** Still a possible future mode, and still not built. The clips it would need now exist: one per JLPT card in `public/voice/` (ink follow-through R20, `2026-12-05-ink-voice-design.md`). That spec says a word nowhere while it falls, and a listening mode would be the one place that does.
 - Cloud sync, accounts, multi-user, hosted deployment.
 - Any spaced-repetition *scheduling* — no due dates, intervals, or ease factors. Review is prioritized (weakness × staleness), never scheduled; see the tiered-vocabulary spec.
 - Grammar, reading passages, listening — the level estimate is vocab-only and labeled as such.

@@ -37,6 +37,17 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
           onChange={(e) => updateSettings({ volume: Number(e.target.value) })}
         />
       </label>
+      <label htmlFor="voice-toggle">
+        <input
+          id="voice-toggle"
+          data-testid="voice-toggle"
+          type="checkbox"
+          checked={settings.voice}
+          disabled={!settings.sound}
+          onChange={(e) => updateSettings({ voice: e.target.checked })}
+        />{' '}
+        Speak words
+      </label>
       <div className="picker-row" role="radiogroup" aria-label="Effects level">
         {(['full', 'reduced', 'off'] as const).map((level) => (
           <button

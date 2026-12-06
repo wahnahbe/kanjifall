@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sfx } from '../../audio/sfx';
+import { speech, SPEECH_WAIT_MS } from '../../audio/speech';
 import { InputBuffer } from '../../engine/InputBuffer';
 import { matchesReading } from '../../engine/matcher';
 import type { Card } from '../../engine/types';
@@ -33,6 +34,20 @@ export function AcquisitionCeremony({ cards, onIntroduced, onComplete }: Acquisi
       onComplete();
     }
   }, [done, onComplete]);
+
+  // The word is said as it is shown (PRD R20, ink-voice spec §5): its
+  // reading is already on screen, so nothing is given away. The rest of the
+  // ceremony's words are fetched now, so each is ready when its turn comes.
+  // The word stays on screen, so its clip is waited for; once the ceremony
+  // has moved on from the word, a clip still loading is not said.
+  useEffect(() => {
+    for (const next of cards) speech.warm(next);
+  }, [cards]);
+  useEffect(() => {
+    if (card === undefined) return undefined;
+    speech.speak(card, SPEECH_WAIT_MS);
+    return () => speech.forget();
+  }, [card]);
 
   const advance = useCallback(
     (cardId: string) => {

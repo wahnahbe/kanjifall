@@ -20,6 +20,7 @@
     "check": "tsc -b && oxlint && vitest run --passWithNoTests",
     "build:data": "tsx scripts/build-data.ts",
     "build:favicon": "tsx scripts/build-favicon.ts",
+    "build:voice": "tsx scripts/build-voice.ts",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

@@ -9,6 +9,10 @@ import { ENSO_ALPHA, INK_SHEETS } from '../../render/inkFlipbook';
 vi.mock('../../audio/sfx', () => ({
   sfx: { tierFanfare: vi.fn(), ceremonyChime: vi.fn() },
 }));
+vi.mock('../../audio/speech', () => ({
+  SPEECH_WAIT_MS: 4000,
+  speech: { speak: vi.fn(), warm: vi.fn(), forget: vi.fn() },
+}));
 import { InkEnso } from '../InkEnso';
 import { AcquisitionCeremony } from '../screens/AcquisitionCeremony';
 

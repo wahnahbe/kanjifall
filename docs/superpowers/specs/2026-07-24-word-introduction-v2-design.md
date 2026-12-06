@@ -20,9 +20,9 @@ Plus a fourth the user identified once those were named: **no promise of return.
 ### Non-goals
 
 - **Personal association notes** ("make it yours" in full). Typing the word once is this version's generation beat. Deferred until playtest says it isn't enough.
-- **Audio pronunciation** and the **related-words hook** — considered, not chosen.
+- **Audio pronunciation** and the **related-words hook** — considered, not chosen. **Amended 2026-12-06 (phase 5).** Audio pronunciation is now chosen and built: the ceremony says each word as it shows it (ink follow-through R20, `2026-12-05-ink-voice-design.md` §5). The related-words hook is still not.
 - **Cross-session review scheduling.** In-run recycling falls out of the budget (§3); anything smarter is an SRS conversation this project deliberately avoids (the main spec forbids rolling our own SRS).
-- **Sound for the ceremony.** CSS animation ships here; audio waits for sub-project C, which builds the audio system properly instead of bolting on a one-off player.
+- **Sound for the ceremony.** CSS animation ships here; audio waits for sub-project C, which builds the audio system properly instead of bolting on a one-off player. **Amended 2026-12-06 (phase 5).** The ceremony has had its chime since the juice pass; it now has the word spoken as well, through that same audio system.
 - The import UI, settings screen, and the leech-vs-hint-dependence product question — separate work.
 
 ## 2. Decisions log

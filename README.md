@@ -38,6 +38,11 @@ an example sentence, and you type it once before it ever falls:
   the kanji you miss most when reading, how well words survive a gap, what
   kind of wrong answers you type (typo, another word's reading, other), and
   how accuracy changes through a session and by time of day.
+- **Spoken words** — every JLPT word is said aloud when it is introduced,
+  when you clear it and when it lands, and never while it is still falling.
+  The clips are made ahead of time and stored with the game, so nothing is
+  synthesized or sent anywhere while you play. *Speak words* in Settings
+  turns the voice off and leaves the sound effects on.
 - **Custom lists** — paste a word list (e.g. exported from your SRS) and play
   it with the same ceremony + review treatment.
 - **Local-first analytics** — everything lives in one SQLite file on your
@@ -175,12 +180,53 @@ you do.
 
 ## Listening to the sound effects (optional)
 
-Every sound is synthesized when it plays: tones and filtered noise, no audio
-files. The recipes are plain data in `src/audio/voices.ts`. `npm run dev`
+Every sound effect is synthesized when it plays: tones and filtered noise, no
+audio files. (The spoken words are the one exception; see the next section.)
+The recipes are plain data in `src/audio/voices.ts`. `npm run dev`
 serves a listening page at `/scripts/audio/sfx-preview.html` with a card for
 each voice: its waveform, a button to play it, and, for the ones the ink pass
 changed, a button to hear how it was before. Change a number in a recipe and
 the page plays the new sound.
+
+## Rebuilding the voice clips (optional)
+
+The spoken words are 4,652 short Opus files in `public/voice/`, one per JLPT
+card and named by its id (11.3 MB in all, about 2.4 kB a word). They are
+committed, so you only need this if the cards change or you want a different
+voice. They are made by [Open JTalk](https://open-jtalk.sourceforge.net/), a
+Japanese speech engine that runs entirely on your machine:
+
+```bash
+sudo apt install open-jtalk open-jtalk-mecab-naist-jdic hts-voice-nitech-jp-atr503-m001 opus-tools
+```
+
+```bash
+npm run build:voice
+```
+
+It takes about a minute. For each card the engine is given the word as it is
+written, and its own account of how it read it is checked against the card's
+reading. Where the two differ (the engine reads 何時 as なんじ; the card says
+いつ), the clip is made from the kana instead. If a word still cannot be read
+the way its card reads it, the build stops. Each clip is then cut to the
+word, levelled so no word is louder than another, and encoded at 24 kbit/s.
+
+`scripts/voice/manifest.json` records how every clip was made: the text the
+engine was given, whether that was the kanji or the kana, the pitch accent it
+chose, the clip's length and its size. 702 clips are made from kana (556
+cards have no kanji; the engine reads the other 146 another way). For 50 of
+those the engine took the kana for more than one word: the sounds are right,
+and the pitch is its guess. The same inputs and the same versions of the
+tools give the same bytes.
+
+To hear a few words without touching the rest:
+
+```bash
+npm run build:voice -- --only jm-1358280,jm-1206730 --out /tmp/voice-sample
+```
+
+Words from an imported list that the bundled data does not know have no clip
+and stay silent.
 
 ## Documentation
 
@@ -197,5 +243,13 @@ pass) has its own dated spec and plan. (The docs predate the rename —
 - Example sentences: [Tatoeba](https://tatoeba.org) (CC-BY 2.0 FR).
 - JLPT level lists: [Jonathan Waller's JLPT resources](https://www.tanos.co.uk/jlpt/)
   (CC-BY), via [yomitan-jlpt-vocab](https://github.com/stephenmk/yomitan-jlpt-vocab).
+- Spoken words (`public/voice/`): synthesized with
+  [Open JTalk](https://open-jtalk.sourceforge.net/) and the NAIST Japanese
+  Dictionary (both BSD 3-clause) from the HTS voice "NIT ATR503 M001",
+  © 2003–2012 Nagoya Institute of Technology, Department of Computer Science,
+  and 2003–2008 Tokyo Institute of Technology, Interdisciplinary Graduate
+  School of Science and Engineering
+  ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)). The clips
+  are that voice, cut, levelled and re-encoded.
 
 Code is [MIT licensed](LICENSE).
