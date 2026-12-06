@@ -14,7 +14,7 @@ Four milestones built a correct game: deterministic engine, honest analytics, pa
 ### Non-goals
 
 - **Engine changes.** Zero. Every effect consumes existing `GameEvent`s or existing React-owned moments.
-- **Audio assets.** All SFX are synthesized in Web Audio at runtime — no files, no licensing, nothing to load.
+- **Audio assets.** All SFX are synthesized in Web Audio at runtime — no files, no licensing, nothing to load. **Amended 2026-12-06 (phase 5).** Still true of every effect. The spoken words are the one exception: one clip a card, made ahead of time and committed, with a licence to credit (`2026-12-05-ink-voice-design.md`). They go through the same output and obey the same sound and volume settings.
 - **Music.** A backing track is a different project; this is SFX only.
 - **Server involvement.** Settings are device preferences and live in `localStorage`; the profile row stays study data.
 - **New e2e coverage.** Audio and canvas visuals get unit tests for their pure logic plus a manual QA checklist; the keystone e2e stays untouched.

@@ -18,10 +18,10 @@ After this pass the player has a noise source, and four voices use it. A kill is
 
 ### Non-goals
 
-- **Recorded audio.** Ruled out by the juice pass and by PRD §3. Everything is synthesized.
+- **Recorded audio.** Ruled out by the juice pass and by PRD §3. Everything is synthesized. **Amended 2026-12-06 (phase 5).** Every voice in this spec still is. R20 added spoken words, which are files (`2026-12-05-ink-voice-design.md`).
 - **The lapse.** Its Power-down voice is unchanged (R13). So are wave clear, game over, the ceremony's chime and the tier fanfare.
 - **New settings.** Sound and volume govern all of it, as before.
-- **Music, ambience, pronunciation.** R20 is its own project.
+- **Music, ambience, pronunciation.** R20 is its own project. **Amended 2026-12-06 (phase 5).** R20 is built: `2026-12-05-ink-voice-design.md`.
 - **A voice for the ceremony's ensō.** The chime is its sound and it has one.
 
 ## 2. Decisions log
@@ -195,6 +195,8 @@ Peaks of voices started on the same frame. "Now" is the highest of the three sam
 Two voices that are the same add exactly, tones and noise alike, which is why two misses are the hard case. Up to two, nothing reaches full scale at any volume, and there is no limiter. **Three lessons landing on one frame would clip** at a volume above 0.7 (0.85 at 48 kHz), where before this pass they did not. That is the end of the run, with the game-over voice over it; it is noted, not guarded (§10).
 
 Every recipe's layers also sum to under 1 if all of them peaked at once (a unit test); the miss is the closest, at 0.88.
+
+**Amended 2026-12-06 (phase 5).** A spoken word can now sound on the same frame as any of these (R20). It has a gain of its own, 0.8, set so that the worst of the 4,652 words over the effects of its own moment, or over a kill, a miss and a lapse together, stays under full scale at any volume; the lowest limit measured was 0.829. Three misses on one frame still clip, with or without a word. The table is `2026-12-05-ink-voice-design.md` §6.
 
 ### 5.4 The click that was found
 
