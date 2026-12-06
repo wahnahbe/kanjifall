@@ -38,7 +38,7 @@ export interface VisualParams {
   swellAlpha: number;
   /** Miss impact glow, 0..1 (§4.3). */
   impactAlpha: number;
-  /** Ink flipbooks: kill burst, floor impact, ceremony bloom, 0..1. */
+  /** Ink flipbooks: kill slash, floor impact, ceremony enso, 0..1. */
   inkAlpha: number;
   /** Miss screen-shake jitter, px (§4.3). */
   shakePx: number;
