@@ -166,6 +166,11 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
    hud-wave-bleed); at effects off it simply appears in its slot. */
 .hud-wave-bleed { transition: opacity var(--duration-bleed) var(--ease-ink); }
 .hud-wave-hidden { opacity: 0; }
+/* Ink-miss spec §5: the header is never drawn over a word. It leaves at
+   once (no transition out, so the two are not on screen together) and comes
+   back by the rule above: bled in where forms bleed, at once at effects off.
+   Set by headerDuck.ts, straight on the element. */
+.hud-wave[data-ducked] { opacity: 0; transition: none; }
 .wave-start {
   position: absolute; inset: 0 0 var(--size-machine-band) 0; z-index: 2; pointer-events: none;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2);
@@ -415,6 +420,27 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   display: flex; align-items: center; gap: var(--space-3);
   border: 1px solid transparent; position: relative; background: var(--color-surface);
   padding: var(--space-2) var(--space-5);
+}
+/* Ink-miss spec §4: a wrong answer. The frame is state, at every effects
+   level: the same brush mask as the buffer's own frame, in danger, held for
+   one step and then gone (steps(1, end): it never fades, so it is one event
+   and not a flicker). The strike is decoration, one flipbook cell laid under
+   the kana (z-index -1, inside the buffer's own stacking context) so what is
+   typed next is never covered. Both are out of flow: nothing moves. */
+.hud-buffer { isolation: isolate; }
+.hud-buffer-reject {
+  position: absolute; inset: -1px; pointer-events: none; opacity: 0;
+  background-color: var(--color-danger);
+  -webkit-mask: var(--brush-frame-tall) center / 100% 100% no-repeat;
+  mask: var(--brush-frame-tall) center / 100% 100% no-repeat;
+  animation: buffer-reject var(--duration-base) steps(1, end);
+}
+@keyframes buffer-reject { from { opacity: 1; } to { opacity: 0; } }
+.hud-buffer-strike {
+  position: absolute; left: 50%; top: 50%; z-index: -1;
+  width: calc(var(--size-word-play) * var(--strike-width-ratio)); height: auto; aspect-ratio: 4 / 1;
+  transform: translate(-50%, -50%);
+  opacity: var(--ink-alpha, 0); pointer-events: none;
 }
 .hud-buffer-tick {
   font-family: var(--font-mono); font-size: calc(var(--text-2xs) * var(--hud-scale));

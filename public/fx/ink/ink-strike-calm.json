@@ -1,0 +1,96 @@
+{
+  "frames": {
+    "ink-strike-calm-00": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "ink-strike-calm-01": {
+      "frame": {
+        "x": 0,
+        "y": 64,
+        "w": 256,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "ink-strike-calm-02": {
+      "frame": {
+        "x": 0,
+        "y": 128,
+        "w": 256,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 64
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    }
+  },
+  "animations": {
+    "ink-strike-calm": [
+      "ink-strike-calm-00",
+      "ink-strike-calm-01",
+      "ink-strike-calm-02"
+    ]
+  },
+  "meta": {
+    "app": "scripts/blender/ink_flipbooks.py",
+    "image": "ink-strike-calm.webp",
+    "format": "RGBA8888",
+    "size": {
+      "w": 256,
+      "h": 192
+    },
+    "scale": "1",
+    "fps": 50,
+    "frameCount": 3,
+    "endsEmpty": false
+  }
+}

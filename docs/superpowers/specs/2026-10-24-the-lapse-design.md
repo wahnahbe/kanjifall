@@ -151,7 +151,7 @@ On `wordMissed` with `lapse: true`, in order:
 
 1. **The light goes out.** The word's sprite lingers at the floor for three snap steps (`MOTION.snapMs` × 3): white core and halo off, on, off, ending as `dark` (dim ink, no halo). Today the dead word's sprite is swept by the next `sync()`; the builder keeps it for the flicker (the same lingering `PixiStage` already does for `fx`). `reduced`: no flicker, the light simply goes out. `off`: the word vanishes as today.
 2. **The reveal.** A new reveal layout, `revealLayout(card, light)` in a pure helper: the reading (`card.kana[0]`) at 0.75 × `wordPx` in `--color-ink-faint` on the existing 2px vermillion underline; the kanji (`card.kanji`, omitted for kana-only cards) at `HINT_SIZE_RATIO` × `wordPx` above it in `--color-ink-faint`; and the micro-label `you had this` in `--color-danger`, Chakra Petch, `--tracking-label`, below the underline. Same 1600ms life and fade as today's reveal; same position. The reveal is state and plays at every effects level.
-3. **The rest is today's miss**: vermillion splash, impact glow, deadline flicker, 2px jolt, pip to 16%, all under their existing effects gates.
+3. **The rest is today's miss**: vermillion splash, impact glow, deadline flicker, 2px jolt, pip to 16%, all under their existing effects gates. **Amended 2026-12-05 (ink follow-through, phase 2).** Not the splash any more. A lapse, and a dark word dropped again, leave a dab of dead ink and a thread climbing off it, with no neon fringe and no droplets: `2026-12-05-ink-miss-design.md` §3. The glow, the flicker, the jolt and the pip are still the same for every miss.
 
 A **lesson** (`lapse: false`, `light: 'plain'`) is unchanged in every detail.
 

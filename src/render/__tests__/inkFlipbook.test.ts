@@ -5,10 +5,11 @@ import { MOTION } from '../../design/motion';
 import {
   CROSS_CUT_ALPHA_RATIO, ENSO_ALPHA, FLOOR_INK_ALPHA, INK_CALM_SHEETS, INK_FRINGE_ALPHA_RATIO,
   INK_LIFE_MS, INK_SHEETS, inkCalmFrame, inkCellOrigin, inkFrameIndex, inkSheet, isComboStep, nextSlashClip,
-  relitInkWidthPx, SLASH_CLIPS, SLASH_INK_ALPHA, slashInkWidthPx, type InkClip, type InkStyle, type SlashClip,
+  relitInkWidthPx, SLASH_CLIPS, SLASH_INK_ALPHA, slashInkWidthPx, SNUFF_INK_ALPHA, SNUFF_INK_WIDTH_RATIO,
+  FLOOR_INK_WIDTH_RATIO, STRIKE_ALPHA, STRIKE_WIDTH_RATIO, type InkClip, type InkStyle, type SlashClip,
 } from '../inkFlipbook';
 
-const CLIPS: readonly InkClip[] = ['slash', 'slash-2', 'slash-3', 'slash-4', 'relit', 'floor', 'enso'];
+const CLIPS: readonly InkClip[] = ['slash', 'slash-2', 'slash-3', 'slash-4', 'relit', 'floor', 'snuff', 'strike', 'enso'];
 const SHEETS: readonly (readonly [InkClip, InkStyle])[] = CLIPS.flatMap(
   (clip) => [[clip, 'glitch'], [clip, 'calm']] as const,
 );
@@ -202,15 +203,51 @@ describe('relitInkWidthPx', () => {
   });
 });
 
+describe('the snuffed light (ink-miss spec §3)', () => {
+  it('is a different outline from the floor impact: as tall as it is wide, where the splash is wide and low', () => {
+    expect(INK_SHEETS.snuff.cellH / INK_SHEETS.snuff.cellW).toBe(1);
+    expect(INK_SHEETS.floor.cellH / INK_SHEETS.floor.cellW).toBeLessThan(0.5);
+  });
+  it('is drawn at the floor impact\'s scale, so a brush is the same width in both', () => {
+    const floorPxPerCellPx = FLOOR_INK_WIDTH_RATIO / INK_SHEETS.floor.cellW;
+    expect(SNUFF_INK_WIDTH_RATIO / INK_SHEETS.snuff.cellW).toBeCloseTo(floorPxPerCellPx, 10);
+  });
+  it('lasts as long as the splash it stands in for', () => {
+    expect(INK_LIFE_MS.snuff).toBe(INK_LIFE_MS.floor);
+    expect(INK_SHEETS.snuff.frames).toBe(INK_SHEETS.floor.frames);
+  });
+  it('sits under the reveal drawn over it, which is the same dead ink', () => {
+    expect(SNUFF_INK_ALPHA).toBeLessThan(FLOOR_INK_ALPHA);
+  });
+});
+
+describe('the wrong-answer strike (ink-miss spec §4)', () => {
+  it('is the shortest clip there is: over in one ordinary step', () => {
+    expect(INK_LIFE_MS.strike).toBe(MOTION.baseMs);
+    for (const life of Object.values(INK_LIFE_MS)) expect(INK_LIFE_MS.strike).toBeLessThanOrEqual(life);
+  });
+  it('is the smallest cell there is, and index.css stretches the canvas at its 4:1', () => {
+    expect(INK_SHEETS.strike.cellW / INK_SHEETS.strike.cellH).toBe(4);
+    const area = (clip: InkClip): number => INK_SHEETS[clip].cellW * INK_SHEETS[clip].cellH;
+    for (const clip of CLIPS) expect(area('strike')).toBeLessThanOrEqual(area(clip));
+  });
+  it('is quieter than a miss: narrower than the floor impact and no stronger', () => {
+    expect(STRIKE_WIDTH_RATIO).toBeLessThan(FLOOR_INK_WIDTH_RATIO);
+    expect(STRIKE_ALPHA).toBeLessThan(FLOOR_INK_ALPHA);
+  });
+});
+
 describe('ink clip tuning', () => {
   it('plays each clip on an existing duration token', () => {
     expect(INK_LIFE_MS).toEqual({
       slash: MOTION.burstMs, 'slash-2': MOTION.burstMs, 'slash-3': MOTION.burstMs, 'slash-4': MOTION.burstMs,
-      relit: MOTION.burstMs, floor: MOTION.slowMs, enso: MOTION.lingerMs,
+      relit: MOTION.burstMs, floor: MOTION.slowMs, snuff: MOTION.slowMs, strike: MOTION.baseMs, enso: MOTION.lingerMs,
     });
   });
   it('keeps every ink below full strength: words stay the brightest thing on the field', () => {
-    for (const alpha of [SLASH_INK_ALPHA, FLOOR_INK_ALPHA, ENSO_ALPHA, INK_FRINGE_ALPHA_RATIO, CROSS_CUT_ALPHA_RATIO]) {
+    for (const alpha of [
+      SLASH_INK_ALPHA, FLOOR_INK_ALPHA, SNUFF_INK_ALPHA, STRIKE_ALPHA, ENSO_ALPHA, INK_FRINGE_ALPHA_RATIO, CROSS_CUT_ALPHA_RATIO,
+    ]) {
       expect(alpha).toBeGreaterThan(0);
       expect(alpha).toBeLessThan(1);
     }

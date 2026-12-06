@@ -137,16 +137,17 @@ The ink is drawn in [Blender](https://www.blender.org) (5.3), bristle by
 bristle in Grease Pencil, and committed as sprite sheets in
 `public/fx/ink/`: the slashes that cut a word down (four of them, so two
 kills in a row never look the same), the rising stroke for a word won back,
-the burst where a missed word hits the floor, and the enso brushed around a
-new word. Each one glitches apart. You only need this to change how the ink
-looks:
+the burst where a missed word hits the floor, the thread of dead ink where
+a word you knew goes out, the scratch across a wrong answer, and the enso
+brushed around a new word. Each one glitches apart. You only need this to
+change how the ink looks:
 
 ```bash
 blender -b --factory-startup --python scripts/blender/ink_flipbooks.py -- --clip slash --quality final
 ```
 
 Run it once per clip (`slash`, `slash-2`, `slash-3`, `slash-4`, `relit`,
-`floor`, `enso`); each takes under a minute. Each clip also has a calm
+`floor`, `snuff`, `strike`, `enso`); each takes under a minute. Each clip also has a calm
 version (`slash-calm`, `slash-2-calm`, ..., `enso-calm`): the same stroke
 with nothing torn, which is what plays when effects are set to "reduced".
 Render it too whenever you change a clip's strokes, so the two stay the same

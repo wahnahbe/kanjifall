@@ -12,6 +12,8 @@ into stair-steps and scan bars.
   slash  one stroke cut across a word                         (kill)
   relit  a rising stroke, pressed low and lifted to a point   (kill of a dark word)
   floor  a streak slammed into the floor, swept out both ways (miss)
+  snuff  a dab pressed on the floor and a thread climbing off (miss of a lit or dark word)
+  strike a short dry scratch                                  (wrong answer)
   enso   a circle brushed around a new word                   (ceremony)
 
 The kill has four slashes (`slash`, `slash-2` ... `slash-4`): the same kind
@@ -211,6 +213,77 @@ def floor_clip():
     )
 
 
+def snuff_clip():
+    """A word that was lit, or had already gone dark, hitting the floor:
+    nothing splashes. The brush is pressed flat where the light was, and
+    one thread of ink climbs off it and wavers, running dry as it goes, the
+    way smoke leaves a wick. It is narrow and tall where the floor impact is
+    wide and low, so the two are told apart by their outline alone. It is
+    drawn slowly, ticks once as the light goes and once more, and then
+    dries back from the top instead of breaking up. The cell's bottom edge
+    is the floor, so nothing may be drawn below y = 0."""
+
+    def dab(u):  # the press: short, flat, left to right
+        centre = np.stack([-0.2 + 0.4 * u, 0.06 + 0.012 * np.sin(u * 3.0)], axis=1)
+        return (centre, *along_path(centre))
+
+    def thread(u):  # straight off the dab, swaying wider the higher it gets
+        sway = (0.02 + 0.17 * np.clip(u, 0, None)) * np.sin(u * 7.6 + 0.5)
+        centre = np.stack([0.01 + 0.08 * u + sway, 0.09 + 1.46 * u], axis=1)
+        return (centre, *along_path(centre))
+
+    frames = 24
+    return dict(
+        units=(2.0, 2.0), bottom=0.0, seed=23, frames=frames, hold=2, floor=0.0,
+        glitch=(0.0, 0.0, 0.35, 0.6, 0.15, 0.04, 0.04, 0.04, 0.06, 0.08, 0.4, 0.6,
+                0.2, 0.12, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.0),
+        erode=ramp(frames, 9, 0.02, 0.95, 2.6),
+        snap=ramp(frames, 16, 0.012, 0.07, 1.2),
+        strokes=[
+            dict(path=dab, half_width=0.07, taper=0.5, dry_from=0.4, dry_run=0.4,
+                 bristles=60, points=70, flecks=3, grain=0.4 / 2.9,
+                 start=0, heads=(0.55, 1.0)),
+            # Thin, and dry from a third of the way up: it ends in separate hairs.
+            dict(path=thread, half_width=0.042, taper=0.72, dry_from=0.3, dry_run=0.36,
+                 bristles=40, points=180, flecks=3, grain=1.7 / 2.9,
+                 start=1, heads=(0.1, 0.22, 0.36, 0.5, 0.64, 0.78, 0.9, 1.0)),
+        ],
+    )
+
+
+def strike_clip():
+    """A wrong answer: one short scratch with a brush that is almost dry,
+    so it is a few separate hairs more than a stroke. It runs downhill where
+    every slash runs up, is drawn in two cells and is gone in eleven. The
+    smallest ink in the game, and the quietest."""
+    angle = math.radians(-6)
+    direction = np.array([math.cos(angle), math.sin(angle)])
+    normal = np.array([-direction[1], direction[0]])
+    length = 1.5
+
+    def path(u):
+        along = (u - 0.5) * length
+        side = 0.025 * (4 * u * (1 - u) - 0.6)
+        centre = along[:, None] * direction[None, :] + side[:, None] * normal[None, :]
+        centre[:, 0] -= 0.05
+        return centre, np.broadcast_to(direction, centre.shape), np.broadcast_to(normal, centre.shape)
+
+    def scatter(rng, spread):
+        x = rng.uniform(-0.8, 0.75)
+        return x, x * math.tan(angle) + rng.normal(0, spread * 0.5)
+
+    return dict(
+        units=(2.0, 0.5), bottom=-0.25, seed=37, frames=11, hold=2,
+        glitch=(0.0, 0.0, 0.3, 0.9, 0.5, 0.15, 0.5, 0.8, 1.0, 1.0, 1.0),
+        erode=(0.0, 0.0, 0.0, 0.0, 0.05, 0.12, 0.22, 0.36, 0.55, 0.75, 0.95),
+        snap=(0.0,) * 6 + (0.012, 0.02, 0.03, 0.04, 0.05),
+        scatter=scatter,
+        strokes=[dict(path=path, half_width=0.085, taper=0.3, dry_from=0.0, dry_run=0.5,
+                      bristles=18, points=110, flecks=5, grain=length / 2.9,
+                      start=0, heads=(0.45, 1.0))],
+    )
+
+
 def enso_clip():
     """An enso: the circle drawn in one breath, here around a new word. It
     is left open, as they are, with the frayed tail reaching for the start.
@@ -271,6 +344,8 @@ GLITCH_CLIPS = {
                              half_width=0.2, taper=0.6, dry_from=0.04, dry_run=0.66),
     "relit": relit_clip,
     "floor": floor_clip,
+    "snuff": snuff_clip,
+    "strike": strike_clip,
     "enso": enso_clip,
 }
 CLIPS = {**GLITCH_CLIPS, **{f"{name}-calm": calm(make) for name, make in GLITCH_CLIPS.items()}}

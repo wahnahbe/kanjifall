@@ -1,6 +1,9 @@
+import { useEffect, useState } from 'react';
 import { visualParams } from '../../design/visualParams';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import { useSettings } from '../useSettings';
+import { warmInkCanvas } from '../inkCanvas';
+import { BufferReject } from './BufferReject';
 import { pipStates } from './pips';
 
 export function Hud({ snapshot, waveLabelHidden = false, lastWon = null }: { snapshot: EngineSnapshot; waveLabelHidden?: boolean; lastWon?: Card | null }) {
@@ -10,6 +13,24 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null }: { sna
   // matching every other effects-driven surface in the HUD/playfield.
   const { effects } = useSettings();
   const glowFull = effects === 'full';
+  // Ink-miss spec §4: a wrong answer is shown on the buffer. Counted here,
+  // not read off the snapshot's total, so only a rejection that happens
+  // while this HUD is on screen plays: a HUD mounted into a run that already
+  // has wrong answers shows nothing, and a new run (the total back at 0) is
+  // not a rejection. Adjusted during render, so the cue is in the same
+  // commit as the cleared buffer.
+  const [seenWrong, setSeenWrong] = useState(snapshot.wrongSubmits);
+  const [rejections, setRejections] = useState(0);
+  if (snapshot.wrongSubmits !== seenWrong) {
+    setSeenWrong(snapshot.wrongSubmits);
+    if (snapshot.wrongSubmits > seenWrong) setRejections(rejections + 1);
+  }
+  // The strike's sheet is decoded ahead of the first wrong answer, so that
+  // one is not the only one without its ink.
+  const { inkAlpha, inkGlitch } = visualParams(effects);
+  useEffect(() => {
+    if (inkAlpha > 0) warmInkCanvas('strike', inkGlitch === 1 ? 'glitch' : 'calm');
+  }, [inkAlpha, inkGlitch]);
   // Second-pass spec §4.5 / §6: the wave label bleeds in when the beat hands
   // over to it, except at effects off, where it simply appears in its slot.
   const waveClass = ['hud-wave', waveLabelHidden ? 'hud-wave-hidden' : '', visualParams(effects).bleed === 1 ? 'hud-wave-bleed' : '']
@@ -58,6 +79,7 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null }: { sna
           <span className="hud-buffer-tick">IN</span>
           <span className="hud-buffer-kana">{snapshot.bufferKana || ' '}</span>
           <span className="hud-buffer-caret" aria-hidden="true" />
+          {rejections > 0 && <BufferReject key={rejections} />}
         </div>
         <span key={`g${snapshot.kills}`} className={flankClass('gloss')} data-testid="flank-gloss">{lastWon?.gloss ?? ''}</span>
       </div>
