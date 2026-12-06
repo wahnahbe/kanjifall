@@ -1,14 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { sfx } from '../../audio/sfx';
-import { cssHex, PALETTE } from '../../design/palette';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import type { RevengePoolEntry } from '../../revengePool';
+import { TierSeal } from '../TierSeal';
 import { useSettings } from '../useSettings';
-
-/** Spec §3.1: confetti draws from ink/cyan/accent only — the three colours the identity keeps, not
- *  a bespoke pink/blue/amber mix (and not the retired kill-green that mix used to include). Sourced
- *  from PALETTE rather than retyped as literals so this can't drift from tokens.css. */
-const CONFETTI_COLORS = [cssHex(PALETTE.ink), cssHex(PALETTE.system), cssHex(PALETTE.accent)];
 
 interface ResultsScreenProps {
   snapshot: EngineSnapshot;
@@ -21,8 +16,10 @@ interface ResultsScreenProps {
    *  three drops of two words never read as three words. */
   revengePool: readonly RevengePoolEntry[];
   /** Plain line naming the tier this run advanced, or null (tiered spec
-   *  §5.4). The celebration (banner/confetti/fanfare) built around it is
-   *  juice-pass spec §6. */
+   *  §5.4). The line is state and renders at every effects level. The
+   *  celebration round it is the fanfare (juice-pass spec §6) and an ink seal
+   *  stamped beside the line (ink-moments spec §3), which replaced the juice
+   *  pass's banner pop and confetti dots. */
   tierAdvance: string | null;
   onRevenge: (pool: Card[]) => void;
   onPlayAgain: () => void;
@@ -59,22 +56,8 @@ export function ResultsScreen({
       </p>
       {tierAdvance !== null && settings.effects !== 'off' && (
         <div className="tier-celebration" data-testid="tier-celebration">
-          <p className="tier-advance tier-banner" data-testid="tier-advance">{tierAdvance}</p>
-          {settings.effects === 'full' && (
-            <div className="confetti" data-testid="confetti" aria-hidden="true">
-              {Array.from({ length: 24 }, (_, i) => (
-                <span
-                  key={i}
-                  className="confetti-dot"
-                  style={{
-                    left: `${(i * 41) % 100}%`,
-                    animationDelay: `${(i % 8) * 90}ms`,
-                    backgroundColor: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
-                  }}
-                />
-              ))}
-            </div>
-          )}
+          <TierSeal />
+          <p className="tier-advance" data-testid="tier-advance">{tierAdvance}</p>
         </div>
       )}
       {tierAdvance !== null && settings.effects === 'off' && (

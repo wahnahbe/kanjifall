@@ -36,7 +36,9 @@ export interface VisualParams {
   swellAlpha: number;
   /** Miss impact glow, 0..1 (§4.3). */
   impactAlpha: number;
-  /** Ink flipbooks: kill strokes, floor impact, ceremony enso, 0..1. */
+  /** Ink flipbooks: kill strokes, floor impact, ceremony enso, and the
+   *  bigger moments (wave clear, game-over beat, perfect wave, tier seal),
+   *  0..1. At 0 the game-over beat is not held either. */
   inkAlpha: number;
   /** 1 = the ink flipbooks glitch apart and carry their neon fringe; 0 = the
    *  calm stroke: drawn, held and faded, nothing torn. The glitch is the one
@@ -46,8 +48,8 @@ export interface VisualParams {
   /** 1 = a kill may pop a label over the word (`×N!`, `relit`); 0 = none.
    *  The combo itself is state and stays in the HUD at every level. */
   killFlash: 0 | 1;
-  /** Share of a burst's particles that fly (kill droplets, miss splash,
-   *  wave-clear confetti), 0..1. Counts round up. */
+  /** Share of a burst's particles that fly (kill droplets, miss splash),
+   *  0..1. Counts round up. */
   particleScale: number;
   /** 1 = the stage blooms (juice-pass spec §5.2); 0 = no bloom filter. */
   bloom: 0 | 1;

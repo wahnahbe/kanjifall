@@ -7,6 +7,7 @@ import { PixiStage } from '../render/PixiStage';
 import { attachSfx } from '../audio/attachSfx';
 import { sfx } from '../audio/sfx';
 import { createHeaderDuck } from './hud/headerDuck';
+import { createPerfectWaveTracker } from './perfectWave';
 
 const playSfx = attachSfx(sfx);
 
@@ -54,6 +55,7 @@ export function useEngine() {
   const [runId, setRunId] = useState(0);
   const [introCards, setIntroCards] = useState<Card[]>([]);
   const [lastWon, setLastWon] = useState<Card | null>(null);
+  const [perfectWave, setPerfectWave] = useState<number | null>(null);
 
   // Snapshot store: replaced on engine events only (words render via Pixi, not React).
   const snapshotRef = useRef<EngineSnapshot>(IDLE_SNAPSHOT);
@@ -77,6 +79,7 @@ export function useEngine() {
     onRunEventRef.current = opts.onEvent;
     setIntroCards([]);
     setLastWon(null);
+    setPerfectWave(null);
     setRunId((n) => n + 1);
   }, []);
 
@@ -93,6 +96,7 @@ export function useEngine() {
     let rafId = 0;
     let disposed = false;
     const headerDuck = createHeaderDuck(host);
+    const trackPerfectWave = createPerfectWaveTracker();
 
     const publish = () => {
       snapshotRef.current = engine.getSnapshot(); // new object → useSyncExternalStore re-renders
@@ -103,6 +107,11 @@ export function useEngine() {
       if (event.type === 'wordKilled') stage?.playKill(event.word, event.combo);
       if (event.type === 'wordMissed') stage?.playMiss(event.word);
       if (event.type === 'waveCleared') stage?.playWaveClear();
+      // The run's last beat (ink-moments spec §5). A lost run's gameOver
+      // follows its last miss in the same step, so both play on one frame.
+      if (event.type === 'gameOver') stage?.playRunEnd(engine.getSnapshot().cleared);
+      const perfect = trackPerfectWave(event);
+      if (perfect !== undefined) setPerfectWave(perfect);
       if (event.type === 'waveStarting') setIntroCards(event.newCards);
       if (event.type === 'wordKilled') setLastWon(event.word.card);
       if (event.type === 'waveStarting' || event.type === 'gameOver') setLastWon(null);
@@ -157,6 +166,8 @@ export function useEngine() {
     PixiStage.create(host).then((created) => {
       if (disposed) return created.destroy();
       stage = created;
+      // Only a capped run can end cleared, and only that ending needs the enso.
+      if (engine.getSnapshot().maxWaves > 0) stage.warmRunCleared();
       engine.start();
       publish();
       rafId = requestAnimationFrame(loop);
@@ -172,5 +183,5 @@ export function useEngine() {
     };
   }, [runId]);
 
-  return { snapshot, hostRef, start, resume, introCards, lastWon };
+  return { snapshot, hostRef, start, resume, introCards, lastWon, perfectWave };
 }

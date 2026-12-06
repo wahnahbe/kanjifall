@@ -15,8 +15,6 @@ const KILL_CAST_COLOR = mixColor(PALETTE.ink, PALETTE.system, 0.35);
 const MISS_COLOR = PALETTE.danger;
 const SPLASH_BASE = 7;
 const SPLASH_UPWARD_BIAS = 220; // rises, then gravity (240px/s²) brings it back within --duration-burst
-const CONFETTI_PALETTE = [PALETTE.ink, PALETTE.system, PALETTE.accent];
-const CONFETTI_BASE = 40;
 
 /** Read at each burst, so a settings change applies to the next one. */
 function particleScale(): number {
@@ -52,17 +50,6 @@ export class Particles {
   splash(x: number, y: number): void {
     const count = burstCount(particleScale(), SPLASH_BASE);
     spawnBurst(this.pool, x, y, MISS_COLOR, count, Math.random, { shape: 'droplet', upwardBias: SPLASH_UPWARD_BIAS });
-  }
-
-  /** Wave-clear confetti: one particle per staggered x position across the
-   *  top edge, cycling through the palette. Dots, unchanged. */
-  confettiSweep(width: number): void {
-    const count = burstCount(particleScale(), CONFETTI_BASE);
-    for (let i = 0; i < count; i += 1) {
-      const x = ((i + 0.5) / count) * width;
-      const color = CONFETTI_PALETTE[i % CONFETTI_PALETTE.length];
-      spawnBurst(this.pool, x, 0, color, 1, Math.random);
-    }
   }
 
   /** Per-frame: advance the sim, then fully redraw from the live pool. */

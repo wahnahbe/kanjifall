@@ -138,8 +138,11 @@ bristle in Grease Pencil, and committed as sprite sheets in
 `public/fx/ink/`: the slashes that cut a word down (four of them, so two
 kills in a row never look the same), the rising stroke for a word won back,
 the burst where a missed word hits the floor, the thread of dead ink where
-a word you knew goes out, the scratch across a wrong answer, and the enso
-brushed around a new word. Each one glitches apart. You only need this to
+a word you knew goes out, the scratch across a wrong answer, the enso
+brushed around a new word (and beside the wave number after a perfect wave,
+and across the field when a revenge round is cleared), the long stroke that
+closes a wave and ends a run, and the seal pressed beside a cleared tier.
+Each one glitches apart, except the seal, which stays. You only need this to
 change how the ink looks:
 
 ```bash
@@ -147,8 +150,8 @@ blender -b --factory-startup --python scripts/blender/ink_flipbooks.py -- --clip
 ```
 
 Run it once per clip (`slash`, `slash-2`, `slash-3`, `slash-4`, `relit`,
-`floor`, `snuff`, `strike`, `enso`); each takes under a minute. Each clip also has a calm
-version (`slash-calm`, `slash-2-calm`, ..., `enso-calm`): the same stroke
+`floor`, `snuff`, `strike`, `enso`, `sweep`, `seal`); each takes under a minute. Each clip also has a calm
+version (`slash-calm`, `slash-2-calm`, ..., `seal-calm`): the same stroke
 with nothing torn, which is what plays when effects are set to "reduced".
 Render it too whenever you change a clip's strokes, so the two stay the same
 stroke. Each clip carries its own seed, so a re-render gives the same ink.

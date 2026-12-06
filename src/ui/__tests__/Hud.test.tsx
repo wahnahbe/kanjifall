@@ -5,7 +5,7 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetSettingsCache, updateSettings } from '../../data/settings';
 import type { Card, EngineSnapshot } from '../../engine/types';
-import { INK_SHEETS, STRIKE_ALPHA } from '../../render/inkFlipbook';
+import { INK_SHEETS, PERFECT_ENSO_ALPHA, STRIKE_ALPHA } from '../../render/inkFlipbook';
 import { Hud } from '../hud/Hud';
 
 const snapshot: EngineSnapshot = {
@@ -261,5 +261,63 @@ describe('answer flanks (answer-flanks spec)', () => {
       expect(rule('.hud-buffer-strike')).toMatch(/z-index:\s*-1/);
       expect(rule('.hud-buffer-strike')).toMatch(/position:\s*absolute/);
     });
+  });
+});
+
+describe('Hud: a perfect wave (PRD R17, ink-moments spec §6)', () => {
+  beforeEach(() => { localStorage.clear(); resetSettingsCache(); });
+  afterEach(() => { localStorage.clear(); resetSettingsCache(); });
+
+  it('nothing marks a wave that was not perfect', () => {
+    render(<Hud snapshot={snapshot} />);
+    expect(screen.queryByTestId('wave-perfect')).toBeNull();
+    expect(screen.queryByTestId('wave-enso')).toBeNull();
+  });
+
+  it.each([['full', 'glitch', PERFECT_ENSO_ALPHA], ['reduced', 'calm', PERFECT_ENSO_ALPHA / 2]] as const)(
+    'effects=%s: the label, and the enso beside the header in the %s style',
+    (effects, style, alpha) => {
+      updateSettings({ effects });
+      render(<Hud snapshot={snapshot} perfectWave={3} />);
+      expect(screen.getByTestId('wave-perfect')).toHaveTextContent('perfect');
+      const enso = screen.getByTestId<HTMLCanvasElement>('wave-enso');
+      expect(enso.dataset.inkStyle).toBe(style);
+      expect(enso.width).toBe(INK_SHEETS.enso.cellW);
+      expect(enso.height).toBe(INK_SHEETS.enso.cellH);
+      expect(enso.getAttribute('aria-hidden')).toBe('true');
+      expect(enso.style.getPropertyValue('--ink-alpha')).toBe(String(alpha));
+      // The wave label itself is untouched.
+      expect(screen.getByTestId('wave')).toHaveTextContent(/^wave 3$/);
+    },
+  );
+
+  it('effects=off: the label alone says it; the enso is decoration', () => {
+    updateSettings({ effects: 'off' });
+    render(<Hud snapshot={snapshot} perfectWave={3} />);
+    expect(screen.getByTestId('wave-perfect')).toHaveTextContent('perfect');
+    expect(screen.queryByTestId('wave-enso')).toBeNull();
+  });
+
+  it('the mark belongs to the wave it was earned on, and goes with the header when the header is hidden', () => {
+    const { rerender } = render(<Hud snapshot={snapshot} perfectWave={3} />);
+    expect(screen.getByTestId('wave-perfect')).toBeInTheDocument();
+    // The next wave's intro hides the header, and the mark with it.
+    rerender(<Hud snapshot={{ ...snapshot, wave: 4, status: 'waveIntro' }} waveLabelHidden perfectWave={null} />);
+    expect(screen.queryByTestId('wave-perfect')).toBeNull();
+    expect(screen.queryByTestId('wave-enso')).toBeNull();
+    // A stale mark never shows on a later wave.
+    rerender(<Hud snapshot={{ ...snapshot, wave: 4 }} perfectWave={3} />);
+    expect(screen.queryByTestId('wave-perfect')).toBeNull();
+    // Nor while the header is hidden, even for the right wave.
+    rerender(<Hud snapshot={snapshot} waveLabelHidden perfectWave={3} />);
+    expect(screen.queryByTestId('wave-perfect')).toBeNull();
+  });
+
+  it('each perfect wave draws its own circle', () => {
+    updateSettings({ effects: 'full' });
+    const { rerender } = render(<Hud snapshot={snapshot} perfectWave={3} />);
+    const first = screen.getByTestId('wave-enso');
+    rerender(<Hud snapshot={{ ...snapshot, wave: 4 }} perfectWave={4} />);
+    expect(screen.getByTestId('wave-enso')).not.toBe(first);
   });
 });

@@ -2,14 +2,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MOTION } from '../../design/motion';
+import { DEFAULT_CONFIG } from '../../engine/constants';
 import {
   CROSS_CUT_ALPHA_RATIO, ENSO_ALPHA, FLOOR_INK_ALPHA, INK_CALM_SHEETS, INK_FRINGE_ALPHA_RATIO,
-  INK_LIFE_MS, INK_SHEETS, inkCalmFrame, inkCellOrigin, inkFrameIndex, inkSheet, isComboStep, nextSlashClip,
-  relitInkWidthPx, SLASH_CLIPS, SLASH_INK_ALPHA, slashInkWidthPx, SNUFF_INK_ALPHA, SNUFF_INK_WIDTH_RATIO,
+  INK_LIFE_MS, INK_SHEETS, INK_STAYS, inkCalmFrame, inkCellOrigin, inkFrameIndex, inkSheet, isComboStep, nextSlashClip,
+  PERFECT_ENSO_ALPHA, PERFECT_ENSO_LIFE_MS, relitInkWidthPx, RUN_CLEARED_INK_ALPHA, RUN_END_BEAT_MS, RUN_END_MIN_MS,
+  RUN_LOST_INK_ALPHA, SEAL_ALPHA, SLASH_CLIPS, SLASH_INK_ALPHA, slashInkWidthPx, SNUFF_INK_ALPHA, SNUFF_INK_WIDTH_RATIO,
+  SWEEP_INK_ALPHA, SWEEP_Y_RATIO, RUN_LOST_Y_RATIO,
   FLOOR_INK_WIDTH_RATIO, STRIKE_ALPHA, STRIKE_WIDTH_RATIO, type InkClip, type InkStyle, type SlashClip,
 } from '../inkFlipbook';
 
-const CLIPS: readonly InkClip[] = ['slash', 'slash-2', 'slash-3', 'slash-4', 'relit', 'floor', 'snuff', 'strike', 'enso'];
+const CLIPS: readonly InkClip[] = ['slash', 'slash-2', 'slash-3', 'slash-4', 'relit', 'floor', 'snuff', 'strike', 'enso', 'sweep', 'seal'];
 const SHEETS: readonly (readonly [InkClip, InkStyle])[] = CLIPS.flatMap(
   (clip) => [[clip, 'glitch'], [clip, 'calm']] as const,
 );
@@ -242,11 +245,13 @@ describe('ink clip tuning', () => {
     expect(INK_LIFE_MS).toEqual({
       slash: MOTION.burstMs, 'slash-2': MOTION.burstMs, 'slash-3': MOTION.burstMs, 'slash-4': MOTION.burstMs,
       relit: MOTION.burstMs, floor: MOTION.slowMs, snuff: MOTION.slowMs, strike: MOTION.baseMs, enso: MOTION.lingerMs,
+      sweep: MOTION.slowMs, seal: MOTION.burstMs,
     });
   });
   it('keeps every ink below full strength: words stay the brightest thing on the field', () => {
     for (const alpha of [
       SLASH_INK_ALPHA, FLOOR_INK_ALPHA, SNUFF_INK_ALPHA, STRIKE_ALPHA, ENSO_ALPHA, INK_FRINGE_ALPHA_RATIO, CROSS_CUT_ALPHA_RATIO,
+      SWEEP_INK_ALPHA, RUN_LOST_INK_ALPHA, RUN_CLEARED_INK_ALPHA, PERFECT_ENSO_ALPHA, SEAL_ALPHA,
     ]) {
       expect(alpha).toBeGreaterThan(0);
       expect(alpha).toBeLessThan(1);
@@ -274,8 +279,8 @@ describe.each(SHEETS)('public/fx/ink sheet parity: %s, %s', (clip, style) => {
   it('has the animation Pixi is asked for, with the declared frame count', () => {
     expect(order).toHaveLength(sheet.frames);
   });
-  it('ends the way its player expects: a glitch clip empty, a calm clip on the whole stroke', () => {
-    expect(data.meta.endsEmpty).toBe(style === 'glitch');
+  it('ends the way its player expects: a glitch clip empty, a calm clip and a mark that stays on the whole stroke', () => {
+    expect(data.meta.endsEmpty).toBe(style === 'glitch' && !INK_STAYS.has(clip));
   });
   it('was packed at its clip\'s frame rate, which is the pace the calm style is drawn at', () => {
     const glitch = JSON.parse(readFileSync(join(publicDir, INK_SHEETS[clip].json), 'utf8')) as { meta: { fps: number } };
@@ -288,5 +293,28 @@ describe.each(SHEETS)('public/fx/ink sheet parity: %s, %s', (clip, style) => {
       expect(x + sheet.cellW).toBeLessThanOrEqual(data.meta.size.w);
       expect(y + sheet.cellH).toBeLessThanOrEqual(data.meta.size.h);
     });
+  });
+});
+
+describe('the bigger moments (ink-moments spec)', () => {
+  it('only the tier seal stays; every other clip leaves', () => {
+    expect([...INK_STAYS]).toEqual(['seal']);
+  });
+  it('the wave-clear stroke is gone long before the next wave can begin', () => {
+    expect(INK_LIFE_MS.sweep).toBeLessThan(DEFAULT_CONFIG.interWaveDelayMs / 2);
+  });
+  it('the perfect wave\'s enso fits inside the pause between waves', () => {
+    expect(PERFECT_ENSO_LIFE_MS).toBeLessThan(DEFAULT_CONFIG.interWaveDelayMs);
+  });
+  it('the game-over beat is one beat (Q8), and a key can end it once the stroke has been seen', () => {
+    expect(RUN_END_BEAT_MS).toBe(MOTION.beatMs);
+    expect(RUN_END_MIN_MS).toBeGreaterThan(0);
+    expect(RUN_END_MIN_MS).toBeLessThan(RUN_END_BEAT_MS / 4);
+  });
+  it('the wave clear is drawn in the top third of the field and the lost run through its middle', () => {
+    expect(SWEEP_Y_RATIO).toBeGreaterThan(0.2);
+    expect(SWEEP_Y_RATIO).toBeLessThan(1 / 3);
+    expect(RUN_LOST_Y_RATIO).toBeGreaterThan(0.4);
+    expect(RUN_LOST_Y_RATIO).toBeLessThan(0.6);
   });
 });

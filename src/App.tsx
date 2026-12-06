@@ -170,7 +170,7 @@ export default function App() {
   // results screen; never reset — a word dropped two runs ago is still owed
   // until some run clears it. Page reload is the only reset.
   const [revengePool, setRevengePool] = useState<readonly RevengePoolEntry[]>([]);
-  const { snapshot, hostRef, start, resume, introCards, lastWon } = useEngine();
+  const { snapshot, hostRef, start, resume, introCards, lastWon, perfectWave } = useEngine();
 
   // The sole place planNotice is set, for fresh starts and both replay paths
   // alike - so it's always recomputed for what's actually happening now and
@@ -321,6 +321,7 @@ export default function App() {
         hostRef={hostRef}
         introCards={introCards}
         lastWon={lastWon}
+        perfectWave={perfectWave}
         planNotice={planNotice}
         tierAdvance={tierAdvance}
         revengePool={revengePool}

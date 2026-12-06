@@ -15,8 +15,9 @@ import { tryFlareTexture } from './flareTexture';
 import {
   CROSS_CUT_ALPHA_RATIO, FLOOR_INK_ALPHA, FLOOR_INK_WIDTH_RATIO, INK_FRINGE_ALPHA_RATIO,
   INK_FRINGE_LEAD_FRAMES, INK_FRINGE_OFFSET_RATIO, INK_LIFE_MS, INK_SHEETS, inkCalmFrame, inkFrameIndex, inkSheet,
-  isComboStep, nextSlashClip, relitInkWidthPx, SLASH_CLIPS, SLASH_INK_ALPHA, slashInkWidthPx,
-  SNUFF_INK_ALPHA, SNUFF_INK_WIDTH_RATIO,
+  isComboStep, nextSlashClip, relitInkWidthPx, RUN_CLEARED_HEIGHT_RATIO, RUN_CLEARED_INK_ALPHA, RUN_CLEARED_Y_RATIO,
+  RUN_END_BEAT_MS, RUN_LOST_INK_ALPHA, RUN_LOST_WIDTH_RATIO, RUN_LOST_Y_RATIO, SLASH_CLIPS, SLASH_INK_ALPHA, slashInkWidthPx,
+  SNUFF_INK_ALPHA, SNUFF_INK_WIDTH_RATIO, SWEEP_INK_ALPHA, SWEEP_WIDTH_RATIO, SWEEP_Y_RATIO,
   type InkClip, type SlashClip,
 } from './inkFlipbook';
 import { tryInkFrames, warmInkFrames } from './inkTextures';
@@ -33,9 +34,10 @@ interface Fx {
   update: (view: Container, t: number) => void; // t in [0,1]
 }
 
-/** The ink clips the stage plays; the ceremony's enso and the buffer's
- *  strike are the DOM's. */
-type StageInkClip = Exclude<InkClip, 'enso' | 'strike'>;
+/** The ink clips the stage plays; the buffer's strike and the tier seal are
+ *  the DOM's. The enso is both: the ceremony's and the perfect wave's are
+ *  DOM canvases, the cleared run's is drawn here. */
+type StageInkClip = Exclude<InkClip, 'strike' | 'seal'>;
 
 /** The box a word covers on the canvas, in canvas px. */
 export interface WordBox {
@@ -155,6 +157,9 @@ export class PixiStage {
   private shakeMs = 0;
   // The slash the last stroke used, so the next one is a different picture.
   private lastSlash: SlashClip | null = null;
+  // Set by warmRunCleared(): this run can end cleared, so its enso is kept
+  // warm across an effects change like the rest of the ink.
+  private wantsRunCleared = false;
   private destroyed = false;
   // Sentinel so the FIRST applyFilters() call always applies, no matter what
   // filterKinds(initial settings) happens to join to (including '' when
@@ -478,9 +483,64 @@ export class PixiStage {
     if (shakePx > 0) this.shakeMs = SHAKE_DURATION_MS;
   }
 
-  /** Brief confetti sweep across the top edge (spec §5.1). */
+  /** A wave cleared (PRD R15, ink-moments spec §4): one long stroke brushed
+   *  across the top of the field, under the HUD's top row and the run's
+   *  notice line, in ink with the neon fringe. It replaced the juice pass's confetti dots. Decoration: the
+   *  wave number in the HUD and the wave-clear voice are the state. It is
+   *  gone in INK_LIFE_MS.sweep, long before the pause between waves is over,
+   *  so it is never on the field with a word of the next wave. */
   playWaveClear(): void {
-    this.particles.confettiSweep(this.app.screen.width);
+    const { width, height } = this.app.screen;
+    const scale = (width * SWEEP_WIDTH_RATIO) / INK_SHEETS.sweep.cellW;
+    this.pushInkStroke('sweep', SWEEP_INK_ALPHA * this.params.inkAlpha, this.scale.wordPx, (ink) => {
+      ink.anchor.set(0.5);
+      ink.position.set(width / 2, height * SWEEP_Y_RATIO);
+      ink.tint = PALETTE.ink;
+      ink.scale.set(scale);
+    });
+  }
+
+  /** Loads the cleared run's enso ahead of time. Called for a capped run,
+   *  the only kind that can end cleared; every other run never pays for it. */
+  warmRunCleared(): void {
+    this.wantsRunCleared = true;
+    this.warmInk();
+  }
+
+  /** The run's last ink beat (PRD R16, ink-moments spec §5), played while
+   *  GameScreen holds the results back, over the same RUN_END_BEAT_MS.
+   *
+   *  A lost run is struck out: the wave clear's stroke, drawn the other way
+   *  through the middle of the field in vermillion. It is a line, which is
+   *  what vermillion is for, and like all ink it is behind the words still
+   *  hanging there, never laid on them.
+   *
+   *  A cleared run closes the circle: the enso, large, on an empty field, in
+   *  ink. So the two endings differ in shape, in colour and in their voice
+   *  (the game-over voice plays for a lost run only).
+   *
+   *  Decoration, gated by inkAlpha: at effects 'off' nothing plays and
+   *  nothing is held. A sheet that has not loaded costs the ink, not the beat. */
+  playRunEnd(cleared: boolean): void {
+    const { width, height } = this.app.screen;
+    const { inkAlpha } = this.params;
+    if (cleared) {
+      const scale = (height * RUN_CLEARED_HEIGHT_RATIO) / INK_SHEETS.enso.cellH;
+      this.pushInkStroke('enso', RUN_CLEARED_INK_ALPHA * inkAlpha, this.scale.wordPx, (ink) => {
+        ink.anchor.set(0.5);
+        ink.position.set(width / 2, height * RUN_CLEARED_Y_RATIO);
+        ink.tint = PALETTE.ink;
+        ink.scale.set(scale);
+      }, true, RUN_END_BEAT_MS);
+      return;
+    }
+    const scale = (width * RUN_LOST_WIDTH_RATIO) / INK_SHEETS.sweep.cellW;
+    this.pushInkStroke('sweep', RUN_LOST_INK_ALPHA * inkAlpha, this.scale.wordPx, (ink) => {
+      ink.anchor.set(0.5);
+      ink.position.set(width / 2, height * RUN_LOST_Y_RATIO);
+      ink.tint = PALETTE.danger;
+      ink.scale.set(-scale, scale); // right to left: the wave clear's stroke undone
+    }, true, RUN_END_BEAT_MS);
   }
 
   destroy(): void {
@@ -645,7 +705,8 @@ export class PixiStage {
   private warmInk(): void {
     if (this.params.inkAlpha <= 0) return;
     const style = this.params.inkGlitch === 1 ? 'glitch' : 'calm';
-    for (const clip of [...SLASH_CLIPS, 'relit', 'floor', 'snuff'] as const) warmInkFrames(inkSheet(clip, style));
+    for (const clip of [...SLASH_CLIPS, 'relit', 'floor', 'snuff', 'sweep'] as const) warmInkFrames(inkSheet(clip, style));
+    if (this.wantsRunCleared) warmInkFrames(inkSheet('enso', style));
   }
 
   /** One slash across a word: one of the four, never the one the last stroke
@@ -673,13 +734,15 @@ export class PixiStage {
    *  and then faded. `place` runs once per sprite and must not roll dice of
    *  its own. `fringe` false is ink with no light in it: the stroke alone in
    *  both styles. */
-  private pushInkStroke(clip: StageInkClip, alpha: number, wordPx: number, place: (ink: Sprite) => void, fringe = true): void {
+  private pushInkStroke(
+    clip: StageInkClip, alpha: number, wordPx: number, place: (ink: Sprite) => void, fringe = true, lifeMs = INK_LIFE_MS[clip],
+  ): void {
     if (this.params.inkGlitch === 0) {
-      this.pushCalmInk(clip, alpha, place);
+      this.pushCalmInk(clip, alpha, place, lifeMs);
       return;
     }
     if (!fringe) {
-      this.pushInk(clip, alpha, place);
+      this.pushInk(clip, alpha, place, 0, lifeMs);
       return;
     }
     const dx = (Math.random() < 0.5 ? -1 : 1) * wordPx * INK_FRINGE_OFFSET_RATIO;
@@ -688,14 +751,14 @@ export class PixiStage {
       fringe.x += dx;
       fringe.tint = PALETTE.system;
       fringe.blendMode = 'add';
-    }, INK_FRINGE_LEAD_FRAMES);
-    this.pushInk(clip, alpha, place);
+    }, INK_FRINGE_LEAD_FRAMES, lifeMs);
+    this.pushInk(clip, alpha, place, 0, lifeMs);
   }
 
   /** Plays a clip's calm style once: the stroke is drawn at the glitch clip's
    *  own pace, then its last cell holds and fades over the rest of the same
    *  life. No fringe, nothing torn. Decoration, under pushInk's rules. */
-  private pushCalmInk(clip: StageInkClip, alpha: number, place: (ink: Sprite) => void): void {
+  private pushCalmInk(clip: StageInkClip, alpha: number, place: (ink: Sprite) => void, lifeMs: number): void {
     if (alpha <= 0) return;
     const frames = tryInkFrames(inkSheet(clip, 'calm'));
     if (frames === null) return;
@@ -704,7 +767,7 @@ export class PixiStage {
     ink.zIndex = INK_Z_INDEX;
     ink.alpha = alpha;
     place(ink);
-    this.pushFx(ink, INK_LIFE_MS[clip], (_view, t) => {
+    this.pushFx(ink, lifeMs, (_view, t) => {
       const frame = inkCalmFrame(t, frames.length, clipFrames);
       ink.texture = frames[frame.index];
       ink.alpha = alpha * frame.alpha;
@@ -717,7 +780,7 @@ export class PixiStage {
    *  The frames are shared, cached textures; updateFx destroys the sprite
    *  without `texture: true`, which leaves them alone. `leadFrames` runs this
    *  copy that many frames ahead of the clock. */
-  private pushInk(clip: StageInkClip, alpha: number, place: (ink: Sprite) => void, leadFrames = 0): void {
+  private pushInk(clip: StageInkClip, alpha: number, place: (ink: Sprite) => void, leadFrames: number, lifeMs: number): void {
     if (alpha <= 0) return;
     const frames = tryInkFrames(INK_SHEETS[clip]);
     if (frames === null) return;
@@ -726,7 +789,7 @@ export class PixiStage {
     ink.zIndex = INK_Z_INDEX;
     ink.alpha = alpha;
     place(ink);
-    this.pushFx(ink, INK_LIFE_MS[clip], (_view, t) => {
+    this.pushFx(ink, lifeMs, (_view, t) => {
       ink.texture = frames[Math.min(inkFrameIndex(t, frames.length) + leadFrames, last)];
     });
   }

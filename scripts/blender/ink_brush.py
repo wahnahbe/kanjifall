@@ -1,4 +1,4 @@
-"""Brushed ink that glitches apart: the three clips, drawn in Grease Pencil.
+"""Brushed ink that glitches apart: the clips, drawn in Grease Pencil.
 
 Nothing here is simulated. A brush stroke is a bundle of bristles, each a
 Grease Pencil stroke of its own, so the ink runs dry the way a real brush
@@ -14,7 +14,9 @@ into stair-steps and scan bars.
   floor  a streak slammed into the floor, swept out both ways (miss)
   snuff  a dab pressed on the floor and a thread climbing off (miss of a lit or dark word)
   strike a short dry scratch                                  (wrong answer)
-  enso   a circle brushed around a new word                   (ceremony)
+  enso   a circle brushed around a new word                   (ceremony, perfect wave, run cleared)
+  sweep  one long level stroke                                (wave clear, run lost)
+  seal   a square seal, stamped, which stays                  (tier cleared)
 
 The kill has four slashes (`slash`, `slash-2` ... `slash-4`): the same kind
 of stroke from a different hand each time, so two kills in a row are never
@@ -315,6 +317,91 @@ def enso_clip():
     )
 
 
+def sweep_clip():
+    """One long stroke laid flat across the field: a wave cleared (in ink,
+    across the top) or a run lost (in vermillion, through the middle). It is
+    the 一 of the set: longer than anything else here and almost level, so
+    it reads as a line drawn under something, not as a cut. The brush is
+    full when it is set down and streaks dry over the last third."""
+    angle = math.radians(2.2)
+    direction = np.array([math.cos(angle), math.sin(angle)])
+    normal = np.array([-direction[1], direction[0]])
+    length = 5.8
+
+    def path(u):
+        along = (u - 0.5) * length
+        # Barely bowed, with the small hook of the brush being set down.
+        side = 0.035 * (4 * u * (1 - u) - 0.6) - 0.05 * (1 - smooth(0.0, 0.05, u))
+        centre = along[:, None] * direction[None, :] + side[:, None] * normal[None, :]
+        centre[:, 0] -= 0.3  # room past the tip for the flecks it throws
+        return centre, np.broadcast_to(direction, centre.shape), np.broadcast_to(normal, centre.shape)
+
+    def scatter(rng, spread):
+        x = rng.uniform(-3.3, 3.5)
+        return x, x * math.tan(angle) + rng.normal(0, spread * 0.6)
+
+    frames = 24
+    return dict(
+        units=(8.0, 1.0), bottom=-0.5, seed=59, frames=frames, hold=2,
+        glitch=(0.0, 0.0, 0.0, 0.1, 0.3, 0.7, 1.0, 0.9, 0.6, 0.25, 0.1, 0.15,
+                0.5, 0.8, 0.6, 0.4, 0.55, 0.7, 0.8, 0.9, 1.0, 1.0, 1.0, 1.0),
+        erode=ramp(frames, 10, 0.02, 0.95, 1.5),
+        snap=ramp(frames, 13, 0.012, 0.085, 1.2),
+        scatter=scatter,
+        strokes=[dict(path=path, half_width=0.17, taper=0.4, dry_from=0.58, dry_run=0.34,
+                      bristles=150, points=420, flecks=64,
+                      # Twice the slash's length: keep the grain of the ink the same size.
+                      grain=length / 2.9,
+                      start=0, heads=(0.14, 0.38, 0.64, 0.86, 1.0))],
+    )
+
+
+def seal_clip():
+    """A seal pressed beside the line that says a tier was cleared: a square
+    frame with 上 ("up") cut inside it. It is not drawn, it is stamped: every
+    stroke is whole in the first cell. Then it tears twice and settles, and
+    unlike every other clip it stays: its last cell is the seal, whole, and
+    nothing dries back. Its lines are carved, not brushed: blunt at both
+    ends and inked nearly all the way, with one corner worn where two of
+    them give out together. Small: it is shown at a few lines of text high."""
+    a = 0.56  # half the frame's side
+
+    def line(p0, p1):
+        p0, p1 = np.array(p0, dtype=float), np.array(p1, dtype=float)
+
+        def path(u):
+            # The whole stroke fits between its ends: no tip past the corner.
+            centre = p0[None, :] + (u / U_MAX)[:, None] * (p1 - p0)[None, :]
+            return (centre, *along_path(centre))
+        return path
+
+    def stroke(p0, p1, half_width, bristles, fray=0.12):
+        reach = float(np.linalg.norm(np.array(p1, dtype=float) - np.array(p0, dtype=float)))
+        return dict(path=line(p0, p1), half_width=half_width, taper=0.06, blunt=True, fray=fray,
+                    dry_base=0.07, dry_from=0.5, dry_run=0.16,
+                    bristles=bristles, points=max(40, int(reach * 80)), flecks=0,
+                    grain=reach / 2.9, start=0, heads=(1.0,))
+
+    frames = 14
+    return dict(
+        units=(1.5, 1.5), bottom=-0.75, seed=53, frames=frames, hold=2, stays=True,
+        glitch=(0.0, 0.0, 0.5, 1.0, 0.8, 0.4, 0.12, 0.3, 0.7, 0.4, 0.15, 0.2, 0.08, 0.0),
+        erode=(0.0,) * frames,
+        snap=(0.0, 0.0, 0.012, 0.024, 0.018, 0.012, 0.0, 0.012, 0.018, 0.012, 0.0, 0.012, 0.0, 0.0),
+        strokes=[
+            # The frame, in the order 口 is written, each side run past its corners.
+            stroke((-a, a + 0.07), (-a, -a - 0.07), 0.07, 40),
+            stroke((-a - 0.07, a), (a + 0.07, a), 0.07, 40),
+            stroke((a, a + 0.07), (a, -a - 0.05), 0.07, 40, fray=0.55),
+            stroke((-a - 0.07, -a), (a + 0.05, -a), 0.075, 42, fray=0.55),
+            # 上: the upright, the short arm to its right, the base.
+            stroke((-0.04, 0.37), (-0.04, -0.3), 0.075, 44),
+            stroke((-0.02, 0.06), (0.32, 0.06), 0.065, 38),
+            stroke((-0.36, -0.28), (0.36, -0.28), 0.08, 46),
+        ],
+    )
+
+
 def calm(make):
     """The clip with nothing torn: only the cells in which its strokes are
     drawn, and one more with every stroke whole. No glitch, no drying back,
@@ -347,6 +434,8 @@ GLITCH_CLIPS = {
     "snuff": snuff_clip,
     "strike": strike_clip,
     "enso": enso_clip,
+    "sweep": sweep_clip,
+    "seal": seal_clip,
 }
 CLIPS = {**GLITCH_CLIPS, **{f"{name}-calm": calm(make) for name, make in GLITCH_CLIPS.items()}}
 
@@ -364,7 +453,10 @@ def build_stroke(rng, spec):
     U, V = np.meshgrid(u, v)
 
     # Pressed down hard at the start, lifting off toward the tail.
-    width = spec["half_width"] * np.sqrt(smooth(0.0, 0.07, u)) * (1 - spec.get("taper", 0.52) * np.clip(u, 0, 1) ** 1.4)
+    # (A blunt stroke is not: it is cut square at the start, as a carved line is.)
+    blunt = spec.get("blunt", False)
+    press = 1.0 if blunt else np.sqrt(smooth(0.0, 0.07, u))
+    width = spec["half_width"] * press * (1 - spec.get("taper", 0.52) * np.clip(u, 0, 1) ** 1.4)
     width *= 1 + 0.1 * (noise(u * 7 * grain, 3.3) - 0.5)
     centre, tangent, normal = spec["path"](u)
     wander = 0.05 * (noise(V * 9 + 11, U * 5 * grain) - 0.5)
@@ -373,10 +465,11 @@ def build_stroke(rng, spec):
 
     # Ink reserve: broad streaks that run dry together, plus fine variation.
     ink = 0.62 * noise(V * 7 + 3, U * 3.2 * grain) + 0.38 * noise(V * 34 + 50, U * 9 * grain)
-    dry = (0.21 + spec.get("dry_run", 0.56) * smooth(spec.get("dry_from", 0.2), 1.02, U)
-           + 0.3 * np.abs(V) ** 3 + 0.9 * smooth(1.0, U_MAX, U))
+    # `fray` is how much of the tip gives out: all of it, unless the stroke says less.
+    dry = (spec.get("dry_base", 0.21) + spec.get("dry_run", 0.56) * smooth(spec.get("dry_from", 0.2), 1.02, U)
+           + 0.3 * np.abs(V) ** 3 + 0.9 * spec.get("fray", 1.0) * smooth(1.0, U_MAX, U))
     dry -= 0.16 * (1 - smooth(0.0, 0.2, U))  # the press at the start is loaded
-    start = 0.02 * rng.random(bristles)[:, None] + 0.11 * V ** 2  # a rounded heel
+    start = 0.02 * rng.random(bristles)[:, None] + (0.0 if blunt else 0.11) * V ** 2  # a rounded heel
     margin = np.where(U < start, -1.0, ink - dry)
     # Bristles do not arrive in a straight line while the stroke is drawn.
     lead = 0.07 * (noise(v * 11 + 90, 0.5) - 0.5) + 0.02 * rng.random(bristles)
@@ -420,10 +513,13 @@ def glitch_plan(clip, strokes, seed, frame):
     throw each, plus holes, scan bars and data blocks along the ink."""
     a = clip["glitch"][frame]
     rng = np.random.default_rng([seed, 1000 + frame // clip["hold"]])
+    whole = clip.get("whole") or (clip.get("stays") and a == 0 and clip["snap"][frame] == 0)
     cuts = [clip["bottom"]]
     while cuts[-1] < clip["bottom"] + clip["units"][1]:
-        # A whole clip is one band: a bristle is never cut where bands meet.
-        cuts.append(cuts[-1] + (clip["units"][1] + 1.0 if clip.get("whole") else rng.uniform(0.025, 0.2)))
+        # A whole cell is one band: a bristle is never cut where bands meet.
+        # A whole clip is whole in every cell; a clip that stays (the seal)
+        # is whole in every cell the glitch leaves alone, the held one included.
+        cuts.append(cuts[-1] + (clip["units"][1] + 1.0 if whole else rng.uniform(0.025, 0.2)))
     n = len(cuts) - 1
     big = rng.random(n) < 0.42 * a
     dx = np.where(big, rng.choice([-1, 1], n) * rng.uniform(0.12, 0.62, n) * a,
