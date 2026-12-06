@@ -1,8 +1,8 @@
 # Ink Follow-Through — Product Requirements
 
 **Date:** 2026-12-05
-**Status:** Every requirement is done; the last, R23, is on `ink-r23-housekeeping`. One question, Q4, still awaits the owner. Phase 0 (R1 to R4) landed in wahnahbe/kanjifall#13. Phase 1 (R7 to R10, R22) landed in wahnahbe/kanjifall#14; its design is `2026-12-05-ink-kill-design.md`. Phase 2 (R11, R12, R21) landed in wahnahbe/kanjifall#15; its design is `2026-12-05-ink-miss-design.md`. Phase 3 (R13) landed in wahnahbe/kanjifall#16; its design is `2026-12-05-ink-sound-design.md`. Phase 4 (R14 to R17) landed in wahnahbe/kanjifall#17; its design is `2026-12-05-ink-moments-design.md`. Phase 5's R18 landed in wahnahbe/kanjifall#18; its design is `2026-12-05-ink-learning-design.md`. R19 landed in wahnahbe/kanjifall#19; its design is `2026-12-05-ink-patterns-design.md`. R20 landed in wahnahbe/kanjifall#20; its design is `2026-12-05-ink-voice-design.md`. R5 landed in wahnahbe/kanjifall#21. R6 landed in wahnahbe/kanjifall#22: the owner chose to reset the study database and keep the old one. R23 is done on `ink-r23-housekeeping`: the fluid caches are in the trash and the eight branches are deleted. Q1 to Q3 and Q5 to Q11 are decided (§9.1); Q4 is built as recommended and awaits the owner (§9.2)
-**Branch:** One per phase: `ink-follow-through` (phase 0, merged), `ink-phase-1-kill` (phase 1, merged), `ink-phase-2-miss` (phase 2, merged), `ink-phase-3-sound` (phase 3, merged), `ink-phase-4-moments` (phase 4, merged), `ink-phase-5-learning` (phase 5, R18, merged), `ink-phase-5-analytics` (phase 5, R19, merged), `ink-phase-5-voice` (phase 5, R20, merged), `ink-r5-screenshots` (R5, merged), `ink-r6-study-db` (R6, merged), `ink-r23-housekeeping` (R23)
+**Status:** Done. Every requirement has landed and every question is decided; the last, Q4, is recorded on `ink-q4-lapse-ink`. Phase 0 (R1 to R4) landed in wahnahbe/kanjifall#13. Phase 1 (R7 to R10, R22) landed in wahnahbe/kanjifall#14; its design is `2026-12-05-ink-kill-design.md`. Phase 2 (R11, R12, R21) landed in wahnahbe/kanjifall#15; its design is `2026-12-05-ink-miss-design.md`. Phase 3 (R13) landed in wahnahbe/kanjifall#16; its design is `2026-12-05-ink-sound-design.md`. Phase 4 (R14 to R17) landed in wahnahbe/kanjifall#17; its design is `2026-12-05-ink-moments-design.md`. Phase 5's R18 landed in wahnahbe/kanjifall#18; its design is `2026-12-05-ink-learning-design.md`. R19 landed in wahnahbe/kanjifall#19; its design is `2026-12-05-ink-patterns-design.md`. R20 landed in wahnahbe/kanjifall#20; its design is `2026-12-05-ink-voice-design.md`. R5 landed in wahnahbe/kanjifall#21. R6 landed in wahnahbe/kanjifall#22: the owner chose to reset the study database and keep the old one. R23 landed in wahnahbe/kanjifall#23: the fluid caches are in the trash and the eight branches are deleted. Q1 to Q11 are decided (§9.1); the owner confirmed Q4 as built, dead ink
+**Branch:** One per phase: `ink-follow-through` (phase 0, merged), `ink-phase-1-kill` (phase 1, merged), `ink-phase-2-miss` (phase 2, merged), `ink-phase-3-sound` (phase 3, merged), `ink-phase-4-moments` (phase 4, merged), `ink-phase-5-learning` (phase 5, R18, merged), `ink-phase-5-analytics` (phase 5, R19, merged), `ink-phase-5-voice` (phase 5, R20, merged), `ink-r5-screenshots` (R5, merged), `ink-r6-study-db` (R6, merged), `ink-r23-housekeeping` (R23, merged), `ink-q4-lapse-ink` (Q4)
 **Scope:** Everything the brushed-ink flipbooks left unfinished, in 23 requirements: conformance gaps in what shipped, a second pass on the kill and the miss, sound for the new moments, the larger moments still drawn in dots, and the learning data the game records and never shows.
 **Builds on:** `2026-08-15-visual-identity-design.md` (tokens, colour order, legibility), `2026-10-07-visual-identity-second-pass-design.md` (motion grammar §4.1, effects contract §6, flicker rule §7.7, deferred list §11), `2026-08-08-juice-pass-design.md` (SFX, settings), `2026-10-24-the-lapse-design.md` (lesson, lapse, comeback, deferred list §12), and the ink flipbooks merged in wahnahbe/kanjifall#11 and wahnahbe/kanjifall#12.
 
@@ -190,7 +190,7 @@ A kill now plays a flare, the ink slash, its fringe, the old brush-stroke slash 
 All three kinds of miss get the same red burst today.
 
 - [ ] A lesson (a plain word dropped) is unchanged.
-- [ ] A lapse (a lit word dropped) and a second drop (a dark word dropped) get floor ink that reads as a light going out, not a splash. Colour depends on Q4.
+- [ ] A lapse (a lit word dropped) and a second drop (a dark word dropped) get floor ink that reads as a light going out, not a splash. Colour depends on Q4. **Amended 2026-12-06 (Q4).** Dead ink, `--color-ink-faint`, as built. The owner confirmed it from a capture of both colours beside a lesson.
 - [ ] The reveal text, the pip and the voice are state and are untouched.
 
 #### R12 · A wrong answer can be seen — P1
@@ -325,6 +325,7 @@ This is a local, single-player game with no telemetry, so the measures are gates
 | Q1 | At `reduced`, is the ink a calm stroke that fades, or absent? | **A calm stroke that fades.** | Owner, 2026-12-05 | R1 |
 | Q2 | Amend the flash rule to allow the glitch at `full`, or tone the glitch down to fit it? | **Amend the rule; keep `reduced` strict.** | Owner, 2026-12-05 | R4 |
 | Q3 | Retire the old hairline slash everywhere, or keep it as the `reduced` kill? | **Retire it everywhere;** R1's calm stroke takes its place at `reduced`. | Owner, 2026-12-05 | R9 |
+| Q4 | Lapse floor ink: dead ink (`--color-ink-faint`) or danger red in a different shape? | **Dead ink,** as built in phase 2 on the builder's recommendation (`2026-12-05-ink-miss-design.md` §3.3). No code changed. | Owner, 2026-12-06 | R11 |
 | Q5 | Wrong-answer strike: on the buffer in the DOM, or on the stage above it? | **On the buffer, in the DOM.** The stage ends at the kill line, and a strike there would read as a miss. | Design, 2026-12-05 (`2026-12-05-ink-miss-design.md` §2) | R12 |
 | Q6 | Is a synthesized swish good enough, judged by ear from a mockup? | **Yes.** The voices are accepted as built (`2026-12-05-ink-sound-design.md`). The mockup was the listening page at `/scripts/audio/sfx-preview.html` and a before-and-after recording. | Owner, 2026-12-05 | R13 |
 | Q7 | What is the tier mark? A seal is the obvious form, but seals are vermillion and vermillion is reserved for danger. | **An ink seal:** a square seal impression beside the tier line, in the cream ink colour with the cyan fringe. Seal shape, not seal colour. | Owner, 2026-12-06 | R14 |
@@ -340,15 +341,11 @@ Q11 is three questions. The first, for R6, was put to the owner on 2026-12-06 wi
 
 One more, for R20 (`2026-12-05-ink-voice-design.md` §2), put to the owner on 2026-12-06 with Q9: a word is said **at the ceremony, when it is cleared and when it lands**, not on the results list's rows, and never while it falls.
 
-Q1 to Q3 were the builder's recommendation, accepted as offered. Q5 was the design's to answer. Q6 was built first and put to the owner with the phase 3 proof. Q7, Q8 and Q10 were put to the owner before phase 4 was drawn, each with a recommendation, and each recommendation was taken. Q9 was put to the owner before R20 was drawn, with what each source would cost; the owner then heard a sample before the whole set was made.
+Q1 to Q3 were the builder's recommendation, accepted as offered. Q5 was the design's to answer. Q6 was built first and put to the owner with the phase 3 proof. Q7, Q8 and Q10 were put to the owner before phase 4 was drawn, each with a recommendation, and each recommendation was taken. Q4 was built first, as recommended, and put to the owner last, with a new capture of a lesson, the lapse as built and the same lapse in danger red side by side at `full` and `reduced`; the owner kept dead ink. Q9 was put to the owner before R20 was drawn, with what each source would cost; the owner then heard a sample before the whole set was made.
 
 ### 9.2 Still open
 
-| # | Question | Who | Blocks |
-|---|---|---|---|
-| Q4 | Lapse floor ink: dead ink (`--color-ink-faint`) or danger red in a different shape? **Built as dead ink** on the builder's recommendation (`2026-12-05-ink-miss-design.md` §3.3); the owner confirms from the phase 2 capture. Changing it is one line. | Owner | R11 |
-
-Nothing open blocks phase 0. Q4 is the one open question of phase 2, built and awaiting the owner. It is the only question left.
+Nothing. Every question is decided (§9.1).
 
 ## 10. Phasing
 

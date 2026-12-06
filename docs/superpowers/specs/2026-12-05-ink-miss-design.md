@@ -1,7 +1,7 @@
 # The Ink Miss — Design Spec
 
 **Date:** 2026-12-05
-**Status:** Implemented on `ink-phase-2-miss`. Phase 2 of `2026-12-05-ink-follow-through-prd.md`: R11 (a lapse does not look like a lesson on the floor), R12 (a wrong answer can be seen), R21 (centre-lane words do not spawn under the wave header). Q5 is decided here. Q4 is built as recommended and is the owner's to confirm (§3.3).
+**Status:** Implemented on `ink-phase-2-miss`. Phase 2 of `2026-12-05-ink-follow-through-prd.md`: R11 (a lapse does not look like a lesson on the floor), R12 (a wrong answer can be seen), R21 (centre-lane words do not spawn under the wave header). Q5 is decided here. Q4 is built as recommended and is the owner's to confirm (§3.3). **Amended 2026-12-06 (Q4).** Confirmed: dead ink.
 **Scope:** What plays when a word reaches the floor, when a wrong answer is submitted, and what the wave header does while a word passes it. Presentation only. No engine, data or server changes; the engine's seeded determinism is untouched.
 **Builds on:** `2026-12-05-ink-flipbooks-design.md` (the clips, the two styles, the pipeline) and `2026-12-05-ink-kill-design.md` (the stage's ink path), which this spec extends; `2026-10-24-the-lapse-design.md` (§6.2 the lapse on the floor) and `2026-10-07-visual-identity-second-pass-design.md` (§6 the effects contract), amended in place (§9).
 
@@ -26,7 +26,7 @@ After this pass a lesson is the splash it was. A lapse and a second drop are a l
 
 | Decision | Chosen | Rejected | Why |
 |---|---|---|---|
-| Lapse floor ink colour (PRD Q4) | Dead ink, `--color-ink-faint`: the colour the lapse reveal is already written in | Danger red in a different shape | The lapse's whole picture is the absence of light (lapse spec §3: "dark is the *absence* of light"). Red on the floor would say "danger" at the moment the game is saying "this went out". It also separates the two misses by colour **and** shape, where red would leave only shape. Built this way on the builder's recommendation; the owner confirms from the capture (§3.3) |
+| Lapse floor ink colour (PRD Q4) | Dead ink, `--color-ink-faint`: the colour the lapse reveal is already written in | Danger red in a different shape | The lapse's whole picture is the absence of light (lapse spec §3: "dark is the *absence* of light"). Red on the floor would say "danger" at the moment the game is saying "this went out". It also separates the two misses by colour **and** shape, where red would leave only shape. Built this way on the builder's recommendation; the owner confirms from the capture (§3.3). **Amended 2026-12-06 (Q4).** Confirmed by the owner |
 | The snuff's shape | A flat dab pressed on the floor and one thin thread climbing off it, wavering wider as it rises | A smaller splash; a puddle; a ring | The splash is wide and low, thrown outward. Smoke off a wick is narrow and tall, and it goes up. The two silhouettes cannot be mistaken, which is what "never by colour alone" needs |
 | The snuff's fringe | None | The system-colour fringe every other glitch clip has | The fringe is the neon: light. This is the one clip about the light having gone. The ink still tears; nothing glows where it does |
 | The snuff's droplets | None | Dead-ink droplets | Droplets are impact. Nothing was thrown; something went out |
@@ -70,6 +70,8 @@ The first two rows are the lapse spec's and are unchanged.
 ### 3.3 Q4, for the owner
 
 The PRD leaves the colour to the owner: dead ink, or danger red in a different shape. It is built as dead ink for the reasons in §2. `.cache/proof/phase-2/q4-220.png` shows the same lapse both ways, the snuff in dead ink beside the snuff forced to danger red. Changing it is one line, the tint in `missInk`; the shape, the missing fringe and the missing droplets would stay.
+
+**Amended 2026-12-06 (Q4).** The owner kept dead ink. The choice was made from a fuller capture than the one above: a lesson, the lapse as built and the same lapse with only the snuff's tint changed to danger, side by side, at 90, 220, 400 and 700 ms at `full` and at 150 and 380 ms at `reduced` (`.cache/proof/q4/q4-compare.png`). What it showed was put to the owner with it. In dead ink the thread is faint, and where it crosses the reveal it is the reveal's own colour, so a lapse reads mostly as the splash not being there. In danger the thread is plain to see and is told from a lesson by shape alone. Nothing in the code changed.
 
 ## 4. The wrong answer
 
@@ -153,7 +155,7 @@ Made in place, each marked with its date:
 
 ## 11. What this leaves
 
-- **Q4.** The owner's choice between dead ink and danger red, from the capture.
+- **Q4.** The owner's choice between dead ink and danger red, from the capture. **Amended 2026-12-06 (Q4).** Made: dead ink (§3.3).
 - **Judgements for the owner, from the captures** (PRD §8): that a lapse and a lesson are told apart from the floor ink alone, and that a wrong answer is noticed with sound off.
 - **Score and combo.** The outer lanes run under those HUD blocks the way the centre lane ran under the header. Not in F7 and not measured here. `createHeaderDuck` takes one element; ducking the others is the same call if it is wanted.
 - Tracked in the PRD: sound for the snuff and the strike (R13), the bigger moments (R14 to R17).
