@@ -9,6 +9,12 @@ powers a personal analytics profile: words learned, a vocab-only JLPT level
 estimate, a 30-day trend, a leech list, and pace tracking against your exam
 date.
 
+[![Demo video: in wave 6 a word has just been cleared in a burst of ink, under the caption "Words you miss come back more often"](docs/screenshots/demo.jpg)](docs/media/kanjifall-demo.mp4)
+
+**[Watch the demo](docs/media/kanjifall-demo.mp4)** (79 seconds, with sound):
+two new words are introduced, a first wave is played, and in a later, faster
+wave one word is left to land. The voice in it is VOICEVOX:玄野武宏.
+
 ![Gameplay: two brushed ink strokes cross a word just cleared, while the next reading is typed and other words fall](docs/screenshots/gameplay.png)
 
 KanjiFall is a **reinforcement** tool, not a flashcard app: arcade pressure
@@ -272,6 +278,8 @@ pass) has its own dated spec and plan. (The docs predate the rename —
   [voice's terms](https://www.virvoxproject.com/voicevoxの利用規約): keep the
   credit "VOICEVOX:玄野武宏" wherever they are used, hold anyone you pass
   them to to the same, and do not train a speech model on them. The game
-  shows the credit in Settings.
+  shows the credit in Settings. The demo video
+  (`docs/media/kanjifall-demo.mp4`) uses these clips, shows the credit on
+  its last screen, and is under the same terms.
 
 Code is [MIT licensed](LICENSE); the voice clips are the exception above.
