@@ -200,33 +200,44 @@ the page plays the new sound.
 ## Rebuilding the voice clips (optional)
 
 The spoken words are 4,652 short Opus files in `public/voice/`, one per JLPT
-card and named by its id (11.3 MB in all, about 2.4 kB a word). They are
+card and named by its id (12.4 MB in all, about 2.7 kB a word). They are
 committed, so you only need this if the cards change or you want a different
-voice. They are made by [Open JTalk](https://open-jtalk.sourceforge.net/), a
-Japanese speech engine that runs entirely on your machine:
+voice. They are made by [VOICEVOX](https://voicevox.hiroshiba.jp/), a
+Japanese speech engine, in the voice 玄野武宏. The engine runs entirely on
+your machine, in [Docker](https://docs.docker.com/engine/install/), and
+listens on `127.0.0.1` only. Start it and leave it running in a terminal of
+its own (the first start downloads about 2 GB):
 
 ```bash
-sudo apt install open-jtalk open-jtalk-mecab-naist-jdic hts-voice-nitech-jp-atr503-m001 opus-tools
+docker run --rm -p 127.0.0.1:50021:50021 voicevox/voicevox_engine:cpu-0.26.2
+```
+
+The clips are encoded with `opusenc`:
+
+```bash
+sudo apt install opus-tools
 ```
 
 ```bash
 npm run build:voice
 ```
 
-It takes about a minute. For each card the engine is given the word as it is
-written, and its own account of how it read it is checked against the card's
-reading. Where the two differ (the engine reads 何時 as なんじ; the card says
-いつ), the clip is made from the kana instead. If a word still cannot be read
-the way its card reads it, the build stops. Each clip is then cut to the
-word, levelled so no word is louder than another, and encoded at 24 kbit/s.
+It takes about 22 minutes: the engine says one word at a time. For each card
+the engine is given the word as it is written, and its own account of how it
+will say it is checked against the card's reading. Where the two differ (the
+engine reads 何時 as なんじ; the card says いつ), the clip is made from the kana
+instead. If a word still cannot be said the way its card reads it, the build
+stops. Each clip is then cut to the word, with a little kept after it so it
+does not end abruptly, levelled so no word is louder than another, and
+encoded at 24 kbit/s.
 
 `scripts/voice/manifest.json` records how every clip was made: the text the
 engine was given, whether that was the kanji or the kana, the pitch accent it
-chose, the clip's length and its size. 702 clips are made from kana (556
-cards have no kanji; the engine reads the other 146 another way). For 50 of
-those the engine took the kana for more than one word: the sounds are right,
-and the pitch is its guess. The same inputs and the same versions of the
-tools give the same bytes.
+chose, the clip's length and its size. 699 clips are made from kana (556
+cards have no kanji; the engine reads the other 143 another way). For 10 of
+those the engine took the kana for more than one phrase: the sounds are
+right, and the pitch is its guess. The same inputs and the same version of
+the engine give the same bytes.
 
 To hear a few words without touching the rest:
 
@@ -252,13 +263,15 @@ pass) has its own dated spec and plan. (The docs predate the rename —
 - Example sentences: [Tatoeba](https://tatoeba.org) (CC-BY 2.0 FR).
 - JLPT level lists: [Jonathan Waller's JLPT resources](https://www.tanos.co.uk/jlpt/)
   (CC-BY), via [yomitan-jlpt-vocab](https://github.com/stephenmk/yomitan-jlpt-vocab).
-- Spoken words (`public/voice/`): synthesized with
-  [Open JTalk](https://open-jtalk.sourceforge.net/) and the NAIST Japanese
-  Dictionary (both BSD 3-clause) from the HTS voice "NIT ATR503 M001",
-  © 2003–2012 Nagoya Institute of Technology, Department of Computer Science,
-  and 2003–2008 Tokyo Institute of Technology, Interdisciplinary Graduate
-  School of Science and Engineering
-  ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)). The clips
-  are that voice, cut, levelled and re-encoded.
+- Spoken words (`public/voice/`): **VOICEVOX:玄野武宏**. Synthesized with
+  the [VOICEVOX](https://voicevox.hiroshiba.jp/) engine in the voice 玄野武宏
+  ([VirVox Project](https://www.virvoxproject.com/)), then cut, levelled and
+  re-encoded. The clips are not under the MIT licence. They may be used,
+  commercially or not, under the
+  [VOICEVOX terms](https://voicevox.hiroshiba.jp/term/) and the
+  [voice's terms](https://www.virvoxproject.com/voicevoxの利用規約): keep the
+  credit "VOICEVOX:玄野武宏" wherever they are used, hold anyone you pass
+  them to to the same, and do not train a speech model on them. The game
+  shows the credit in Settings.
 
-Code is [MIT licensed](LICENSE).
+Code is [MIT licensed](LICENSE); the voice clips are the exception above.

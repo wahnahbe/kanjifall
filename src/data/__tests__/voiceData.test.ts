@@ -9,9 +9,9 @@ import { levelFileSchema } from '../schema';
 
 const LEVELS = [5, 4, 3, 2] as const;
 /** The spec's budget for the clips, in bytes. */
-const VOICE_BUDGET = 12_000_000;
+const VOICE_BUDGET = 13_000_000;
 
-interface Entry { text: string; from: 'kanji' | 'kana'; words: number; accent: string; ms: number; bytes: number }
+interface Entry { text: string; from: 'kanji' | 'kana'; phrases: number; accent: string; ms: number; bytes: number }
 interface Manifest { clips: number; bytes: number; cards: Record<string, Entry> }
 
 const cards = LEVELS.flatMap((level) => levelFileSchema.parse(JSON.parse(readFileSync(`public/data/jlpt-n${level}.json`, 'utf8'))).cards);

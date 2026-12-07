@@ -1,53 +1,86 @@
-import { toHiragana } from 'wanakana';
-
 /**
  * Turning a synthesized word into a clip (PRD R20, ink-voice spec §3). Pure
  * text and sample arithmetic, used by scripts/build-voice.ts and by nothing
- * in the game: reading what the speech engine says it read, and shaping the
- * WAV it wrote into something trimmed and levelled, ready to be encoded.
+ * in the game: reading what the speech engine says it will say, and shaping
+ * the WAV it wrote into something trimmed and levelled, ready to be encoded.
  */
 
-/** One word of the engine's own analysis of the text it was given. */
-export interface AnalysedWord {
-  surface: string;
-  partOfSpeech: string;
-  /** How the engine read it, in katakana. */
-  reading: string;
-  /** Where it put the pitch accent, as it writes it: accent/morae. */
-  accent: string;
+/** One mora of a VOICEVOX audio query: the parts read here. Lengths are in
+ *  seconds; a mora with no consonant has none. */
+export interface Mora {
+  text: string;
+  consonant_length: number | null;
+  vowel_length: number;
 }
 
-/** The "[Text analysis result]" section of an Open JTalk trace: one line per
- *  word, comma-separated, reading in the ninth field and accent in the
- *  eleventh. A word the dictionary does not know has neither; its reading is
- *  then what was written. */
-export function parseAnalysis(trace: string): AnalysedWord[] {
-  const start = trace.indexOf('[Text analysis result]');
-  if (start === -1) throw new Error('trace has no text analysis');
-  const end = trace.indexOf('[Output label]', start);
-  return trace
-    .slice(start, end === -1 ? undefined : end)
-    .split('\n')
-    .slice(1)
-    .filter((line) => line.trim() !== '')
-    .map((line) => {
-      const fields = line.split(',');
-      const reading = fields[8];
-      return {
-        surface: fields[0],
-        partOfSpeech: fields[1] ?? '',
-        reading: reading === undefined || reading === '*' ? fields[0] : reading,
-        accent: fields[10] ?? '',
-      };
-    });
+/** One accent phrase: its morae, and where the pitch falls. `accent` counts
+ *  morae from 1; a phrase that never falls is given its last mora, so said
+ *  alone it cannot be told from one that falls after its last. */
+export interface AccentPhrase {
+  moras: Mora[];
+  accent: number;
+  pause_mora: Mora | null;
 }
 
-const fold = (kana: string): string => toHiragana(kana, { convertLongVowelMark: false });
+/** What the engine will say and how, before it says it. Sent back to it to
+ *  be synthesized, so everything it carried is kept. */
+export interface AudioQuery {
+  accent_phrases: AccentPhrase[];
+  speedScale: number;
+  /** Silence before the first sound and after the last, in seconds. */
+  prePhonemeLength: number;
+  postPhonemeLength: number;
+  outputSamplingRate: number;
+  outputStereo: boolean;
+  [key: string]: unknown;
+}
 
-/** Did the engine read the text the way the card does? Katakana and
- *  hiragana are the same reading. */
-export function readAs(words: readonly AnalysedWord[], kana: string): boolean {
-  return fold(words.map((w) => w.reading).join('')) === fold(kana);
+const VOWEL_ROWS: Record<string, string> = {
+  ア: 'アカサタナハマヤラワガザダバパァャヮ',
+  イ: 'イキシチニヒミリギジヂビピィ',
+  ウ: 'ウクスツヌフムユルグズヅブプゥュヴ',
+  エ: 'エケセテネヘメレゲゼデベペェ',
+  オ: 'オコソトノホモヨロヲゴゾドボポォョ',
+};
+const VOWEL_OF = new Map(Object.entries(VOWEL_ROWS).flatMap(([vowel, kana]) => [...kana].map((k) => [k, vowel] as const)));
+
+/** A reading as it is said, in katakana. The engine reports sounds, not
+ *  spelling: がっこう is ガッコオ, せんせい is センセエ, コーヒー is コオヒイ.
+ *  Folding both sides the same way makes the two comparable, at the cost of
+ *  not telling おう from おお, which sound the same. */
+export function soundsOf(kana: string): string {
+  const out: string[] = [];
+  for (const written of kana) {
+    const code = written.codePointAt(0)!;
+    const k = code >= 0x3041 && code <= 0x3096 ? String.fromCodePoint(code + 0x60) : written;
+    const before = VOWEL_OF.get(out[out.length - 1] ?? '');
+    if (k === 'ー' && before !== undefined) out.push(before);
+    else if (k === 'ウ' && before === 'オ') out.push('オ');
+    else if (k === 'イ' && before === 'エ') out.push('エ');
+    else if (k === 'ヲ') out.push('オ');
+    else if (k === 'ヅ') out.push('ズ');
+    else if (k === 'ヂ') out.push('ジ');
+    else out.push(k);
+  }
+  return out.join('');
+}
+
+/** The morae of a query, as one string. */
+export function moraeOf(query: Pick<AudioQuery, 'accent_phrases'>): string {
+  return query.accent_phrases.map((phrase) => phrase.moras.map((mora) => mora.text).join('')).join('');
+}
+
+/** Will the engine say the text the way the card reads it? A final は said
+ *  as ワ is the card's reading too: では, または, こんにちは end in the particle. */
+export function saidAs(query: Pick<AudioQuery, 'accent_phrases'>, kana: string): boolean {
+  const said = soundsOf(moraeOf(query));
+  if (said === soundsOf(kana)) return true;
+  return kana.endsWith('は') && said === `${soundsOf(kana.slice(0, -1))}ワ`;
+}
+
+/** The pitch accent of each phrase, as accent/morae. */
+export function accentOf(query: Pick<AudioQuery, 'accent_phrases'>): string {
+  return query.accent_phrases.map((phrase) => `${phrase.accent}/${phrase.moras.length}`).join(' ');
 }
 
 /** A stretch of a clip, in ms from its start. */
@@ -56,21 +89,18 @@ export interface Span {
   toMs: number;
 }
 
-/** Where the engine itself says the word is: the "[Output label]" section of
- *  the trace times every sound, in units of 100 ns, and the silences it puts
- *  around the word are sounds called "sil". */
-export function parseSpoken(trace: string): Span {
-  const start = trace.indexOf('[Output label]');
-  if (start === -1) throw new Error('trace has no output labels');
-  const sounds = trace
-    .slice(start)
-    .split('\n')
-    .map((line) => /^(\d+) (\d+) [^-]*-([^+]+)\+/.exec(line))
-    .filter((match) => match !== null)
-    .map((match) => ({ fromMs: Number(match[1]) / 10_000, toMs: Number(match[2]) / 10_000, silent: match[3] === 'sil' }));
-  const spoken = sounds.filter((sound) => !sound.silent);
-  if (spoken.length === 0) throw new Error('trace has no spoken sound');
-  return { fromMs: spoken[0].fromMs, toMs: spoken[spoken.length - 1].toMs };
+/** Where the engine itself says the word is in what it will write: after the
+ *  silence it was asked to lead with, for as long as its sounds add up to. */
+export function spokenSpan(query: Pick<AudioQuery, 'accent_phrases' | 'prePhonemeLength' | 'speedScale'>): Span {
+  let seconds = 0;
+  for (const phrase of query.accent_phrases) {
+    for (const mora of phrase.pause_mora === null ? phrase.moras : [...phrase.moras, phrase.pause_mora]) {
+      seconds += (mora.consonant_length ?? 0) + mora.vowel_length;
+    }
+  }
+  if (seconds === 0) throw new Error('the query has nothing spoken in it');
+  const fromMs = query.prePhonemeLength * 1000;
+  return { fromMs, toMs: fromMs + (seconds / query.speedScale) * 1000 };
 }
 
 export interface Pcm {
@@ -126,63 +156,99 @@ export function encodeWav({ sampleRate, samples }: Pcm): Uint8Array {
 }
 
 export interface ClipShape {
-  /** A sample quieter than this share of the clip's own peak is silence. */
-  silenceRatio: number;
-  /** Silence left before the first sound and after the last, in ms. */
-  padMs: number;
-  /** The fade at each end, inside the pad, in ms. */
-  fadeMs: number;
-  /** How loud every clip is made: the RMS of its loudest `loudnessMs`,
-   *  0..1. */
+  /** What the clip keeps of what the engine wrote before the word, in ms,
+   *  and the fade in over the start of it. */
+  headMs: number;
+  headFadeMs: number;
+  /** What it keeps after the word, and the fade out over the end of that.
+   *  Longer than the head: a word cut 20 ms after its last sound is heard
+   *  as cut off. */
+  tailMs: number;
+  tailFadeMs: number;
+  /** How loud every clip is made: the RMS of the word's loudest
+   *  `loudnessMs`, 0..1. */
   loudness: number;
   loudnessMs: number;
-  /** No sample is louder than this after levelling, 0..1. A clip that would
-   *  have to break it to be as loud as the rest stays quieter instead. */
+  /** No sample is louder than this after levelling, 0..1. What would be is
+   *  brought down to it by a limiter that begins `limitMs` ahead of the
+   *  sample and lets go as long after. */
   peak: number;
+  limitMs: number;
 }
 
-/** Cuts the silence the engine leaves around a word, levels every clip so
- *  no word is louder than another, and fades the two ends so a clip never
- *  starts or stops on a step. A clip with no sound in it comes back empty.
+/** Brings every sample of `samples` to `peak` or under, in place, by turning
+ *  the gain down around the samples that are over and nowhere else. The gain
+ *  is the least any sample in the next `reach` samples needs, averaged over
+ *  the last `reach` of those: so it is already down when the sample arrives,
+ *  and never moves by a step. */
+function limit(samples: Float32Array, peak: number, reach: number): void {
+  const need = new Float32Array(samples.length);
+  let over = false;
+  for (let i = 0; i < samples.length; i += 1) {
+    const level = Math.abs(samples[i]);
+    need[i] = level > peak ? peak / level : 1;
+    over ||= level > peak;
+  }
+  if (!over) return;
+  const n = Math.max(1, reach);
+  const ahead = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i += 1) {
+    let least = 1;
+    for (let j = i; j < Math.min(samples.length, i + n); j += 1) least = Math.min(least, need[j]);
+    ahead[i] = least;
+  }
+  let sum = ahead[0] * n;
+  for (let i = 0; i < samples.length; i += 1) {
+    sum += ahead[i] - ahead[Math.max(0, i - n)];
+    samples[i] *= Math.min(need[i], sum / n);
+  }
+}
+
+/** Cuts a clip down to the word and a little either side of it, levels every
+ *  clip so no word is louder than another, and fades the two ends so a clip
+ *  never starts or stops on a step. A clip with no sound in the word comes
+ *  back empty.
+ *
+ *  The word is where the engine says it is (`spoken`), not where the clip is
+ *  loud. A neural voice's silence is not silent: it breathes, and a
+ *  threshold either cuts a soft start (h, f) or keeps the breath. What is
+ *  kept either side of the word is what the engine put there, which after
+ *  the word is the voice dying away as a voice does.
  *
  *  Loud is how a word sounds, not how high its highest sample is: clips
  *  levelled to one peak were measured 12 dB apart (phase 5). So a clip is
- *  levelled by the RMS of its loudest stretch, and its peak only limits it.
- *
- *  Loudness alone finds the word badly: a soft start (h, f) and a vowel
- *  dying away are quieter than the threshold, and would be cut. So `spoken`,
- *  where the engine says the word is, is kept too: the clip runs from
- *  whichever start is earlier to whichever end is later. */
-export function shapeClip({ sampleRate, samples }: Pcm, shape: ClipShape, spoken?: Span): Pcm {
-  let loudest = 0;
-  for (const s of samples) loudest = Math.max(loudest, Math.abs(s));
-  if (loudest === 0) return { sampleRate, samples: new Float32Array(0) };
-  const floor = loudest * shape.silenceRatio;
-  let first = 0;
-  while (Math.abs(samples[first]) <= floor) first += 1;
-  let last = samples.length - 1;
-  while (Math.abs(samples[last]) <= floor) last -= 1;
-  if (spoken !== undefined) {
-    first = Math.min(first, Math.max(0, Math.round((spoken.fromMs / 1000) * sampleRate)));
-    last = Math.max(last, Math.min(samples.length, Math.round((spoken.toMs / 1000) * sampleRate)) - 1);
-  }
-  const pad = Math.round((shape.padMs / 1000) * sampleRate);
-  const from = Math.max(0, first - pad);
-  const to = Math.min(samples.length, last + 1 + pad);
-  const out = new Float32Array(to - from);
-  const window = Math.max(1, Math.min(last + 1 - first, Math.round((shape.loudnessMs / 1000) * sampleRate)));
+ *  levelled by the RMS of the word's loudest stretch. This voice's highest
+ *  samples are a few at the burst of a k or a t, up to twelve times the
+ *  word's RMS: holding the whole clip down for them left a third of the
+ *  words quieter than the rest, by up to 7 dB. So only those samples are
+ *  brought down. */
+export function shapeClip({ sampleRate, samples }: Pcm, spoken: Span, shape: ClipShape): Pcm {
+  const at = (ms: number): number => Math.round((ms / 1000) * sampleRate);
+  const first = Math.max(0, Math.min(samples.length, at(spoken.fromMs)));
+  const end = Math.max(first, Math.min(samples.length, at(spoken.toMs)));
+  const from = Math.max(0, first - at(shape.headMs));
+  const to = Math.min(samples.length, end + at(shape.tailMs));
+
+  const window = Math.max(1, Math.min(end - first, at(shape.loudnessMs)));
   let energy = 0;
   let most = 0;
-  for (let i = first; i <= last; i += 1) {
+  for (let i = first; i < end; i += 1) {
     energy += samples[i] * samples[i];
     if (i - first >= window) energy -= samples[i - window] * samples[i - window];
     if (energy > most) most = energy;
   }
-  const gain = Math.min(shape.loudness / Math.sqrt(most / window), shape.peak / loudest);
-  const fade = Math.min(Math.round((shape.fadeMs / 1000) * sampleRate), Math.floor(out.length / 2));
+  if (most === 0) return { sampleRate, samples: new Float32Array(0) };
+  const gain = shape.loudness / Math.sqrt(most / window);
+
+  const out = new Float32Array(to - from);
+  for (let i = 0; i < out.length; i += 1) out[i] = samples[from + i] * gain;
+  limit(out, shape.peak, at(shape.limitMs));
+  const fadeIn = Math.min(at(shape.headFadeMs), Math.floor(out.length / 2));
+  const fadeOut = Math.min(at(shape.tailFadeMs), Math.floor(out.length / 2));
   for (let i = 0; i < out.length; i += 1) {
-    const edge = Math.min(i, out.length - 1 - i);
-    out[i] = samples[from + i] * gain * (edge < fade ? edge / fade : 1);
+    const fromEnd = out.length - 1 - i;
+    const edge = Math.min(i < fadeIn ? i / fadeIn : 1, fromEnd < fadeOut ? fromEnd / fadeOut : 1);
+    out[i] *= edge;
   }
   return { sampleRate, samples: out };
 }

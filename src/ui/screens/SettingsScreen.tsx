@@ -1,3 +1,4 @@
+import { VOICE_CREDIT } from '../../audio/speech';
 import { updateSettings } from '../../data/settings';
 import { useSettings } from '../useSettings';
 
@@ -48,6 +49,8 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
         />{' '}
         Speak words
       </label>
+      {/* The voice's licence asks for this credit wherever its clips are used. */}
+      <p className="hint" data-testid="voice-credit" lang="ja">{VOICE_CREDIT}</p>
       <div className="picker-row" role="radiogroup" aria-label="Effects level">
         {(['full', 'reduced', 'off'] as const).map((level) => (
           <button
