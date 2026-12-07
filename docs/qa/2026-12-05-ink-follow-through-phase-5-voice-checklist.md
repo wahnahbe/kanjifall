@@ -6,6 +6,12 @@ against the clips and the running app: every JLPT word has a clip, and the
 game says a word when the ceremony shows it, when it is cleared and when it
 lands.
 
+**Amended 2026-12-06 (the second voice).** The clips checked in §1 and the
+levels in §6 are the first voice's, which was replaced the same day. Those
+rows record what was true when they were walked. The second voice is checked
+in `2026-12-06-second-voice-checklist.md`. When a word is said (§2 to §5)
+is unchanged.
+
 Browser: `kanjifall-e2e` (port 5183, `data/e2e.db`) only, never the dev
 config, which writes to the real study database.
 

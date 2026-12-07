@@ -55,6 +55,11 @@ describe('SettingsScreen (juice-pass spec §3.2)', () => {
     expect(getSettings().voice).toBe(true);
   });
 
+  it('credits the voice beside its switch, as its licence asks', () => {
+    render(<SettingsScreen onBack={() => {}} />);
+    expect(screen.getByTestId('voice-credit')).toHaveTextContent('VOICEVOX:玄野武宏');
+  });
+
   it('volume slider is disabled while sound is off and writes when on', () => {
     render(<SettingsScreen onBack={() => {}} />);
     const slider = screen.getByTestId('volume-slider') as HTMLInputElement;

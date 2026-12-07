@@ -18,14 +18,19 @@ import { audioOutput } from './sfx';
 
 /** Where the clips are served from, one file per card id. */
 export const VOICE_DIR = '/voice';
+/** The credit the voice's licence asks for, wherever its clips are used. */
+export const VOICE_CREDIT = 'VOICEVOX:玄野武宏';
 /** The clip's level against the master gain. The clips are levelled when
  *  they are rendered, so this is the one place the voice is balanced
- *  against the effects. Set by measurement (ink-voice spec §6): at 0.8 no
+ *  against the effects. Set by measurement (ink-voice spec §11.6): at 0.7 no
  *  word reaches full scale over the effects of its own moment, or over a
- *  kill, a miss and a lapse on one frame, at any volume. */
-export const SPEECH_LEVEL = 0.8;
-/** How long an interrupted word takes to fade, so it does not click. */
-export const SPEECH_FADE_S = 0.03;
+ *  kill, a miss and a lapse on one frame, at any volume. Two misses on one
+ *  frame are within 6% of full scale with no word at all, and a word over
+ *  them can pass it. */
+export const SPEECH_LEVEL = 0.7;
+/** How long an interrupted word takes to fade under the word that
+ *  interrupts it. At 30 ms it did not click, and was heard as cut off. */
+export const SPEECH_FADE_S = 0.12;
 /** A clip that arrives later than this after it was asked for is dropped. */
 export const SPEECH_LATE_MS = 350;
 /** The same, for a word that stays on screen after it is asked for (the
