@@ -2,17 +2,18 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MOTION } from '../../design/motion';
+import { PALETTE } from '../../design/palette';
 import { DEFAULT_CONFIG } from '../../engine/constants';
 import {
   CROSS_CUT_ALPHA_RATIO, ENSO_ALPHA, FLOOR_INK_ALPHA, INK_CALM_SHEETS, INK_FRINGE_ALPHA_RATIO,
   INK_LIFE_MS, INK_SHEETS, INK_STAYS, inkCalmFrame, inkCellOrigin, inkFrameIndex, inkSheet, isComboStep, nextSlashClip,
   PERFECT_ENSO_ALPHA, PERFECT_ENSO_LIFE_MS, relitInkWidthPx, RUN_CLEARED_INK_ALPHA, RUN_END_BEAT_MS, RUN_END_MIN_MS,
   RUN_LOST_INK_ALPHA, SEAL_ALPHA, SLASH_CLIPS, SLASH_INK_ALPHA, slashInkWidthPx, SNUFF_INK_ALPHA, SNUFF_INK_WIDTH_RATIO,
-  SWEEP_INK_ALPHA, SWEEP_Y_RATIO, RUN_LOST_Y_RATIO,
+  WASH_COVER_X, WASH_COVER_Y, WASH_INK_ALPHA,
   FLOOR_INK_WIDTH_RATIO, STRIKE_ALPHA, STRIKE_WIDTH_RATIO, type InkClip, type InkStyle, type SlashClip,
 } from '../inkFlipbook';
 
-const CLIPS: readonly InkClip[] = ['slash', 'slash-2', 'slash-3', 'slash-4', 'relit', 'floor', 'snuff', 'strike', 'enso', 'sweep', 'seal'];
+const CLIPS: readonly InkClip[] = ['slash', 'slash-2', 'slash-3', 'slash-4', 'relit', 'floor', 'snuff', 'strike', 'enso', 'wash', 'seal'];
 const SHEETS: readonly (readonly [InkClip, InkStyle])[] = CLIPS.flatMap(
   (clip) => [[clip, 'glitch'], [clip, 'calm']] as const,
 );
@@ -245,13 +246,13 @@ describe('ink clip tuning', () => {
     expect(INK_LIFE_MS).toEqual({
       slash: MOTION.burstMs, 'slash-2': MOTION.burstMs, 'slash-3': MOTION.burstMs, 'slash-4': MOTION.burstMs,
       relit: MOTION.burstMs, floor: MOTION.slowMs, snuff: MOTION.slowMs, strike: MOTION.baseMs, enso: MOTION.lingerMs,
-      sweep: MOTION.slowMs, seal: MOTION.burstMs,
+      wash: MOTION.slowMs, seal: MOTION.burstMs,
     });
   });
   it('keeps every ink below full strength: words stay the brightest thing on the field', () => {
     for (const alpha of [
       SLASH_INK_ALPHA, FLOOR_INK_ALPHA, SNUFF_INK_ALPHA, STRIKE_ALPHA, ENSO_ALPHA, INK_FRINGE_ALPHA_RATIO, CROSS_CUT_ALPHA_RATIO,
-      SWEEP_INK_ALPHA, RUN_LOST_INK_ALPHA, RUN_CLEARED_INK_ALPHA, PERFECT_ENSO_ALPHA, SEAL_ALPHA,
+      WASH_INK_ALPHA, RUN_LOST_INK_ALPHA, RUN_CLEARED_INK_ALPHA, PERFECT_ENSO_ALPHA, SEAL_ALPHA,
     ]) {
       expect(alpha).toBeGreaterThan(0);
       expect(alpha).toBeLessThan(1);
@@ -300,8 +301,8 @@ describe('the bigger moments (ink-moments spec)', () => {
   it('only the tier seal stays; every other clip leaves', () => {
     expect([...INK_STAYS]).toEqual(['seal']);
   });
-  it('the wave-clear stroke is gone long before the next wave can begin', () => {
-    expect(INK_LIFE_MS.sweep).toBeLessThan(DEFAULT_CONFIG.interWaveDelayMs / 2);
+  it('the wave-clear wash is gone long before the next wave can begin', () => {
+    expect(INK_LIFE_MS.wash).toBeLessThan(DEFAULT_CONFIG.interWaveDelayMs / 2);
   });
   it('the perfect wave\'s enso fits inside the pause between waves', () => {
     expect(PERFECT_ENSO_LIFE_MS).toBeLessThan(DEFAULT_CONFIG.interWaveDelayMs);
@@ -311,10 +312,31 @@ describe('the bigger moments (ink-moments spec)', () => {
     expect(RUN_END_MIN_MS).toBeGreaterThan(0);
     expect(RUN_END_MIN_MS).toBeLessThan(RUN_END_BEAT_MS / 4);
   });
-  it('the wave clear is drawn in the top third of the field and the lost run through its middle', () => {
-    expect(SWEEP_Y_RATIO).toBeGreaterThan(0.2);
-    expect(SWEEP_Y_RATIO).toBeLessThan(1 / 3);
-    expect(RUN_LOST_Y_RATIO).toBeGreaterThan(0.4);
-    expect(RUN_LOST_Y_RATIO).toBeLessThan(0.6);
+  it('the wash covers the field: its edge guard falls outside on the three sides it has one', () => {
+    // scripts/blender/ink_flipbooks.py fades the wash over the outer 4% of its
+    // cell on every side but the top, which is the edge the ink comes in over.
+    const GUARD = 0.04;
+    // Centred across: a band of GUARD each side must be past the field's edges.
+    expect(WASH_COVER_X * (1 - 2 * GUARD)).toBeGreaterThanOrEqual(1);
+    // Pinned by the top: one band, at the far end.
+    expect(WASH_COVER_Y * (1 - GUARD)).toBeGreaterThanOrEqual(1);
+    // And not so much larger that the ink's leading edge is drawn off the field.
+    expect(WASH_COVER_X).toBeLessThan(1.15);
+    expect(WASH_COVER_Y).toBeLessThan(1.15);
+  });
+  it('a wash over the whole field is a veil, not a flash', () => {
+    // WCAG 2.3.1 calls a change a flash when relative luminance moves by 0.1
+    // or more. The wash at its most opaque, everywhere at once, stays under
+    // that in both colours, so it is not one however it tears.
+    const channel = (c: number): number => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    const luminance = (rgb: number): number =>
+      0.2126 * channel((rgb >> 16) & 255) + 0.7152 * channel((rgb >> 8) & 255) + 0.0722 * channel(rgb & 255);
+    const over = (ink: number, alpha: number): number => {
+      const mix = (shift: number): number => { const g = (PALETTE.ground >> shift) & 255; return Math.round(g + (((ink >> shift) & 255) - g) * alpha); };
+      return (mix(16) << 16) | (mix(8) << 8) | mix(0);
+    };
+    const ground = luminance(PALETTE.ground);
+    expect(luminance(over(PALETTE.ink, WASH_INK_ALPHA)) - ground).toBeLessThan(0.1);
+    expect(luminance(over(PALETTE.danger, RUN_LOST_INK_ALPHA)) - ground).toBeLessThan(0.1);
   });
 });

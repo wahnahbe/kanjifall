@@ -1,0 +1,196 @@
+{
+  "frames": {
+    "ink-wash-calm-00": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 512,
+        "h": 320
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 512,
+        "h": 320
+      },
+      "sourceSize": {
+        "w": 512,
+        "h": 320
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "ink-wash-calm-01": {
+      "frame": {
+        "x": 512,
+        "y": 0,
+        "w": 512,
+        "h": 320
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 512,
+        "h": 320
+      },
+      "sourceSize": {
+        "w": 512,
+        "h": 320
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "ink-wash-calm-02": {
+      "frame": {
+        "x": 1024,
+        "y": 0,
+        "w": 512,
+        "h": 320
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 512,
+        "h": 320
+      },
+      "sourceSize": {
+        "w": 512,
+        "h": 320
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "ink-wash-calm-03": {
+      "frame": {
+        "x": 0,
+        "y": 320,
+        "w": 512,
+        "h": 320
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 512,
+        "h": 320
+      },
+      "sourceSize": {
+        "w": 512,
+        "h": 320
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "ink-wash-calm-04": {
+      "frame": {
+        "x": 512,
+        "y": 320,
+        "w": 512,
+        "h": 320
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 512,
+        "h": 320
+      },
+      "sourceSize": {
+        "w": 512,
+        "h": 320
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "ink-wash-calm-05": {
+      "frame": {
+        "x": 1024,
+        "y": 320,
+        "w": 512,
+        "h": 320
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 512,
+        "h": 320
+      },
+      "sourceSize": {
+        "w": 512,
+        "h": 320
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    },
+    "ink-wash-calm-06": {
+      "frame": {
+        "x": 0,
+        "y": 640,
+        "w": 512,
+        "h": 320
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 512,
+        "h": 320
+      },
+      "sourceSize": {
+        "w": 512,
+        "h": 320
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 0.0
+      }
+    }
+  },
+  "animations": {
+    "ink-wash-calm": [
+      "ink-wash-calm-00",
+      "ink-wash-calm-01",
+      "ink-wash-calm-02",
+      "ink-wash-calm-03",
+      "ink-wash-calm-04",
+      "ink-wash-calm-05",
+      "ink-wash-calm-06"
+    ]
+  },
+  "meta": {
+    "app": "scripts/blender/ink_flipbooks.py",
+    "image": "ink-wash-calm.webp",
+    "format": "RGBA8888",
+    "size": {
+      "w": 1536,
+      "h": 960
+    },
+    "scale": "1",
+    "fps": 40,
+    "frameCount": 7,
+    "endsEmpty": false
+  }
+}

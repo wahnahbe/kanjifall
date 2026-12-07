@@ -1,7 +1,7 @@
 # The Ink Moments — Design Spec
 
 **Date:** 2026-12-06
-**Status:** Implemented on `ink-phase-4-moments`. Phase 4 of `2026-12-05-ink-follow-through-prd.md`: R14 (the tier celebration is ink), R15 (wave clear is ink), R16 (game over is a moment) and R17 (a perfect wave earns an ensō). Q7, Q8 and Q10 were the owner's and were answered before anything was drawn (§2). One of the answers is built narrower than its wording; §5.2 says how and why, and it is the owner's to overrule.
+**Status:** Implemented on `ink-phase-4-moments`. Phase 4 of `2026-12-05-ink-follow-through-prd.md`: R14 (the tier celebration is ink), R15 (wave clear is ink), R16 (game over is a moment) and R17 (a perfect wave earns an ensō). Q7, Q8 and Q10 were the owner's and were answered before anything was drawn (§2). One of the answers is built narrower than its wording; §5.2 says how and why, and it is the owner's to overrule. **Amended 2026-12-06 (the wash).** The stroke that closed a wave and ended a lost run is replaced, at the owner's request, by a wash over the whole field: §3.3, on `ink-wash-round-end`.
 **Scope:** What a run looks like when a wave closes, when a wave closes without a mistake, when the run ends, and when the results name a cleared tier. Presentation only. No engine, data or server changes, no new settings, no new sounds.
 **Builds on:** `2026-12-05-ink-flipbooks-design.md` (the clips, the two styles, the DOM player), `2026-08-08-juice-pass-design.md` (§5.1 the wave-clear confetti, §6 the tier celebration) and `2026-10-07-visual-identity-second-pass-design.md` (§4.3 wave clear, §11 the deferred results celebration), all amended in place (§8).
 
@@ -37,12 +37,12 @@ After this pass a cleared wave is closed with one long stroke across the top of 
 | Wave 1 (Q10b) | **Does not count.** The mark is first earnable on wave 2 | Counting it | Owner, 2026-12-06. Wave 1 is three slow words; a mark for it would be worth nothing by wave 3 |
 | Confetti | Gone, from both places. `confettiSweep` and the results screen's dots are deleted | Keeping the dots under the ink (R15 allowed "replaced or joined") | Dots and brushed ink are two languages. Nothing else in a run is a dot |
 | The tier banner's pop | Gone. The line is the plain line at every level; the seal is the celebration | Keeping the scale-in | The line is state, and state does not animate differently by level. At `off` it already was the plain line |
-| Wave clear and run lost | **One clip, `sweep`,** played twice: left to right in ink near the top, and mirrored in vermillion through the middle | A clip each | The lost run is the wave clear undone, and reads as that. One sheet, 364 kB, not two |
+| Wave clear and run lost | **One clip, `sweep`,** played twice: left to right in ink near the top, and mirrored in vermillion through the middle | A clip each | The lost run is the wave clear undone, and reads as that. One sheet, 364 kB, not two. **Amended 2026-12-06 (the wash).** The clip is now `wash`, which covers the field: down from the top in ink, up from the floor in vermillion (§3.3). Still one clip for both |
 | Run cleared | The existing `enso`, large, on the stage | A new clip | A revenge round cleared is a circle closed. The sheet exists; it is loaded on the stage only for a capped run |
 | Where the perfect ensō goes | **Beside** the wave number, with the label | Around the header, as the PRD's wording first suggested | The header is 16 px from the top of the screen. A ring around a 68×54 px header would be cut off by the screen's edge |
 | What says "perfect" | The word, as text, at every level | The ensō alone | PRD §4.1: state renders at every level and is never colour or decoration alone. At `off` there is no ensō; the word is still there |
 | Where "perfect" is decided | In presentation, from the events the HUD's hook already receives (`src/ui/perfectWave.ts`) | A flag on the engine's `waveCleared` event | R17 |
-| The clips | Two new: `sweep` (24 cells of 1024×128) and `seal` (14 cells of 192×192), each with its calm sheet | Reusing a slash for the sweep | A slash is as wide as a word. Stretched across a field it is a blur of bristles; the sweep is drawn at the width it plays |
+| The clips | Two new: `sweep` (24 cells of 1024×128) and `seal` (14 cells of 192×192), each with its calm sheet | Reusing a slash for the sweep | A slash is as wide as a word. Stretched across a field it is a blur of bristles; the sweep is drawn at the width it plays. **Amended 2026-12-06 (the wash).** `sweep` is replaced by `wash` (24 cells of 512×320); see §3.3 |
 | Sound | None added | A voice for the perfect wave; a stamp for the seal | The wave-clear arpeggio and the fanfare already sound at exactly those two moments. A second voice on top of either would be heard as one muddier voice |
 
 ## 3. The new ink, and the tier seal
@@ -69,6 +69,8 @@ Three things in the pipeline are new, all for the seal.
 
 The sweep is drawn at a 2.2° slope, so a mirrored sweep falls where the first one rises. Glitch tears run along horizontal bands, so a sprite may only be mirrored or half-turned (flipbooks spec §4.1); the lost run mirrors it.
 
+**Amended 2026-12-06 (the wash).** The sweep is gone; §3.3 describes the clip that replaced it.
+
 ### 3.2 The seal on the results screen (R14)
 
 On the results screen, when a tier was cleared:
@@ -85,6 +87,30 @@ The fanfare is untouched: once per results screen, guarded as it was.
 | **State** | The tier line and the fanfare |
 | **Decoration** | The seal and its press |
 
+### 3.3 The wash
+
+**Added 2026-12-06 (the wash).** The owner played the build and said of the stroke at the end of a round that it "just doesnt fit the scene", and asked for "something that covers the screen and is different from a slash". Asked which moment and what in its place, the answers were both moments (wave clear and run lost) and an ink wash. `sweep` and its calm sheet are deleted; `wash` takes both places.
+
+| | `wash` |
+|---|---|
+| What it is | One pull of a wide, loaded flat brush straight down the whole field: 380 bristles side by side, square at both ends, wet all the way, running a little dry in its last third. No taper, no heel, no droplets |
+| Cell | 512×320, drawn 4.0 by 2.5 units, anchored at its top centre |
+| Glitch sheet | 24 cells, 2048×1920, 672,996 bytes |
+| Calm sheet | 7 cells, 1536×960, 88,508 bytes |
+| Played over | 600 ms (`slowMs`) at wave clear; 1200 ms at a lost run |
+| Ends | Empty. The glitch sheet tears into level bands, thins to streaks and then to dashes on a grid; the calm sheet fades |
+| Seed | 71 |
+
+It is the one clip that is not played at the size it was drawn. Every other stroke is sized to a word or a mark; this one is stretched to the field, 1.09 of its width and 1.05 of its height, so the 4% edge guard that fades every sheet's border falls outside the field on the three sides the clip has one (a test holds this). A field that is not 8 by 5 stretches the bristles one way or the other, which a field of straight vertical bristles can take; a slash could not.
+
+Three stroke options in `ink_brush.py` are new, all for this clip, all defaulting to what the other clips had: `streaks` (how fine the dry and wet bands are across the brush), `wander` (how far a bristle strays sideways) and `swell` (how much the brush's width breathes). At their defaults a brush this wide drew as loose hair with gaps and a slow S down the field.
+
+Two packing options in `ink_flipbooks.py` are new, again for this clip only: `alpha_levels` (10) and `quality` (75). A clip that fills its cells does not compress like one that is mostly empty: packed like the others it was 2.0 MB, and the folder has a 4 MB ceiling. It is shown at well under half opacity, where ten steps of alpha cannot be told from 256. `public/fx/ink/` is 3,903,609 bytes with it.
+
+**It is a veil, not a flash.** A change that covers the whole field must not be a flash. Ink at alpha 0.3 over the ground, and vermillion at 0.45, each change the field's relative luminance by less than 0.1, which is the size of change WCAG 2.3.1 counts as a flash; a test computes both. That is also why the wash has no cyan fringe at any level: the fringe is additive, and fringe and ink together at these alphas would cross 0.1.
+
+**What it costs.** The old stroke was placed to miss the run's notice line. The wash passes behind everything on the field, that line and the words of a lost run included, for its 600 or 1200 ms. Words and HUD are drawn in front of it at full strength, as with all stage ink.
+
 ## 4. Wave clear (R15)
 
 When `waveCleared` fires, the stage plays `sweep` once:
@@ -92,6 +118,8 @@ When `waveCleared` fires, the stage plays `sweep` once:
 - centred across the field, its cell 0.82 of the field's width;
 - its centre 0.27 of the way down the field, which at 1280×800 is 186 px: under the HUD's top row (70 px) and under the run's notice line, which sits 6.5rem down in the faint ink colour and would be washed out by a stroke behind it. The first build had it at 0.2, across that line; the capture showed it and it was moved;
 - in `PALETTE.ink` at alpha 0.8, with the cyan fringe, at `full`; the calm sheet at alpha 0.4 with no fringe at `reduced`; nothing at `off`.
+
+**Amended 2026-12-06 (the wash).** The stage plays `wash` instead: over the whole field, from the top down, in `PALETTE.ink` at alpha 0.3 with no fringe at `full`; the calm sheet at 0.15 at `reduced`; nothing at `off`. The placing above no longer applies.
 
 It lasts 600 ms. The pause between waves is 1500 ms and is unchanged: the stroke is started by the event and nothing waits for it. It is gone 900 ms before the next wave's ceremony or beat can begin, so it is never on the field with a word of the next wave.
 
@@ -117,6 +145,8 @@ When the run ends, `GameScreen` does not render the results at once. For 1200 ms
 | Results heading, after | "Run over" | "Revenge complete" |
 
 So the two endings differ in shape, in colour, in what is on the field and in sound. Vermillion here is a line, which is what the palette order allows it to be; it is drawn behind the words, like all stage ink, never laid on them, and no word in flight is recoloured.
+
+**Amended 2026-12-06 (the wash).** A lost run plays `wash` in place of the mirrored sweep: turned half round and anchored at the floor, so it rises over the whole field, in vermillion at alpha 0.45 with no fringe. Vermillion here is now a veil across the field, not a line; it is still behind the words, and thin enough that it is not a flash (§3.3). The cleared run's ensō is unchanged.
 
 At `reduced` both are the calm sheet at half alpha with no fringe. At `off` there is no ink, so there is no beat: whether to hold is decided while rendering, and the results are in the same frame as the game over, as they always were.
 
@@ -178,11 +208,13 @@ This is every DOM ink's gain, not only this mark's: the ceremony's ensō and the
 
 | Moment | `full` | `reduced` | `off` |
 |---|---|---|---|
-| Wave clear | `sweep`, glitch, ink 0.8 + fringe | `sweep-calm`, 0.4, no fringe | No ink. HUD and voice as ever |
+| Wave clear | `wash`, glitch, ink 0.3, no fringe | `wash-calm`, 0.15 | No ink. HUD and voice as ever |
 | Perfect wave | `perfect` + ensō, glitch, 0.85 + fringe | `perfect` + calm ensō, half alpha | `perfect` |
-| Run lost | 1200 ms beat; `sweep` mirrored, vermillion 0.9 + fringe | 1200 ms beat; calm, 0.45 | No beat. Results at once |
+| Run lost | 1200 ms beat; `wash` from the floor, vermillion 0.45, no fringe | 1200 ms beat; calm, 0.225 | No beat. Results at once |
 | Run cleared | 1200 ms beat; `enso`, ink 0.8 + fringe | 1200 ms beat; calm, 0.4 | No beat. Results at once |
 | Tier cleared | Line + seal, glitch, pressed | Line + calm seal | Line |
+
+**Amended 2026-12-06 (the wash).** The wave-clear and run-lost rows are the wash's (§3.3). Before, they read: `sweep`, ink 0.8 + fringe, calm 0.4; and `sweep` mirrored, vermillion 0.9 + fringe, calm 0.45.
 
 `crt` changes none of it: the stage ink is under the same filters as all stage ink, and the DOM canvases are outside them. A first run under `prefers-reduced-motion` starts at `reduced` and gets that column.
 
@@ -208,5 +240,5 @@ Made in place, each marked **Amended 2026-12-06 (phase 4)**.
 
 - **The same Enter at `off`.** With no beat, a key already in flight when the last life goes still lands on Play again. It was so before this phase. A fix that did not depend on the beat (ignoring keys for a moment after the results mount) would be a behaviour change at every level and is not part of R16.
 - **Narrow windows.** The perfect mark hangs to the right of a centred header. Under about 560 px of width it would reach the combo block. The game is not laid out for windows that narrow anywhere else either.
-- **Short windows.** The sweep's place is a share of the field's height and the notice line's is fixed, so in a short enough window the two meet again. At 1280×800 they are 30 px apart.
+- **Short windows.** The sweep's place is a share of the field's height and the notice line's is fixed, so in a short enough window the two meet again. At 1280×800 they are 30 px apart. **Amended 2026-12-06 (the wash).** No longer a limit: the wash is not placed, it covers the field at any shape (captured at 2200×900 and 800×1000).
 - **Phase 5:** R18 to R20. **Any time:** R5, R6, R23, and Q4, Q9 and Q11.

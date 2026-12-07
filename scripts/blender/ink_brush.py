@@ -15,7 +15,7 @@ into stair-steps and scan bars.
   snuff  a dab pressed on the floor and a thread climbing off (miss of a lit or dark word)
   strike a short dry scratch                                  (wrong answer)
   enso   a circle brushed around a new word                   (ceremony, perfect wave, run cleared)
-  sweep  one long level stroke                                (wave clear, run lost)
+  wash   a wide flat brush pulled down the whole field        (wave clear, run lost)
   seal   a square seal, stamped, which stays                  (tier cleared)
 
 The kill has four slashes (`slash`, `slash-2` ... `slash-4`): the same kind
@@ -317,42 +317,47 @@ def enso_clip():
     )
 
 
-def sweep_clip():
-    """One long stroke laid flat across the field: a wave cleared (in ink,
-    across the top) or a run lost (in vermillion, through the middle). It is
-    the 一 of the set: longer than anything else here and almost level, so
-    it reads as a line drawn under something, not as a cut. The brush is
-    full when it is set down and streaks dry over the last third."""
-    angle = math.radians(2.2)
-    direction = np.array([math.cos(angle), math.sin(angle)])
-    normal = np.array([-direction[1], direction[0]])
-    length = 5.8
+def wash_clip():
+    """A wash laid over the whole field: a wave cleared (in ink, from the
+    top) or a run lost (in vermillion, turned half way round, so it climbs
+    from the floor). One wide flat brush, loaded, set down above the top
+    edge and pulled straight down past the bottom one. It is wider than the
+    cell, so the ink runs off both sides, and it is the only clip whose cell
+    is meant to be stretched to what it covers. The brush is loaded, so the
+    wash reaches the bottom whole and the field is covered. Then it dries
+    back the way all the ink here does, the thin places first, and what is
+    left on the way out is streaks.
+
+    Nothing snaps back whole in this one: a stroke that tears and returns is
+    a flicker when it is the size of the screen. The glitch stays low while
+    the wash is whole and rises only as the ink leaves."""
+    width, height = 4.0, 2.5
 
     def path(u):
-        along = (u - 0.5) * length
-        # Barely bowed, with the small hook of the brush being set down.
-        side = 0.035 * (4 * u * (1 - u) - 0.6) - 0.05 * (1 - smooth(0.0, 0.05, u))
-        centre = along[:, None] * direction[None, :] + side[:, None] * normal[None, :]
-        centre[:, 0] -= 0.3  # room past the tip for the flecks it throws
-        return centre, np.broadcast_to(direction, centre.shape), np.broadcast_to(normal, centre.shape)
+        centre = np.stack([0.02 * np.sin(u * 4.0), (height + 0.12) - (height + 0.2) * u], axis=1)
+        return (centre, *along_path(centre))
 
     def scatter(rng, spread):
-        x = rng.uniform(-3.3, 3.5)
-        return x, x * math.tan(angle) + rng.normal(0, spread * 0.6)
+        return rng.uniform(-width / 2 + 0.1, width / 2 - 0.1), rng.uniform(0.15, height - 0.1)
 
     frames = 24
     return dict(
-        units=(8.0, 1.0), bottom=-0.5, seed=59, frames=frames, hold=2,
-        glitch=(0.0, 0.0, 0.0, 0.1, 0.3, 0.7, 1.0, 0.9, 0.6, 0.25, 0.1, 0.15,
-                0.5, 0.8, 0.6, 0.4, 0.55, 0.7, 0.8, 0.9, 1.0, 1.0, 1.0, 1.0),
-        erode=ramp(frames, 10, 0.02, 0.95, 1.5),
-        snap=ramp(frames, 13, 0.012, 0.085, 1.2),
+        units=(width, height), bottom=0.0, seed=71, frames=frames, hold=2,
+        glitch=(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.08, 0.15, 0.25, 0.35, 0.3, 0.3,
+                0.4, 0.5, 0.55, 0.6, 0.7, 0.8, 0.9, 1.0, 1.0, 1.0, 1.0, 1.0),
+        erode=ramp(frames, 8, 0.02, 0.97, 1.2),
+        snap=ramp(frames, 14, 0.012, 0.085, 1.2),
         scatter=scatter,
-        strokes=[dict(path=path, half_width=0.17, taper=0.4, dry_from=0.58, dry_run=0.34,
-                      bristles=150, points=420, flecks=64,
-                      # Twice the slash's length: keep the grain of the ink the same size.
-                      grain=length / 2.9,
-                      start=0, heads=(0.14, 0.38, 0.64, 0.86, 1.0))],
+        strokes=[dict(path=path, half_width=2.25, taper=0.0, blunt=True,
+                      # Loaded: nearly every bristle reaches the bottom. The streaks
+                      # come from the ink drying back, not from the brush running out.
+                      dry_base=0.03, dry_from=0.3, dry_run=0.2,
+                      bristles=380, points=200, flecks=0,
+                      # A brush twenty times a slash's width has twenty times its bristles'
+                      # worth of streaks, not the slash's few made wider. Its bristles do
+                      # not wander by a twentieth of that width, nor does it swell by one.
+                      streaks=6.0, wander=0.006, swell=0.008,
+                      start=0, heads=(0.12, 0.32, 0.54, 0.76, 0.96, 1.1))],
     )
 
 
@@ -434,7 +439,7 @@ GLITCH_CLIPS = {
     "snuff": snuff_clip,
     "strike": strike_clip,
     "enso": enso_clip,
-    "sweep": sweep_clip,
+    "wash": wash_clip,
     "seal": seal_clip,
 }
 CLIPS = {**GLITCH_CLIPS, **{f"{name}-calm": calm(make) for name, make in GLITCH_CLIPS.items()}}
@@ -448,6 +453,9 @@ def build_stroke(rng, spec):
     noise = ValueNoise(rng)
     bristles, points = spec["bristles"], spec["points"]
     grain = spec.get("grain", 1.0)
+    # How fine the variation across the brush is. 1.0 changes nothing: every
+    # clip but the wash is drawn exactly as before.
+    streaks = spec.get("streaks", 1.0)
     u = np.linspace(0.0, U_MAX, points)
     v = np.linspace(-1, 1, bristles) + rng.normal(0, 0.4 / bristles, bristles)
     U, V = np.meshgrid(u, v)
@@ -457,14 +465,14 @@ def build_stroke(rng, spec):
     blunt = spec.get("blunt", False)
     press = 1.0 if blunt else np.sqrt(smooth(0.0, 0.07, u))
     width = spec["half_width"] * press * (1 - spec.get("taper", 0.52) * np.clip(u, 0, 1) ** 1.4)
-    width *= 1 + 0.1 * (noise(u * 7 * grain, 3.3) - 0.5)
+    width *= 1 + spec.get("swell", 0.1) * (noise(u * 7 * grain, 3.3) - 0.5)
     centre, tangent, normal = spec["path"](u)
-    wander = 0.05 * (noise(V * 9 + 11, U * 5 * grain) - 0.5)
+    wander = spec.get("wander", 0.05) * (noise(V * 9 * streaks + 11, U * 5 * grain) - 0.5)
     lateral = width[None, :] * (V + wander)
     pos = centre[None, :, :] + lateral[:, :, None] * normal[None, :, :]
 
     # Ink reserve: broad streaks that run dry together, plus fine variation.
-    ink = 0.62 * noise(V * 7 + 3, U * 3.2 * grain) + 0.38 * noise(V * 34 + 50, U * 9 * grain)
+    ink = 0.62 * noise(V * 7 * streaks + 3, U * 3.2 * grain) + 0.38 * noise(V * 34 * streaks + 50, U * 9 * grain)
     # `fray` is how much of the tip gives out: all of it, unless the stroke says less.
     dry = (spec.get("dry_base", 0.21) + spec.get("dry_run", 0.56) * smooth(spec.get("dry_from", 0.2), 1.02, U)
            + 0.3 * np.abs(V) ** 3 + 0.9 * spec.get("fray", 1.0) * smooth(1.0, U_MAX, U))
@@ -472,13 +480,13 @@ def build_stroke(rng, spec):
     start = 0.02 * rng.random(bristles)[:, None] + (0.0 if blunt else 0.11) * V ** 2  # a rounded heel
     margin = np.where(U < start, -1.0, ink - dry)
     # Bristles do not arrive in a straight line while the stroke is drawn.
-    lead = 0.07 * (noise(v * 11 + 90, 0.5) - 0.5) + 0.02 * rng.random(bristles)
+    lead = 0.07 * (noise(v * 11 * streaks + 90, 0.5) - 0.5) + 0.02 * rng.random(bristles)
 
     radius = np.maximum(width[None, :] / bristles * 1.5, 0.0032)
     radius = radius * (0.7 + 0.6 * rng.random(bristles)[:, None])
-    load = noise(V * 13 + 21, U * 1.6 * grain)
+    load = noise(V * 13 * streaks + 21, U * 1.6 * grain)
     opacity = np.clip(0.42 + 0.75 * load + 0.15 * (rng.random(bristles)[:, None] - 0.5), 0.3, 1.0)
-    grey = 0.7 + 0.3 * noise(V * 16 + 7, U * 2.5 * grain)
+    grey = 0.7 + 0.3 * noise(V * 16 * streaks + 7, U * 2.5 * grain)
 
     # Flecks thrown off the brush: most from the tip, forward, the rest
     # sideways off the edges. (u it leaves at, where, fling, size, opacity)

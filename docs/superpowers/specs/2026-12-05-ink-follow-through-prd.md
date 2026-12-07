@@ -227,7 +227,7 @@ Deferred in second-pass §11. The banner and confetti are the juice pass's CSS d
 
 #### R15 · Wave clear is ink — P1
 
-- [ ] The confetti sweep is replaced or joined by a brushed mark across the top of the playfield, clear of the lanes before the next wave's first word. **Amended 2026-12-06 (phase 4).** Replaced, not joined: the confetti is deleted.
+- [ ] The confetti sweep is replaced or joined by a brushed mark across the top of the playfield, clear of the lanes before the next wave's first word. **Amended 2026-12-06 (phase 4).** Replaced, not joined: the confetti is deleted. **Amended 2026-12-06 (the wash).** At the owner's request the mark is no longer a stroke across the top: it is a wash down the whole field (`2026-12-05-ink-moments-design.md` §3.3). It is still clear of the lanes 900 ms before the next wave's first word.
 - [ ] It does not lengthen the pause between waves.
 
 #### R16 · Game over is a moment — P1

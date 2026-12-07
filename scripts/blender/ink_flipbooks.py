@@ -11,7 +11,7 @@ with a palette token:
   snuff  a dab pressed on the floor and a thread climbing off (miss of a lit or dark word)
   strike a short dry scratch                                  (wrong answer)
   enso   a circle brushed around a new word                   (ceremony, perfect wave, run cleared)
-  sweep  one long level stroke                                (wave clear, run lost)
+  wash   a wide flat brush pulled down the whole field        (wave clear, run lost)
   seal   a square seal, stamped, which stays                  (tier cleared)
 
 Each has a calm version (slash-calm, slash-2-calm, ...): the stroke drawn
@@ -61,7 +61,14 @@ GLITCH_CLIPS = {
     "snuff": dict(play_fps=40, fade_out=6, anchor=(0.5, 1.0), guard=0.1),
     "strike": dict(play_fps=50, fade_out=3, anchor=(0.5, 0.5), guard=0.1),
     "enso": dict(play_fps=18, fade_out=10, anchor=(0.5, 0.5), guard=0.05),
-    "sweep": dict(play_fps=40, fade_out=6, anchor=(0.5, 0.5), guard=0.08),
+    # Pinned by its top edge, which the ink comes in over. The game shows
+    # it a little larger than the field, so the guard on the other three
+    # sides falls outside it.
+    # It is also the one clip that fills its cells, and a field of bristles
+    # is costly to keep exactly: 2.0 MB as the others are packed. The game
+    # shows it thin, under half opaque, where ten steps of alpha
+    # cannot be told from 256, and they pack to a third of the size.
+    "wash": dict(play_fps=40, fade_out=6, anchor=(0.5, 0.0), guard=0.04, alpha_levels=10, quality=75),
     # The one clip that stays: it ends on the whole seal, not on nothing.
     "seal": dict(play_fps=33, fade_out=0, anchor=(0.5, 0.5), guard=0.05),
 }
@@ -129,6 +136,8 @@ def stage_pack(clip, frames_dir):
             t = (n - 1 - i) / c["fade_out"]
             env = t * t * (3 - 2 * t)  # smoothstep down to exactly 0
         cell[..., 3] *= env * guard
+        if "alpha_levels" in c:
+            cell[..., 3] = np.round(cell[..., 3] * c["alpha_levels"]) / c["alpha_levels"]
         cell[..., :3] = np.clip(cell[..., :3] * lift, 0.0, 1.0)
         # Transparent texels keep a neutral grey so bilinear filtering at
         # the edge of the ink never drags a dark fringe in.
@@ -159,7 +168,7 @@ def stage_pack(clip, frames_dir):
     image = os.path.join(OUT, f"ink-{clip}.webp")
     # About a third of the PNG's size at quality 90, and Blender keeps the
     # alpha channel lossless.
-    save_image(sheet, image, "WEBP", quality=90)
+    save_image(sheet, image, "WEBP", quality=c.get("quality", 90))
     meta = {
         "frames": frames,
         "animations": {f"ink-{clip}": order},
