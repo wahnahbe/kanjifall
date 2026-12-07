@@ -98,7 +98,7 @@ Seven voices, each a small pure recipe (oscillator type, frequency curve, envelo
 | Miss | Dim red puff + ~150ms 4px screen shake | Shake in `full` only |
 | Wave clear | Brief confetti sweep across the top | `reduced` halves; `off` none |
 
-**Amended 2026-12-06 (phase 4).** The wave-clear confetti is retired. A cleared wave is closed by one brushed stroke across the top of the field (`2026-12-05-ink-moments-design.md` §4), and `confettiSweep` is deleted from `Particles.ts`.
+**Amended 2026-12-06 (phase 4).** The wave-clear confetti is retired. A cleared wave is closed by one brushed stroke across the top of the field (`2026-12-05-ink-moments-design.md` §4), and `confettiSweep` is deleted from `Particles.ts`. **Amended 2026-12-06 (the wash).** The stroke across the top is now a wash down the whole field (the same spec, §3.3).
 
 ### 5.2 Filters
 

@@ -170,7 +170,7 @@ Reduced: splatter halved (existing), flare at half alpha, slash unchanged. Off: 
 
 Reduced: splash halved (existing), glow at half alpha, no flicker, no shake (existing). Off: state only.
 
-**Wave clear.** The existing confetti sweep, recoloured in the first pass, is unchanged. **Amended 2026-12-06 (phase 4).** The confetti is retired: a cleared wave is closed by one brushed stroke across the top of the field, a wave with no mistake in it is marked beside its number, and the end of a run gets a beat of its own (`2026-12-05-ink-moments-design.md` §4 to §6).
+**Wave clear.** The existing confetti sweep, recoloured in the first pass, is unchanged. **Amended 2026-12-06 (phase 4).** The confetti is retired: a cleared wave is closed by one brushed stroke across the top of the field, a wave with no mistake in it is marked beside its number, and the end of a run gets a beat of its own (`2026-12-05-ink-moments-design.md` §4 to §6). **Amended 2026-12-06 (the wash).** The stroke across the top is now a wash down the whole field (the same spec, §3.3).
 
 ### 4.4 Screen transitions
 

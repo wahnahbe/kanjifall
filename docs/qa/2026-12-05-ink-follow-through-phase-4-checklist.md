@@ -6,6 +6,12 @@ against the running app: a brushed stroke where the wave-clear confetti was,
 a mark for a wave with no mistake in it, one beat of ink between the last
 life and the results, and a seal beside a cleared tier.
 
+**Amended 2026-12-06 (the wash).** The stroke checked below at wave clear
+and at a lost run (the rows naming `sweep`) was replaced the same day by a wash
+over the whole field, and `ink-sweep` is deleted. Those rows record what was
+true when they were walked. The wash is checked in
+`2026-12-06-ink-wash-checklist.md`.
+
 Browser: `kanjifall-e2e` (port 5183, `data/e2e.db`) only, never the dev
 config, which writes to the real study database.
 

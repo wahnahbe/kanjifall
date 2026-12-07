@@ -16,8 +16,8 @@ import {
   CROSS_CUT_ALPHA_RATIO, FLOOR_INK_ALPHA, FLOOR_INK_WIDTH_RATIO, INK_FRINGE_ALPHA_RATIO,
   INK_FRINGE_LEAD_FRAMES, INK_FRINGE_OFFSET_RATIO, INK_LIFE_MS, INK_SHEETS, inkCalmFrame, inkFrameIndex, inkSheet,
   isComboStep, nextSlashClip, relitInkWidthPx, RUN_CLEARED_HEIGHT_RATIO, RUN_CLEARED_INK_ALPHA, RUN_CLEARED_Y_RATIO,
-  RUN_END_BEAT_MS, RUN_LOST_INK_ALPHA, RUN_LOST_WIDTH_RATIO, RUN_LOST_Y_RATIO, SLASH_CLIPS, SLASH_INK_ALPHA, slashInkWidthPx,
-  SNUFF_INK_ALPHA, SNUFF_INK_WIDTH_RATIO, SWEEP_INK_ALPHA, SWEEP_WIDTH_RATIO, SWEEP_Y_RATIO,
+  RUN_END_BEAT_MS, RUN_LOST_INK_ALPHA, SLASH_CLIPS, SLASH_INK_ALPHA, slashInkWidthPx,
+  SNUFF_INK_ALPHA, SNUFF_INK_WIDTH_RATIO, WASH_COVER_X, WASH_COVER_Y, WASH_INK_ALPHA,
   type InkClip, type SlashClip,
 } from './inkFlipbook';
 import { tryInkFrames, warmInkFrames } from './inkTextures';
@@ -483,21 +483,32 @@ export class PixiStage {
     if (shakePx > 0) this.shakeMs = SHAKE_DURATION_MS;
   }
 
-  /** A wave cleared (PRD R15, ink-moments spec §4): one long stroke brushed
-   *  across the top of the field, under the HUD's top row and the run's
-   *  notice line, in ink with the neon fringe. It replaced the juice pass's confetti dots. Decoration: the
+  /** A wave cleared (PRD R15, ink-moments spec §4): a wash of ink pulled
+   *  down the whole field from its top edge, thin enough to be a veil. It
+   *  has no neon fringe: under ink this thin the fringe's light would show
+   *  through everywhere, and the two together are over what the field may
+   *  brighten by at once (WASH_INK_ALPHA). It replaced the one long stroke
+   *  across the top, which replaced the juice pass's confetti dots. Decoration: the
    *  wave number in the HUD and the wave-clear voice are the state. It is
-   *  gone in INK_LIFE_MS.sweep, long before the pause between waves is over,
+   *  gone in INK_LIFE_MS.wash, long before the pause between waves is over,
    *  so it is never on the field with a word of the next wave. */
   playWaveClear(): void {
-    const { width, height } = this.app.screen;
-    const scale = (width * SWEEP_WIDTH_RATIO) / INK_SHEETS.sweep.cellW;
-    this.pushInkStroke('sweep', SWEEP_INK_ALPHA * this.params.inkAlpha, this.scale.wordPx, (ink) => {
-      ink.anchor.set(0.5);
-      ink.position.set(width / 2, height * SWEEP_Y_RATIO);
+    const { width } = this.app.screen;
+    this.pushInkStroke('wash', WASH_INK_ALPHA * this.params.inkAlpha, this.scale.wordPx, (ink) => {
+      this.coverWithWash(ink);
+      ink.position.set(width / 2, 0);
       ink.tint = PALETTE.ink;
-      ink.scale.set(scale);
-    });
+    }, false);
+  }
+
+  /** Sizes the wash to the field and pins it by the edge its ink comes in
+   *  over, which is the top of its cell. The one clip that is stretched:
+   *  its bristles run straight down, and a field is whatever shape the
+   *  window is. */
+  private coverWithWash(ink: Sprite): void {
+    const { width, height } = this.app.screen;
+    ink.anchor.set(0.5, 0);
+    ink.scale.set((width * WASH_COVER_X) / INK_SHEETS.wash.cellW, (height * WASH_COVER_Y) / INK_SHEETS.wash.cellH);
   }
 
   /** Loads the cleared run's enso ahead of time. Called for a capped run,
@@ -510,10 +521,10 @@ export class PixiStage {
   /** The run's last ink beat (PRD R16, ink-moments spec §5), played while
    *  GameScreen holds the results back, over the same RUN_END_BEAT_MS.
    *
-   *  A lost run is struck out: the wave clear's stroke, drawn the other way
-   *  through the middle of the field in vermillion. It is a line, which is
-   *  what vermillion is for, and like all ink it is behind the words still
-   *  hanging there, never laid on them.
+   *  A lost run goes under: the wave clear's wash turned half way round, so
+   *  it climbs from the floor, where every miss of the run landed, to the
+   *  top of the field, in vermillion. Like all ink it is behind the words
+   *  still hanging there, never laid on them.
    *
    *  A cleared run closes the circle: the enso, large, on an empty field, in
    *  ink. So the two endings differ in shape, in colour and in their voice
@@ -534,13 +545,12 @@ export class PixiStage {
       }, true, RUN_END_BEAT_MS);
       return;
     }
-    const scale = (width * RUN_LOST_WIDTH_RATIO) / INK_SHEETS.sweep.cellW;
-    this.pushInkStroke('sweep', RUN_LOST_INK_ALPHA * inkAlpha, this.scale.wordPx, (ink) => {
-      ink.anchor.set(0.5);
-      ink.position.set(width / 2, height * RUN_LOST_Y_RATIO);
+    this.pushInkStroke('wash', RUN_LOST_INK_ALPHA * inkAlpha, this.scale.wordPx, (ink) => {
+      this.coverWithWash(ink);
+      ink.rotation = Math.PI; // from the floor up: the wave clear's wash the other way
+      ink.position.set(width / 2, height);
       ink.tint = PALETTE.danger;
-      ink.scale.set(-scale, scale); // right to left: the wave clear's stroke undone
-    }, true, RUN_END_BEAT_MS);
+    }, false, RUN_END_BEAT_MS);
   }
 
   destroy(): void {
@@ -705,7 +715,7 @@ export class PixiStage {
   private warmInk(): void {
     if (this.params.inkAlpha <= 0) return;
     const style = this.params.inkGlitch === 1 ? 'glitch' : 'calm';
-    for (const clip of [...SLASH_CLIPS, 'relit', 'floor', 'snuff', 'sweep'] as const) warmInkFrames(inkSheet(clip, style));
+    for (const clip of [...SLASH_CLIPS, 'relit', 'floor', 'snuff', 'wash'] as const) warmInkFrames(inkSheet(clip, style));
     if (this.wantsRunCleared) warmInkFrames(inkSheet('enso', style));
   }
 

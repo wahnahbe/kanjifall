@@ -15,15 +15,18 @@ import { MOTION } from '../design/motion';
  *  that was lit or had already gone dark. `strike` is a wrong answer's
  *  scratch across the buffer, and like the ceremony's enso it is the DOM's.
  *
- *  The run's bigger moments have two more (ink-moments spec §3). `sweep` is
- *  one long level stroke: across the top of the field when a wave clears,
- *  and through the middle of it, in vermillion, when a run is lost. `seal`
- *  is a square seal stamped beside the line that says a tier was cleared;
- *  it is the one clip that stays. The enso is reused twice: small at the
- *  wave header for a perfect wave, large on the field for a run cleared.
+ *  The run's bigger moments have two more (ink-moments spec §3). `wash` is
+ *  a wide flat brush pulled down the whole field: from the top, in ink, when
+ *  a wave clears, and from the floor up, in vermillion, when a run is lost.
+ *  `seal` is a square seal stamped beside the line that says a tier was
+ *  cleared; it is the one clip that stays. The enso is reused twice: small
+ *  at the wave header for a perfect wave, large on the field for a run
+ *  cleared.
  *
  *  Every clip tears along horizontal bands, so a sprite showing one may be
- *  mirrored or turned half way round and nothing else.
+ *  mirrored or turned half way round and nothing else. The wash is the one
+ *  exception: its cell is stretched to the field, which keeps the bands
+ *  level.
  *
  *  Each clip comes in two styles. `glitch` is the whole performance and ends
  *  on an empty cell. `calm` is the same stroke with nothing torn: only the
@@ -33,7 +36,7 @@ import { MOTION } from '../design/motion';
  *
  *  Pure numbers only; the Pixi loader is inkTextures.ts and the DOM player
  *  is ui/InkEnso.tsx. */
-export type InkClip = 'slash' | 'slash-2' | 'slash-3' | 'slash-4' | 'relit' | 'floor' | 'snuff' | 'strike' | 'enso' | 'sweep' | 'seal';
+export type InkClip = 'slash' | 'slash-2' | 'slash-3' | 'slash-4' | 'relit' | 'floor' | 'snuff' | 'strike' | 'enso' | 'wash' | 'seal';
 /** The four slashes a kill chooses between (ink-kill spec §3). */
 export const SLASH_CLIPS = ['slash', 'slash-2', 'slash-3', 'slash-4'] as const satisfies readonly InkClip[];
 export type SlashClip = (typeof SLASH_CLIPS)[number];
@@ -67,7 +70,7 @@ export const INK_SHEETS: Readonly<Record<InkClip, InkSheet>> = Object.freeze({
   snuff: sheet('snuff', 24, 5, 256, 256),
   strike: sheet('strike', 11, 2, 256, 64),
   enso: sheet('enso', 40, 7, 384, 384),
-  sweep: sheet('sweep', 24, 2, 1024, 128),
+  wash: sheet('wash', 24, 4, 512, 320),
   seal: sheet('seal', 14, 4, 192, 192),
 });
 /** The calm style of each clip. Same cell as its glitch clip, so whatever
@@ -82,7 +85,7 @@ export const INK_CALM_SHEETS: Readonly<Record<InkClip, InkSheet>> = Object.freez
   snuff: sheet('snuff-calm', 10, 4, 256, 256),
   strike: sheet('strike-calm', 3, 1, 256, 64),
   enso: sheet('enso-calm', 9, 3, 384, 384),
-  sweep: sheet('sweep-calm', 6, 1, 1024, 128),
+  wash: sheet('wash-calm', 7, 3, 512, 320),
   seal: sheet('seal-calm', 2, 2, 192, 192),
 });
 
@@ -98,7 +101,7 @@ export function inkSheet(clip: InkClip, style: InkStyle): InkSheet {
 /** How long each clip plays, on the existing duration tokens: a kill stroke
  *  shares the droplets' life so the ink and its spray leave together, the
  *  floor impact and the snuffed light are a slow beat, a wrong answer's
- *  strike is one ordinary step, and the ceremony's enso lingers. The sweep
+ *  strike is one ordinary step, and the ceremony's enso lingers. The wash
  *  is a slow beat, long gone before the next wave's first word; the seal is
  *  stamped and settled inside one burst. A moment that reuses a clip at
  *  another pace says so itself (the perfect wave's and the cleared run's
@@ -113,7 +116,7 @@ export const INK_LIFE_MS: Readonly<Record<InkClip, number>> = Object.freeze({
   snuff: MOTION.slowMs,
   strike: MOTION.baseMs,
   enso: MOTION.lingerMs,
-  sweep: MOTION.slowMs,
+  wash: MOTION.slowMs,
   seal: MOTION.burstMs,
 });
 
@@ -242,22 +245,24 @@ export const ENSO_FRINGE_OFFSET_PX = 5;
 
 // --- The bigger moments (ink-moments spec) ---------------------------------
 
-/** Wave clear: the sweep's cell is this share of the playfield's width, and
- *  its centre sits this far down it: under the HUD's top row and under the
- *  run's notice line (6.5rem down, in a faint ink that a stroke behind it
- *  would wash out), and still in the top third. Its alpha at effects 'full' is under 1 like every
- *  ink on the field, though nothing is airborne when a wave has cleared. */
-export const SWEEP_WIDTH_RATIO = 0.82;
-export const SWEEP_Y_RATIO = 0.27;
-export const SWEEP_INK_ALPHA = 0.8;
+/** The wash covers the field. Its cell is stretched to this many times the
+ *  field's width and height, pinned by the edge the ink comes in over: the
+ *  sheet fades to nothing over the outer 4% of the other three sides (the
+ *  edge guard), and these put that band outside the field. */
+export const WASH_COVER_X = 1.09;
+export const WASH_COVER_Y = 1.05;
 
-/** Run lost: the same stroke through the middle of the field, in vermillion,
- *  drawn the other way. Wider than the wave clear's, and high in alpha for
- *  the reason the floor impact's is: danger red is dim on the dark ground.
- *  It is drawn behind the words still hanging there, like all ink. */
-export const RUN_LOST_WIDTH_RATIO = 0.96;
-export const RUN_LOST_Y_RATIO = 0.46;
-export const RUN_LOST_INK_ALPHA = 0.9;
+/** Wave clear: the wash comes down from the top in ink. It is thin, as a
+ *  wash is: this much of a pale ink over the whole dark field is a veil,
+ *  where the 0.8 of a stroke would be a flash. Nothing is airborne when a
+ *  wave has cleared, and the HUD is the DOM's, above it. */
+export const WASH_INK_ALPHA = 0.3;
+
+/** Run lost: the same wash turned half way round, so it climbs from the
+ *  floor, in vermillion. Higher in alpha for the reason the floor impact's
+ *  is: danger red is dim on the dark ground. It is drawn behind the words
+ *  still hanging there, like all ink. */
+export const RUN_LOST_INK_ALPHA = 0.45;
 
 /** Run cleared (a capped run, so a revenge round): the enso, large, in the
  *  middle of an empty field. Its cell is this share of the playfield's
