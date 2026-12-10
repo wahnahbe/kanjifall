@@ -16,6 +16,7 @@ export interface WordStat {
   level: Level | null;
   reading: { encounters: number; accuracy: number };
   recall: { encounters: number; accuracy: number };
+  listening: { encounters: number; accuracy: number };
   encounters: number;
   strength: number;
   lastSeenAt: number;
@@ -70,15 +71,15 @@ export function computeOverview(handle: DbHandle, nowMs: number): StatsOverview 
   const leeches = computeLeeches(cardStats, cardsById);
   const lapses = computeLapses(knownAttempts, cardsById);
 
-  let learnedReading = 0;
-  let learnedRecall = 0;
+  const learned: StatsOverview['learned'] = { reading: 0, recall: 0, listening: 0 };
   for (const stats of cardStats.values()) {
-    if (stats.reading.learned) learnedReading += 1;
-    if (stats.recall.learned) learnedRecall += 1;
+    for (const mode of Object.keys(learned) as (keyof typeof learned)[]) {
+      if (stats[mode].learned) learned[mode] += 1;
+    }
   }
 
   return {
-    learned: { reading: learnedReading, recall: learnedRecall },
+    learned,
     levels,
     estimatedLevel,
     pace,
@@ -107,6 +108,7 @@ export function computeWordStats(handle: DbHandle, nowMs: number): WordStat[] {
       level: card.source === 'jlpt' && card.jlpt !== null ? toLevel(card.jlpt) : null,
       reading: { encounters: stats.reading.encounters, accuracy: stats.reading.accuracy },
       recall: { encounters: stats.recall.encounters, accuracy: stats.recall.accuracy },
+      listening: { encounters: stats.listening.encounters, accuracy: stats.listening.accuracy },
       encounters: stats.encounters,
       strength: stats.strength,
       lastSeenAt: stats.lastSeenAt,

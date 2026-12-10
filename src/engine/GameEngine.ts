@@ -380,7 +380,7 @@ export class GameEngine {
   private submit(): void {
     const kana = this.buffer.commitKana();
     if (kana.length === 0) return;
-    const target = selectTarget(findExactMatches(kana, this.words));
+    const target = selectTarget(findExactMatches(kana, this.words, this.mode === 'listening'));
     if (target === null) {
       this.combo = 0;
       this.waveClean = false;
@@ -415,7 +415,7 @@ export class GameEngine {
   }
 
   private refreshLocks(): void {
-    const locks = findPrefixMatches(this.buffer.kana, this.words);
+    const locks = findPrefixMatches(this.buffer.kana, this.words, this.mode === 'listening');
     this.lockedIds = locks.map((w) => w.instanceId);
     for (const w of locks) {
       if (w.firstKeyAt === null) {

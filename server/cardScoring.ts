@@ -1,5 +1,6 @@
 import { STATS } from './statsConfig';
 import type { attempts } from './db/schema';
+import type { GameMode } from '../src/shared/api';
 
 /**
  * What is known about a card, computed from its attempt history: the
@@ -11,10 +12,20 @@ import type { attempts } from './db/schema';
 
 type AttemptRow = typeof attempts.$inferSelect;
 
-export interface CardAttemptGroup {
+/** Every attempt on a card in `all`, and each mode's own in its bucket.
+ *  `all` is what the planner and the card-level numbers read (review weight,
+ *  strength, the tier gate, the light), so a listening attempt counts there
+ *  like any other: it is practice on the card. What it does not do is make a
+ *  word "learned" for the level estimate and the pace (statsHelpers
+ *  computeCardStats): typing what was just said shows the ear, not that the
+ *  word is known. */
+export interface CardAttemptGroup extends Record<GameMode, AttemptRow[]> {
   all: AttemptRow[];
-  reading: AttemptRow[];
-  recall: AttemptRow[];
+}
+
+const GAME_MODES: Record<GameMode, true> = { reading: true, recall: true, listening: true };
+function isGameMode(mode: string): mode is GameMode {
+  return Object.hasOwn(GAME_MODES, mode);
 }
 
 /** Single pass over attempts (already ordered ascending by createdAt) into per-card buckets, each
@@ -25,12 +36,13 @@ export function groupByCard(attemptsAsc: readonly AttemptRow[]): Map<string, Car
   for (const a of attemptsAsc) {
     let group = map.get(a.cardId);
     if (!group) {
-      group = { all: [], reading: [], recall: [] };
+      group = { all: [], reading: [], recall: [], listening: [] };
       map.set(a.cardId, group);
     }
     group.all.push(a);
-    if (a.mode === 'reading') group.reading.push(a);
-    else if (a.mode === 'recall') group.recall.push(a);
+    // `mode` is a plain text column: a value this build does not know has no
+    // bucket of its own and counts in `all` only.
+    if (isGameMode(a.mode)) group[a.mode].push(a);
   }
   return map;
 }

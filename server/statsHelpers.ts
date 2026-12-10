@@ -18,6 +18,9 @@ export function toLevel(n: number): Level {
 export interface CardComputed {
   reading: DirectionState;
   recall: DirectionState;
+  /** Counted and shown on its own; it is not part of `anyLearned` or
+   *  `learnedAtMs` (see CardAttemptGroup). */
+  listening: DirectionState;
   /** min of both directions' learnedAtMs (whichever direction crossed the gate FIRST), or null if
    *  neither ever has. */
   learnedAtMs: number | null;
@@ -34,6 +37,7 @@ export function computeCardStats(group: CardAttemptGroup): CardComputed {
   return {
     reading,
     recall,
+    listening: evaluateDirection(group.listening),
     learnedAtMs: crossings.length > 0 ? Math.min(...crossings) : null,
     anyLearned: reading.learned || recall.learned,
     encounters: group.all.length,

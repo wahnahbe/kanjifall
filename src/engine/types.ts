@@ -14,7 +14,9 @@ export interface Card {
   kanjiParts?: { char: string; meaning: string }[];
 }
 
-export type GameMode = 'reading' | 'recall';
+/** `listening`: the word is heard, not read. A marker falls, the word's clip
+ *  is said, and the answer is the word's kana, as in reading mode. */
+export type GameMode = 'reading' | 'recall' | 'listening';
 
 /** A reviewable card and its draw weight, computed by the server (§3.4).
  *  Weights are relative odds; the engine never interprets their scale. */

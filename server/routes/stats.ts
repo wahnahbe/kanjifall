@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { gameModeSchema } from '../../src/shared/api';
 import type { DbHandle } from '../db/connect';
 import { computeOwed } from '../owed';
 import { computePatterns } from '../patterns';
@@ -17,11 +18,11 @@ export function statsRoutes(handle: DbHandle): Hono {
   // The mode is required: a word is owed in the direction it was dropped in,
   // and the two directions pooled would answer a question no run asks.
   app.get('/owed', (c) => {
-    const mode = c.req.query('mode');
-    if (mode !== 'reading' && mode !== 'recall') {
-      return c.json({ error: 'mode query parameter must be reading or recall' }, 400);
+    const mode = gameModeSchema.safeParse(c.req.query('mode'));
+    if (!mode.success) {
+      return c.json({ error: 'mode query parameter must be a game mode' }, 400);
     }
-    return c.json(computeOwed(handle, mode, Date.now()));
+    return c.json(computeOwed(handle, mode.data, Date.now()));
   });
 
   app.get('/patterns', (c) => c.json(computePatterns(handle, Date.now())));

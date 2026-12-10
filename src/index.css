@@ -649,6 +649,8 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   color: var(--color-ink-faint); font-family: var(--font-ui); font-size: var(--text-xs);
   pointer-events: none;
 }
+/* Listening mode's key, on the line under the plan notice. */
+.listen-hint { top: 8rem; }
 .ime-warning {
   position: absolute; top: 9.5rem; width: 100%; text-align: center;
   background: var(--color-ground-lift); color: var(--color-accent);

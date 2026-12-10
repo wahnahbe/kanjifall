@@ -31,7 +31,7 @@ function buildTrend(): StatsOverview['trend'] {
 }
 
 const baseOverview: StatsOverview = {
-  learned: { reading: 42, recall: 17 },
+  learned: { reading: 42, recall: 17, listening: 5 },
   levels: [
     { level: 5, total: 600, encountered: 480, learned: 360, coverage: 0.8, mastery: 0.75 },
     { level: 4, total: 600, encountered: 120, learned: 60, coverage: 0.2, mastery: 0.5 },
@@ -80,6 +80,7 @@ describe('StatsScreen', () => {
     // (1) learned counters
     expect(screen.getByTestId('learned-reading')).toHaveTextContent('42');
     expect(screen.getByTestId('learned-recall')).toHaveTextContent('17');
+    expect(screen.getByTestId('learned-listening')).toHaveTextContent('5');
 
     // (2) level bars + estimated level (honesty-rule caption)
     expect(screen.getByTestId('level-bar-5')).toHaveTextContent('80%');
@@ -321,6 +322,7 @@ describe('StatsScreen', () => {
     expect(screen.getByTestId('stats-screen')).toBeInTheDocument();
     expect(screen.getByTestId('learned-reading')).toHaveTextContent('42');
     expect(screen.getByTestId('learned-recall')).toHaveTextContent('17');
+    expect(screen.getByTestId('learned-listening')).toHaveTextContent('5');
 
     // the draft edit that triggered the 400 is preserved, not reset to the last-saved profile
     expect(screen.getByLabelText('Exam date')).toHaveValue('2027-05-01');

@@ -78,7 +78,7 @@ function load(ctx: BaseAudioContext, url: string): Promise<AudioBuffer | null> {
   return pending;
 }
 
-function begin(ctx: AudioContext, master: GainNode, buffer: AudioBuffer): void {
+function begin(ctx: AudioContext, master: GainNode, buffer: AudioBuffer, onDone?: () => void): void {
   const now = ctx.currentTime;
   if (current !== null) {
     const old = current;
@@ -95,6 +95,7 @@ function begin(ctx: AudioContext, master: GainNode, buffer: AudioBuffer): void {
   const mine = { source, gain };
   source.onended = () => {
     if (current === mine) current = null;
+    onDone?.();
   };
   current = mine;
   source.start(now);
@@ -113,29 +114,35 @@ export const speech = {
   },
 
   /** Says a card's word once, unless its clip takes longer than `lateMs`
-   *  to be ready. */
-  speak(card: Card, lateMs: number = SPEECH_LATE_MS): void {
-    if (!enabled()) return; // BEFORE audioOutput: a muted game never builds audio
+   *  to be ready. `onDone` is called once when the word is over: said to its
+   *  end, cut off by a newer one, or never said at all. It is how a caller
+   *  that says words one after another (listening mode) knows when the next
+   *  may start. */
+  speak(card: Card, lateMs: number = SPEECH_LATE_MS, onDone?: () => void): void {
+    if (!enabled()) return onDone?.(); // BEFORE audioOutput: a muted game never builds audio
     const url = voiceUrl(card);
-    if (url === null) return;
+    if (url === null) return onDone?.();
     const audio = audioOutput();
-    if (audio === null) return;
+    if (audio === null) return onDone?.();
     latest += 1;
     const mine = latest;
     const askedAt = performance.now();
     const stillWanted = (): boolean => mine === latest && performance.now() - askedAt <= lateMs && enabled();
+    let begun = false;
     void load(audio.ctx, url).then(async (buffer) => {
-      if (buffer === null || !stillWanted()) return;
+      if (buffer === null || !stillWanted()) return onDone?.();
       // A context still waiting for the page's first key press would hold
       // the word and say it whenever it woke. Wait for it, then ask again
       // whether the word is still wanted.
       if (audio.ctx.state !== 'running') {
         await audio.ctx.resume();
-        if (!stillWanted()) return;
+        if (!stillWanted()) return onDone?.();
       }
-      begin(audio.ctx, audio.master, buffer);
+      begun = true;
+      begin(audio.ctx, audio.master, buffer, onDone);
     }).catch(() => {
       // A context that cannot play costs the voice, never the moment.
+      if (!begun) onDone?.();
     });
   },
 

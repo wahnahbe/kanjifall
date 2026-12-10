@@ -105,6 +105,15 @@ describe('presence is never gated on a decoration alpha (spec §7)', () => {
     assertNeverGated(source, 'view.addChild(underline);');
   });
 
+  /** Listening mode's speaking ring is how a voice is put to a place on the
+   *  field, so it is state: only its pulse may follow an effects level. */
+  it('WordSprite mounts the speaking ring, and shows it, whatever the effects level', () => {
+    const { source } = parse('src/render/WordSprite.ts');
+    const gates = [...DECORATION_GATES, 'flicker', 'effects', 'bleed'];
+    assertNeverGated(source, 'this.view.addChild(this.speakingRing);', gates);
+    assertNeverGated(source, 'this.speakingRing.visible = speaking;', gates);
+  });
+
   // Sanity check on the test itself: applyFloorGlow's *filter* assignment
   // legitimately IS gated on glowAlpha (spec §7: "Full glow" / "Reduced
   // glow" / "Flat, no glow" all still render the stroke, just with a

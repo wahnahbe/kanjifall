@@ -9,6 +9,7 @@ import { visualParams } from '../design/visualParams';
 import type { AirborneWord, GameMode } from '../engine/types';
 import { approachMix, approachTint } from './approach';
 import { HEIGHT as BRUSH_STROKE_HEIGHT, loadBrushTexture, type BrushStrokeOptions } from './brushStroke';
+import { fieldText } from './fieldText';
 import { LIT_CORE_BLUR, lightStyle, type LightStyle } from './light';
 import { reticleBrackets } from './reticle';
 import { lockFlickerAlpha, spawnFrame, type SpawnParams } from './spawnTween';
@@ -53,6 +54,16 @@ const HINT_CLEARANCE_PX = 8; // gap below the underline's bottom edge (or where 
 const RETICLE_PAD = 14;
 const RETICLE_ARM_LEN = 18;
 const RETICLE_THICKNESS = 2;
+
+// Listening mode's "this is the word being said" ring: a circle round the
+// mark, in ink, so it is not taken for the target (cyan corners, vermillion
+// underline). Radius and stroke are ratios of the word size. At effects
+// 'full' the ring spreads and fades like a sound, once every period.
+const SPEAKING_RADIUS_RATIO = 0.82;
+const SPEAKING_STROKE_RATIO = 0.045;
+const SPEAKING_PULSE_MS = 700;
+const SPEAKING_PULSE_GROWTH = 0.3;
+const SPEAKING_PULSE_MIN_ALPHA = 0.35;
 
 // Underline sizing/seed. Seed 4 is distinct from the floor's seed 11
 // (PixiStage.ts) so the underline isn't a scaled copy of the same stroke.
@@ -157,6 +168,11 @@ export class WordSprite {
   // setApproach() reads halo (a dark word has no halo to warm).
   private readonly light: LightStyle;
   private hotText: Text | null = null;
+  // Listening mode's speaking ring (setSpeaking). Null until this word is
+  // first said. The ring is state and is drawn at every effects level; its
+  // pulse is decoration and follows `flicker`, so it is still at 'reduced'.
+  private speakingRing: Graphics | null = null;
+  private speakingAgeMs = 0;
   private readonly display: string;
   private readonly resolution: number;
   // Non-null from beginSpawn() until the bleed completes (or the sprite is
@@ -168,9 +184,7 @@ export class WordSprite {
   private lockAgeMs = Number.POSITIVE_INFINITY;
 
   constructor(word: AirborneWord, mode: GameMode, wordPx: number) {
-    const display = mode === 'recall'
-      ? word.card.gloss
-      : word.card.kanji ?? word.card.kana[0];
+    const display = fieldText(word.card, mode);
     const resolution = Math.min(Math.max(window.devicePixelRatio, 1) * 2, 4);
     const params = visualParams(getSettings().effects);
     const { chromaticSplitPx, haloAlpha, glowAlpha, flicker, approachTintAlpha } = params;
@@ -324,6 +338,32 @@ export class WordSprite {
     if (this.hintText !== null && this.hintText.alpha < 1) {
       this.hintText.alpha = Math.min(1, this.hintText.alpha + deltaMS / HINT_FADE_MS);
     }
+    if (this.speakingRing !== null && this.speakingRing.visible && this.flicker === 1) {
+      this.speakingAgeMs += deltaMS;
+      const t = (this.speakingAgeMs % SPEAKING_PULSE_MS) / SPEAKING_PULSE_MS;
+      this.speakingRing.scale.set(1 + SPEAKING_PULSE_GROWTH * t);
+      this.speakingRing.alpha = 1 - (1 - SPEAKING_PULSE_MIN_ALPHA) * t;
+    }
+  }
+
+  /** Listening mode: marks this word as the one being said, so a voice can
+   *  be put to a place on the field. State, shown at every effects level: a
+   *  still ring, which spreads and fades like a sound at effects 'full'. */
+  setSpeaking(speaking: boolean): void {
+    if (this.speakingRing === null) {
+      if (!speaking) return;
+      this.speakingRing = new Graphics()
+        .circle(0, 0, this.wordPx * SPEAKING_RADIUS_RATIO)
+        .stroke({ color: PALETTE.ink, width: Math.max(1, this.wordPx * SPEAKING_STROKE_RATIO) });
+      this.view.addChild(this.speakingRing);
+    }
+    if (speaking && !this.speakingRing.visible) {
+      // Each saying starts its pulse from the ring's resting size.
+      this.speakingAgeMs = 0;
+      this.speakingRing.scale.set(1);
+      this.speakingRing.alpha = 1;
+    }
+    this.speakingRing.visible = speaking;
   }
 
   /** Target reticle (spec §5.3, §9.4): cyan corner brackets (shape) plus a

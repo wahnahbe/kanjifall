@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { isListPool, POOL_LABELS, type PlayablePool, type PoolId } from '../../data/loader';
 import { fetchLists } from '../../data/listsClient';
 import { fetchRunPlan } from '../../data/planClient';
+import { updateSettings } from '../../data/settings';
 import { visualParams } from '../../design/visualParams';
 import type { GameMode } from '../../engine/types';
+import { listeningBlock } from '../../listeningMode';
 import type { ListSummary, TierProgress } from '../../shared/api';
 import { useSettings } from '../useSettings';
 import { TitleGhosts } from './TitleGhosts';
@@ -17,25 +19,33 @@ interface SetupScreenProps {
   onImport: () => void;
   /** A list just saved by the import screen: preselect it (spec §5.3). */
   initialListSelection: { id: number; name: string } | null;
+  /** The mode to open on; reading when left out. */
+  initialMode?: GameMode;
 }
 
 const MODES: { id: GameMode; label: string; blurb: string }[] = [
   { id: 'reading', label: 'Reading', blurb: 'Kanji falls — type its reading' },
   { id: 'recall', label: 'Recall', blurb: 'English falls — type the Japanese' },
+  { id: 'listening', label: 'Listening', blurb: 'A word is said — type what you hear' },
 ];
 const POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed'];
 
 export function SetupScreen(
-  { loading, error, onBegin, onBack, onImport, initialListSelection }: SetupScreenProps,
+  { loading, error, onBegin, onBack, onImport, initialListSelection, initialMode = 'reading' }: SetupScreenProps,
 ) {
   // The chooser carries the title's motion gate (second-pass spec §5.2, §6):
   // both numbers come from visualParams, never from effects === 'off'.
-  const { effects } = useSettings();
+  const settings = useSettings();
+  const { effects } = settings;
   const { flicker, bleed } = visualParams(effects);
-  const [mode, setMode] = useState<GameMode>('reading');
+  const [mode, setMode] = useState<GameMode>(initialMode);
   const [pool, setPool] = useState<PlayablePool>(
     initialListSelection ? `list:${initialListSelection.id}` : 'n5',
   );
+
+  // Listening is played by ear: with the sound or the voice off it cannot
+  // be, so the chooser says why and holds Begin until it can (listeningMode).
+  const blocked = mode === 'listening' ? listeningBlock(settings) : null;
 
   // Display-only tier progress for the highlighted pool AND mode (spec
   // §5.4; final-review Fix 1: reading excludes kana-only cards from the
@@ -140,13 +150,19 @@ export function SetupScreen(
           ))}
         </div>
       )}
+      {blocked !== null && (
+        <p className="hint" data-testid="listening-unavailable">
+          {blocked.reason}{' '}
+          <button data-testid="listening-enable" onClick={() => updateSettings(blocked.fix)}>Turn it on</button>
+        </p>
+      )}
       {error !== null && (
         <p className="load-error" data-testid="load-error">{error}</p>
       )}
       </div>
       <div className="title-floor" style={{ backgroundImage: `url("${TITLE_FLOOR_URL}")` }} aria-hidden="true" />
       <div className="machine-band title-band">
-        <button className="primary" data-testid="begin-button" disabled={loading} onClick={() => onBegin(mode, pool)}>
+        <button className="primary" data-testid="begin-button" disabled={loading || blocked !== null} onClick={() => onBegin(mode, pool)}>
           {loading ? 'Loading words…' : 'Begin'}
         </button>
         <button onClick={onBack}>Back</button>

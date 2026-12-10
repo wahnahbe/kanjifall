@@ -143,7 +143,7 @@ describe('computeOverview — golden fixture', () => {
     const overview = computeOverview(t.handle, NOW);
 
     // --- learned per direction: only A (reading) and D (recall) cross the gate. ---
-    expect(overview.learned).toEqual({ reading: 1, recall: 1 });
+    expect(overview.learned).toEqual({ reading: 1, recall: 1, listening: 0 });
 
     // --- level rows ---
     expect(overview.levels).toHaveLength(4);
@@ -448,7 +448,7 @@ describe('computeOverview — empty attempts table', () => {
 
     const overview = computeOverview(t.handle, NOW);
 
-    expect(overview.learned).toEqual({ reading: 0, recall: 0 });
+    expect(overview.learned).toEqual({ reading: 0, recall: 0, listening: 0 });
     expect(overview.levels).toHaveLength(4);
     for (const row of overview.levels) {
       expect(row.total).toBeGreaterThan(0); // real seeded totals — still populated with zero attempts

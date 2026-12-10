@@ -10,6 +10,7 @@ import { RunRecorder } from './data/recorder';
 import { REVENGE_CONFIG, START_PACE_WAVE_OFFSET } from './engine/constants';
 import { getSettings } from './data/settings';
 import type { Card, EnginePlan, GameMode } from './engine/types';
+import { listeningBlock, voicedCards } from './listeningMode';
 import { noticeFor } from './planNotice';
 import { owedInMode, restoreRevengePool, unlockForRevenge, updateRevengePool, type RevengePoolEntry } from './revengePool';
 import { EMPTY_SLOW_CLEAR_LOG, updateSlowestClears, type SlowClearLog } from './slowestClears';
@@ -27,7 +28,7 @@ import { useEngine } from './ui/useEngine';
 
 type Screen = 'title' | 'setup' | 'game' | 'stats' | 'import' | 'settings';
 
-const VALID_MODES: GameMode[] = ['reading', 'recall'];
+const VALID_MODES: GameMode[] = ['reading', 'recall', 'listening'];
 const VALID_POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed'];
 
 /** 'revenge' isn't a plannable pool (it bypasses planning entirely, spec
@@ -134,6 +135,9 @@ export default function App() {
   // read once, at SetupScreen's next mount, and never itself drives a
   // re-render of App.
   const importedListRef = useRef<{ id: number; name: string } | null>(null);
+  // The mode the chooser opens on when a run asked for by URL was refused
+  // (beginFromPool). Read at SetupScreen's mount, like the ref above.
+  const setupModeRef = useRef<GameMode | undefined>(undefined);
   const lastRunRef =
     useRef<{ mode: GameMode; cards: Card[]; listVersion: string; pool: string } | null>(null);
   // The plan the CURRENT run was actually started with (fresh fetch only -
@@ -194,7 +198,7 @@ export default function App() {
   // can be a moment behind (a run's kills reach it at the wave's end, or wait
   // in the outbox), and a word cleared here must not be restored as still
   // owed in the mode it was cleared in. A kill in the other mode says nothing.
-  const clearedIdsRef = useRef<Record<GameMode, Set<string>>>({ reading: new Set(), recall: new Set() });
+  const clearedIdsRef = useRef<Record<GameMode, Set<string>>>({ reading: new Set(), recall: new Set(), listening: new Set() });
   const {
     snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave, heartBackWave, lastGain,
   } = useEngine();
@@ -257,6 +261,15 @@ export default function App() {
   );
 
   const beginFromPool = useCallback(async (mode: GameMode, pool: PlayablePool) => {
+    // A listening run nobody could hear is not started. The chooser already
+    // says so and holds its Begin button; this is for a run asked for by URL,
+    // which is sent to the chooser, on that mode, to read why.
+    if (mode === 'listening' && listeningBlock(getSettings()) !== null) {
+      setupModeRef.current = mode;
+      setScreen('setup');
+      return;
+    }
+    setupModeRef.current = undefined; // a run that starts leaves the chooser on its usual mode
     setLoading(true);
     setLoadError(null);
     // A genuinely fresh run: nothing has been introduced yet, and anything
@@ -268,9 +281,17 @@ export default function App() {
     // while the pool loads.
     const pace = START_PACE_WAVE_OFFSET[getSettings().startPace];
     try {
-      const [{ cards, listVersion }, fetched, best, owed] = await Promise.all(
+      const [{ cards: loaded, listVersion }, fetched, best, owed] = await Promise.all(
         [loadPool(pool), fetchRunPlan(pool, mode), fetchBestScore(pool, mode, pace), fetchOwed(mode)],
       );
+      // Listening plays only the words that have a clip to say. The plan may
+      // still name the others; a card that is not in the engine's pool is
+      // never drawn (Spawner), so they simply do not fall.
+      const cards = mode === 'listening' ? voicedCards(loaded) : loaded;
+      if (loaded.length > 0 && cards.length === 0) {
+        setLoadError('None of this list\'s words has a voice yet — Listening mode unavailable.');
+        return;
+      }
       const bestKey = bestKeyFor(mode, pool, pace);
       const known = knownBestRef.current.get(bestKey);
       if (best !== null && (known === undefined || best > known)) knownBestRef.current.set(bestKey, best);
@@ -468,6 +489,7 @@ export default function App() {
         onBack={() => setScreen('title')}
         onImport={() => setScreen('import')}
         initialListSelection={importedListRef.current}
+        initialMode={setupModeRef.current}
       />
     );
   } else if (screen === 'stats') {
