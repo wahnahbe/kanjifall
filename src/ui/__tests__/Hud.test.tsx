@@ -321,3 +321,34 @@ describe('Hud: a perfect wave (PRD R17, ink-moments spec §6)', () => {
     expect(screen.getByTestId('wave-enso')).not.toBe(first);
   });
 });
+
+describe('Hud: a perfect wave that gave a heart back', () => {
+  it('says so in the label and pops the pip that came back', () => {
+    const { container } = render(<Hud snapshot={{ ...snapshot, lives: 2 }} perfectWave={snapshot.wave} heartBack />);
+    expect(screen.getByTestId('wave-perfect')).toHaveTextContent('perfect · heart back');
+    const pips = [...container.querySelectorAll('.hud-pip')];
+    expect(pips.map((p) => p.classList.contains('hud-pip-back'))).toEqual([false, true, false]);
+  });
+
+  it('a perfect wave with nothing to give back is just perfect', () => {
+    const { container } = render(<Hud snapshot={snapshot} perfectWave={snapshot.wave} />);
+    expect(screen.getByTestId('wave-perfect')).toHaveTextContent(/^perfect$/);
+    expect(container.querySelector('.hud-pip-back')).toBeNull();
+  });
+});
+
+describe('Hud: what the last kill scored', () => {
+  it('shows nothing before a kill', () => {
+    render(<Hud snapshot={snapshot} />);
+    expect(screen.queryByTestId('score-gain')).toBeNull();
+  });
+
+  it('shows the points, and the speed part only when there was one', () => {
+    const { rerender } = render(<Hud snapshot={snapshot} lastGain={{ points: 340, speedBonus: 85 }} />);
+    expect(screen.getByTestId('score-gain')).toHaveTextContent('+340 speed +85');
+    rerender(<Hud snapshot={snapshot} lastGain={{ points: 255, speedBonus: 0 }} />);
+    expect(screen.getByTestId('score-gain')).toHaveTextContent(/^\+255$/);
+    expect(screen.queryByTestId('score-gain-speed')).toBeNull();
+  });
+});
+

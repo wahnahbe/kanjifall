@@ -99,7 +99,11 @@ Type `a–z` romaji — it converts to kana as you type. **Enter** submits,
 **Backspace** edits, **Esc** clears the buffer; with nothing typed, **Esc**
 pauses (the run also pauses when the window loses focus, and the pause screen
 can end the run). Each word that reaches the
-floor costs a heart; three gone ends the run. During a ceremony, type the
+floor costs a heart; three gone ends the run. A word cleared high on the
+screen scores up to half again, down to no bonus by the time it is 60% of the
+way down. A perfect wave (from wave 2:
+no word landed, no wrong answer) gives one lost heart back, and the results
+screen shows your best score for that mode and word pool. During a ceremony, type the
 displayed reading once (or **Esc** to skip — a skipped word still counts as
 introduced).
 

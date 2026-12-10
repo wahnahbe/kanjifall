@@ -29,13 +29,17 @@ interface ResultsScreenProps {
    *  stamped beside the line (ink-moments spec §3), which replaced the juice
    *  pass's banner pop and confetti dots. */
   tierAdvance: string | null;
+  /** The best score for this mode and pool before this run, or null when
+   *  there is none to show: no earlier run, the server did not answer, or a
+   *  revenge round (its own short game, with no best). */
+  bestBefore?: number | null;
   onRevenge: (pool: Card[]) => void;
   onPlayAgain: () => void;
   onTitle: () => void;
 }
 
 export function ResultsScreen({
-  snapshot, revengePool, tierAdvance, onRevenge, onPlayAgain, onTitle,
+  snapshot, revengePool, tierAdvance, bestBefore = null, onRevenge, onPlayAgain, onTitle,
 }: ResultsScreenProps) {
   const missed = revengePool;
   // Accuracy stays this run's own numbers: the pool spans runs.
@@ -62,6 +66,11 @@ export function ResultsScreen({
         <span data-testid="final-score">{snapshot.score}</span> pts · Wave {snapshot.wave}{snapshot.maxWaves > 0 ? ` / ${snapshot.maxWaves}` : ''} ·{' '}
         <span data-testid="accuracy">{accuracy}%</span> accuracy
       </p>
+      {bestBefore !== null && (
+        snapshot.score > bestBefore
+          ? <p className="best-score best-score-new" data-testid="best-score">New best · was {bestBefore}</p>
+          : <p className="best-score" data-testid="best-score">Best {bestBefore}</p>
+      )}
       {tierAdvance !== null && settings.effects !== 'off' && (
         <div className="tier-celebration" data-testid="tier-celebration">
           <TierSeal />

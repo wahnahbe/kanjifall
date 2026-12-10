@@ -157,7 +157,7 @@ describe('wordKilled (rule 2)', () => {
     const otherWord = makeWord({ instanceId: 8, card: makeCard('inu', ['いぬ']) });
     const view = { words: [otherWord], snapshot: makeSnapshot({ wave: 3 }) };
 
-    recorder.onEvent({ type: 'wordKilled', word, msToKill: 1_499.6, points: 100, combo: 1, relit: false }, view);
+    recorder.onEvent({ type: 'wordKilled', word, msToKill: 1_499.6, points: 100, speedBonus: 0, combo: 1, relit: false }, view);
     recorder.onEvent({ type: 'waveCleared', wave: 3 }, view);
     await flush();
 
@@ -188,7 +188,7 @@ describe('wordKilled (rule 2)', () => {
 
     const word = makeWord({ comeback: true });
     const view = { words: [], snapshot: makeSnapshot() };
-    recorder.onEvent({ type: 'wordKilled', word, msToKill: 50, points: 10, combo: 1, relit: false }, view);
+    recorder.onEvent({ type: 'wordKilled', word, msToKill: 50, points: 10, speedBonus: 0, combo: 1, relit: false }, view);
     recorder.onEvent({ type: 'waveCleared', wave: 1 }, view);
     await flush();
 
@@ -205,7 +205,7 @@ describe('wordKilled (rule 2)', () => {
     recorder.onEvent({ type: 'wordMissed', word: makeWord({ light: 'lit' }), lapse: true, light: 'lit' }, view);
     recorder.onEvent({ type: 'wordMissed', word: makeWord({ light: 'dark', comeback: true }), lapse: false, light: 'dark' }, view);
     recorder.onEvent({ type: 'wordMissed', word: makeWord(), lapse: false, light: 'plain' }, view);
-    recorder.onEvent({ type: 'wordKilled', word: makeWord({ light: 'dark', comeback: true }), msToKill: 50, points: 10, combo: 1, relit: true }, view);
+    recorder.onEvent({ type: 'wordKilled', word: makeWord({ light: 'dark', comeback: true }), msToKill: 50, points: 10, speedBonus: 0, combo: 1, relit: true }, view);
     recorder.onEvent({ type: 'waveCleared', wave: 1 }, view);
     await flush();
 
@@ -222,7 +222,7 @@ describe('wordKilled (rule 2)', () => {
 
     const word = makeWord({ firstKeyAt: null });
     const view = { words: [], snapshot: makeSnapshot() };
-    recorder.onEvent({ type: 'wordKilled', word, msToKill: 50, points: 10, combo: 1, relit: false }, view);
+    recorder.onEvent({ type: 'wordKilled', word, msToKill: 50, points: 10, speedBonus: 0, combo: 1, relit: false }, view);
     recorder.onEvent({ type: 'waveCleared', wave: 1 }, view);
     await flush();
 
@@ -312,7 +312,7 @@ describe('waveCleared flush (rule 5)', () => {
 
     const word = makeWord();
     const view = { words: [], snapshot: makeSnapshot({ wave: 1 }) };
-    recorder.onEvent({ type: 'wordKilled', word, msToKill: 500, points: 10, combo: 1, relit: false }, view);
+    recorder.onEvent({ type: 'wordKilled', word, msToKill: 500, points: 10, speedBonus: 0, combo: 1, relit: false }, view);
     recorder.onEvent({ type: 'waveCleared', wave: 1 }, view);
     await flush();
 
@@ -339,7 +339,7 @@ describe('waveCleared flush (rule 5)', () => {
 
     const word = makeWord();
     const view = { words: [], snapshot: makeSnapshot({ wave: 1 }) };
-    recorder.onEvent({ type: 'wordKilled', word, msToKill: 500, points: 10, combo: 1, relit: false }, view);
+    recorder.onEvent({ type: 'wordKilled', word, msToKill: 500, points: 10, speedBonus: 0, combo: 1, relit: false }, view);
     recorder.onEvent({ type: 'waveCleared', wave: 1 }, view);
     await flush();
     await vi.advanceTimersByTimeAsync(500);
@@ -365,7 +365,7 @@ describe('gameOver (rule 6)', () => {
 
     const word = makeWord();
     recorder.onEvent(
-      { type: 'wordKilled', word, msToKill: 500, points: 10, combo: 1, relit: false },
+      { type: 'wordKilled', word, msToKill: 500, points: 10, speedBonus: 0, combo: 1, relit: false },
       { words: [], snapshot: makeSnapshot({ wave: 1 }) },
     );
 
@@ -451,7 +451,7 @@ describe('createRun-failure ordering', () => {
 
     const word = makeWord();
     const view = { words: [], snapshot: makeSnapshot({ wave: 1 }) };
-    recorder.onEvent({ type: 'wordKilled', word, msToKill: 100, points: 10, combo: 1, relit: false }, view);
+    recorder.onEvent({ type: 'wordKilled', word, msToKill: 100, points: 10, speedBonus: 0, combo: 1, relit: false }, view);
     recorder.onEvent({ type: 'waveCleared', wave: 1 }, view);
     await flush();
 
@@ -506,7 +506,7 @@ describe('outbox storage resilience', () => {
     // since createRunFailed is true, it routes to outbox without attempting the network
     const word = makeWord();
     const view = { words: [], snapshot: makeSnapshot({ wave: 1 }) };
-    recorder.onEvent({ type: 'wordKilled', word, msToKill: 100, points: 10, combo: 1, relit: false }, view);
+    recorder.onEvent({ type: 'wordKilled', word, msToKill: 100, points: 10, speedBonus: 0, combo: 1, relit: false }, view);
     recorder.onEvent({ type: 'waveCleared', wave: 1 }, view);
 
     // Flush the pipeline; should not throw and should successfully queue to outbox
@@ -566,7 +566,7 @@ describe("the run's database stamp", () => {
 
   /** One kill, then the wave ends: the recorder flushes one events batch. */
   function killAndClearWave(recorder: RunRecorder): void {
-    recorder.onEvent({ type: 'wordKilled', word: makeWord(), msToKill: 500, points: 10, combo: 1, relit: false }, view());
+    recorder.onEvent({ type: 'wordKilled', word: makeWord(), msToKill: 500, points: 10, speedBonus: 0, combo: 1, relit: false }, view());
     recorder.onEvent({ type: 'waveCleared', wave: 1 }, view());
   }
 

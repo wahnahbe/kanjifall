@@ -1,9 +1,10 @@
+import { PERFECT_FIRST_WAVE } from '../engine/constants';
 import type { GameEvent } from '../engine/types';
 
 /** The first wave a perfect clear is marked on (ink-moments spec §6, PRD
- *  Q10): wave 1 is the handful of words the ceremony has just taught, so
- *  clearing it clean is not yet an achievement. */
-export const PERFECT_FIRST_WAVE = 2;
+ *  Q10). The engine owns the number: the heart a perfect wave gives back
+ *  starts on the same wave. */
+export { PERFECT_FIRST_WAVE };
 
 /** What an engine event does to the perfect-wave mark: a wave number sets it
  *  (that wave was cleared perfectly), null takes it down, undefined leaves it. */

@@ -871,3 +871,94 @@ describe('pause and ending a run early', () => {
     expect(events.filter((e) => e.type === 'gameOver')).toHaveLength(1);
   });
 });
+
+describe('a perfect wave gives a heart back', () => {
+  // One slow word per wave: a wave lasts as long as the player lets it.
+  const one: Partial<EngineConfig> = { baseWaveSize: 1, maxWaveSize: 1, interWaveDelayMs: 100 };
+  const neko = cards.filter((c) => c.id === 'neko');
+  const make = (override: Partial<EngineConfig> = {}) => {
+    const engine = new GameEngine({ cards: neko, mode: 'reading', seed: 1, config: { ...config, ...one, ...override } });
+    const events: GameEvent[] = [];
+    engine.subscribe((e) => events.push(e));
+    engine.start();
+    return { engine, events };
+  };
+  /** Plays the current wave: `drop` lets the word land, otherwise it is killed. */
+  const playWave = (engine: GameEngine, t: number, how: 'kill' | 'drop' | 'wrongThenKill'): number => {
+    let now = advance(engine, 50, t);
+    if (how === 'drop') return advance(engine, 11_000, now);
+    if (how === 'wrongThenKill') typeWord(engine, 'inu');
+    typeWord(engine, 'neko');
+    now = advance(engine, 300, now); // waveCleared, the delay, and the next wave begun
+    return now;
+  };
+  const restored = (events: GameEvent[]) => events.filter((e) => e.type === 'heartRestored');
+
+  it('restores one heart after a clean wave 2+, and says so after waveCleared', () => {
+    const { engine, events } = make();
+    let t = playWave(engine, 0, 'drop'); // wave 1: a heart lost
+    expect(engine.getSnapshot().lives).toBe(2);
+    t = playWave(engine, t, 'kill'); // wave 2, clean
+    expect(engine.getSnapshot().lives).toBe(3);
+    expect(restored(events)).toEqual([{ type: 'heartRestored', wave: 2, lives: 3 }]);
+    const cleared = events.findIndex((e) => e.type === 'waveCleared' && e.wave === 2);
+    expect(events[cleared + 1].type).toBe('heartRestored');
+    playWave(engine, t, 'kill'); // wave 3, clean, but nothing is missing
+    expect(engine.getSnapshot().lives).toBe(3);
+    expect(restored(events)).toHaveLength(1);
+  });
+
+  it('waves before perfectWaveHeartFrom give nothing', () => {
+    const { engine, events } = make({ perfectWaveHeartFrom: 3 });
+    let t = playWave(engine, 0, 'drop');
+    t = playWave(engine, t, 'kill'); // wave 2, clean, too early
+    expect(engine.getSnapshot().lives).toBe(2);
+    playWave(engine, t, 'kill'); // wave 3
+    expect(restored(events)).toEqual([{ type: 'heartRestored', wave: 3, lives: 3 }]);
+  });
+
+  it('a wrong answer or a landed word spoils the wave', () => {
+    const { engine, events } = make();
+    let t = playWave(engine, 0, 'drop');
+    t = playWave(engine, t, 'wrongThenKill'); // wave 2: cleared, not clean
+    expect(engine.getSnapshot().lives).toBe(2);
+    t = playWave(engine, t, 'drop'); // wave 3
+    expect(engine.getSnapshot().lives).toBe(1);
+    playWave(engine, t, 'kill'); // wave 4: clean again
+    expect(engine.getSnapshot().lives).toBe(2);
+    expect(restored(events)).toEqual([{ type: 'heartRestored', wave: 4, lives: 2 }]);
+  });
+
+  it('perfectWaveHeartFrom: 0 turns it off', () => {
+    const { engine, events } = make({ perfectWaveHeartFrom: 0 });
+    const t = playWave(engine, 0, 'drop');
+    playWave(engine, t, 'kill');
+    expect(engine.getSnapshot().lives).toBe(2);
+    expect(restored(events)).toEqual([]);
+  });
+});
+
+describe('the speed bonus', () => {
+  const neko = cards.filter((c) => c.id === 'neko');
+  const killAfter = (ms: number) => {
+    const engine = new GameEngine({ cards: neko, mode: 'reading', seed: 1, config });
+    const events: GameEvent[] = [];
+    engine.subscribe((e) => events.push(e));
+    engine.start();
+    advance(engine, ms);
+    typeWord(engine, 'neko');
+    const killed = events.find((e) => e.type === 'wordKilled');
+    if (killed?.type !== 'wordKilled') throw new Error('no kill');
+    return { killed, score: engine.getSnapshot().score };
+  };
+
+  it('a word cleared high scores more than the same word cleared low, and the score is the event', () => {
+    const fast = killAfter(100); // y ~ 0.01
+    const slow = killAfter(8000); // y ~ 0.8, past the bonus
+    expect(slow.killed.speedBonus).toBe(0);
+    expect(fast.killed.speedBonus).toBeGreaterThan(0);
+    expect(fast.killed.points).toBe(slow.killed.points + fast.killed.speedBonus);
+    expect(fast.score).toBe(fast.killed.points);
+  });
+});
+

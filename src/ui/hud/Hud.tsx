@@ -15,9 +15,13 @@ interface HudProps {
   /** The wave just cleared with no miss and no wrong answer, until the next
    *  one starts (PRD R17); null otherwise. */
   perfectWave?: number | null;
+  /** That perfect wave also gave back a lost heart. */
+  heartBack?: boolean;
+  /** What the last kill scored, and how much of it was for speed. */
+  lastGain?: { points: number; speedBonus: number } | null;
 }
 
-export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfectWave = null }: HudProps) {
+export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfectWave = null, heartBack = false, lastGain = null }: HudProps) {
   // Spec §7: "Lives, score, combo, buffer" glow on their accents at `full`
   // only — flat at `reduced` and `off`. useSettings() (not a one-off
   // getSettings() read) so a live settings change repaints immediately,
@@ -72,6 +76,16 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
         <div className="hud-block">
           <span className="hud-tab">SCORE</span>
           <span className="hud-value hud-value-word" data-testid="score">{snapshot.score}</span>
+          {/* What the last kill was worth. It is state, so it renders at every
+              effects level; keyed by kill so each one fades in afresh. */}
+          {lastGain !== null && (
+            <span key={snapshot.kills} className="hud-gain" data-testid="score-gain">
+              +{lastGain.points}
+              {lastGain.speedBonus > 0 && (
+                <span className="hud-gain-speed" data-testid="score-gain-speed"> speed +{lastGain.speedBonus}</span>
+              )}
+            </span>
+          )}
         </div>
         <div className={waveClass}>
           <span className="hud-wave-jp">第{snapshot.wave}波</span>
@@ -79,7 +93,7 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
           {perfect && (
             <span className="hud-wave-mark">
               <PerfectEnso key={perfectWave} />
-              <span className="hud-wave-perfect" data-testid="wave-perfect">perfect</span>
+              <span className="hud-wave-perfect" data-testid="wave-perfect">{heartBack ? 'perfect · heart back' : 'perfect'}</span>
             </span>
           )}
         </div>
@@ -96,7 +110,10 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
           </div>
           <div className="hud-pips" data-testid="lives">
             {pipStates(snapshot.lives).map((state, i) => (
-              <span key={i} className={`hud-pip hud-pip-${state}`} />
+              <span
+                key={i}
+                className={`hud-pip hud-pip-${state}${perfect && heartBack && i === snapshot.lives - 1 ? ' hud-pip-back' : ''}`}
+              />
             ))}
           </div>
         </div>

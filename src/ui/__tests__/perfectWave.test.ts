@@ -7,7 +7,7 @@ const word = { instanceId: 1, card, x: 0.5, y: 1, light: 'plain' } as unknown as
 
 const starting = (wave: number): GameEvent => ({ type: 'waveStarting', wave, cards: [card], newCards: [] });
 const cleared = (wave: number): GameEvent => ({ type: 'waveCleared', wave });
-const killed: GameEvent = { type: 'wordKilled', word, msToKill: 900, points: 10, combo: 1, relit: false };
+const killed: GameEvent = { type: 'wordKilled', word, msToKill: 900, points: 10, speedBonus: 0, combo: 1, relit: false };
 const lesson: GameEvent = { type: 'wordMissed', word, lapse: false, light: 'plain' };
 const lapse: GameEvent = { type: 'wordMissed', word: { ...word, light: 'lit' }, lapse: true, light: 'lit' };
 const wrong: GameEvent = { type: 'wrongSubmit', submittedKana: 'ねk' };

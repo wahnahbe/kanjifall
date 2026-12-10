@@ -2,7 +2,7 @@ import { DEFAULT_CONFIG, LANES, STEP_MS } from './constants';
 import { InputBuffer } from './InputBuffer';
 import { findExactMatches, findPrefixMatches, selectTarget } from './matcher';
 import { mulberry32 } from './rng';
-import { pointsFor } from './scoring';
+import { scoreKill } from './scoring';
 import { Spawner, type WavePlan } from './Spawner';
 import type {
   AirborneWord, Card, EngineConfig, EnginePlan, EngineSnapshot, GameEvent, GameMode, GameStatus,
@@ -36,6 +36,8 @@ export class GameEngine {
   private kills = 0;
   private wrongSubmits = 0;
   private cleared = false;
+  /** No word has landed and no wrong answer been given in the current wave. */
+  private waveClean = true;
 
   private wavePlan: WavePlan | null = null;
   private waveQueue: Card[] = [];
@@ -231,6 +233,7 @@ export class GameEngine {
 
   private beginWave(wave: number): void {
     this.wave = wave;
+    this.waveClean = true;
     // Lapsed cards owed their one comeback lead this wave (lapse spec §5.4).
     this.wavePlan = this.spawner.planWave(wave, this.comebackQueue);
     this.comebackQueue = [];
@@ -314,6 +317,7 @@ export class GameEngine {
     this.words = this.words.filter((w) => w.instanceId !== word.instanceId);
     this.missed.push(word.card);
     this.lives -= 1;
+    this.waveClean = false;
     this.combo = 0;
     this.refreshLocks();
     // A lapse is a miss of a word that fell lit (lapse spec §5.3). A dark
@@ -346,6 +350,13 @@ export class GameEngine {
     if (this.nextWaveAt === 0) {
       this.nextWaveAt = this.timeMs + this.config.interWaveDelayMs;
       this.emit({ type: 'waveCleared', wave: this.wave });
+      // A perfect wave gives back one lost heart, so a long run can recover
+      // from an early slip. Same test as the HUD's "perfect" mark.
+      const from = this.config.perfectWaveHeartFrom;
+      if (this.waveClean && from > 0 && this.wave >= from && this.lives < this.config.lives) {
+        this.lives += 1;
+        this.emit({ type: 'heartRestored', wave: this.wave, lives: this.lives });
+      }
       return;
     }
     if (this.timeMs >= this.nextWaveAt) {
@@ -372,6 +383,7 @@ export class GameEngine {
     const target = selectTarget(findExactMatches(kana, this.words));
     if (target === null) {
       this.combo = 0;
+      this.waveClean = false;
       this.wrongSubmits += 1;
       this.buffer.clear();
       this.refreshLocks();
@@ -384,7 +396,7 @@ export class GameEngine {
   private killWord(word: AirborneWord): void {
     this.words = this.words.filter((w) => w.instanceId !== word.instanceId);
     const msToKill = this.timeMs - word.spawnedAt;
-    const points = pointsFor(word.card, this.wave, this.combo);
+    const { points, speedBonus } = scoreKill(word.card, this.wave, this.combo, word.y);
     this.combo += 1;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
     this.kills += 1;
@@ -395,7 +407,7 @@ export class GameEngine {
     // (lapse spec §5.2).
     const relit = word.light === 'dark';
     this.lightById.set(word.card.id, 'lit');
-    this.emit({ type: 'wordKilled', word, msToKill, points, combo: this.combo, relit });
+    this.emit({ type: 'wordKilled', word, msToKill, points, speedBonus, combo: this.combo, relit });
   }
 
   private refreshLocks(): void {

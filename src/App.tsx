@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { DataLoadError, isListPool, loadPool, type PlayablePool, type PoolId } from './data/loader';
+import { fetchBestScore } from './data/bestClient';
 import { askDatabaseId } from './data/databaseId';
 import { drainOutbox } from './data/outbox';
 import { fetchRunPlan, toEnginePlan } from './data/planClient';
@@ -160,6 +161,13 @@ export default function App() {
   // list so a replay starts with what the last run cleared already lit.
   const ownedIdsRef = useRef<Set<string>>(new Set());
   const recorderRef = useRef<RunRecorder | null>(null);
+  // The best score known for each mode and pool: what the server said when a
+  // fresh run began, raised by every run that ends here. The server's answer
+  // alone is not enough: a run's score reaches it a moment after the run
+  // ends, and "Play again" asks nothing at all.
+  const knownBestRef = useRef(new Map<string, number>());
+  // The score this run has to beat, fixed when it starts; null = none to show.
+  const [bestBefore, setBestBefore] = useState<number | null>(null);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
   // The plain results-screen line for this run, or null (tiered spec §5.4).
   // Reset alongside planNotice so a replay never shows a stale prior run's
@@ -170,7 +178,9 @@ export default function App() {
   // results screen; never reset — a word dropped two runs ago is still owed
   // until some run clears it. Page reload is the only reset.
   const [revengePool, setRevengePool] = useState<readonly RevengePoolEntry[]>([]);
-  const { snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave } = useEngine();
+  const {
+    snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave, heartBackWave, lastGain,
+  } = useEngine();
 
   // The sole place planNotice is set, for fresh starts and both replay paths
   // alike - so it's always recomputed for what's actually happening now and
@@ -187,6 +197,9 @@ export default function App() {
       lastRunRef.current = { mode, cards, listVersion, pool };
       setPlanNotice(notice);
       setTierAdvance(null);
+      // A revenge round is its own short game and has no best.
+      const bestKey = pool === 'revenge' ? null : `${mode}|${pool}`;
+      setBestBefore(bestKey === null ? null : knownBestRef.current.get(bestKey) ?? null);
       const recorder = new RunRecorder({ runId: crypto.randomUUID(), mode, pool, cards, listVersion });
       recorderRef.current = recorder;
       start({
@@ -196,7 +209,13 @@ export default function App() {
         // Revenge and its replays are capped; other runs stay endless (revenge cap, plan 2026-10-31).
         config: pool === 'revenge' ? REVENGE_CONFIG : undefined,
         onEvent: (event, view) => {
-          if (event.type === 'gameOver') ownedIdsRef.current = new Set(event.ownedIds);
+          if (event.type === 'gameOver') {
+            ownedIdsRef.current = new Set(event.ownedIds);
+            if (bestKey !== null) {
+              const known = knownBestRef.current.get(bestKey);
+              if (known === undefined || event.score > known) knownBestRef.current.set(bestKey, event.score);
+            }
+          }
           setRevengePool((current) => updateRevengePool(current, event));
           recorder.onEvent(event, view);
         },
@@ -214,8 +233,11 @@ export default function App() {
     introducedIdsRef.current = new Set();
     ownedIdsRef.current = new Set();
     try {
-      const [{ cards, listVersion }, fetched] =
-        await Promise.all([loadPool(pool), fetchRunPlan(pool, mode)]);
+      const [{ cards, listVersion }, fetched, best] =
+        await Promise.all([loadPool(pool), fetchRunPlan(pool, mode), fetchBestScore(pool, mode)]);
+      const bestKey = `${mode}|${pool}`;
+      const known = knownBestRef.current.get(bestKey);
+      if (best !== null && (known === undefined || best > known)) knownBestRef.current.set(bestKey, best);
       // A zero-card pool would loop wave-cleared forever in the engine, same
       // failure mode as the all-kana reading case just below it — reachable
       // via a custom list whose only members are jlpt ids the loader
@@ -322,6 +344,9 @@ export default function App() {
         introCards={introCards}
         lastWon={lastWon}
         perfectWave={perfectWave}
+        heartBackWave={heartBackWave}
+        lastGain={lastGain}
+        bestBefore={bestBefore}
         planNotice={planNotice}
         tierAdvance={tierAdvance}
         revengePool={revengePool}

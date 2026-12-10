@@ -121,6 +121,9 @@ test('reading mode: intro → dismiss → type reading → kill scores', async (
   // The word just won stays in the buffer flanks until the next correct answer.
   await expect(page.getByTestId('flank-reading')).toHaveText(reading);
   await expect(page.getByTestId('flank-gloss')).not.toHaveText('');
+  // The kill's points are shown under the score. It was typed as soon as the
+  // word appeared, so part of them is the speed bonus.
+  await expect(page.getByTestId('score-gain')).toHaveText(/^\+\d+ speed \+\d+$/);
 
   // spec §8: "assert ... the attempt row exists in the DB." A single kill
   // only buffers the attempt in memory; clearing the rest of wave 1 fires
@@ -203,4 +206,41 @@ test('pause: Esc holds the run, Esc resumes it, End run goes to the results', as
   await page.getByTestId('end-run-button').click();
   await expect(page.getByTestId('results')).toBeVisible();
   expect(await page.evaluate(() => window.__kotoba!.snapshot().lives)).toBe(3);
+});
+
+test('best score: none on a first run, then the score to beat, from memory and from the server', async ({ page }) => {
+  test.setTimeout(60_000);
+  // Recall on N4: no other spec plays it, so its best starts empty.
+  const url = '/?seed=42&mode=recall&pool=n4';
+  const endRun = async (): Promise<void> => {
+    await page.keyboard.press('Escape');
+    await page.getByTestId('end-run-button').click();
+    await expect(page.getByTestId('results')).toBeVisible();
+  };
+
+  await page.goto(url);
+  await dismissIntroAndKillFirstWord(page);
+  await endRun();
+  const first = Number(await page.getByTestId('final-score').textContent());
+  expect(first).toBeGreaterThan(0);
+  await expect(page.getByTestId('best-score')).toHaveCount(0); // nothing to beat yet
+
+  // Play again asks the server nothing: the page remembers the run just ended.
+  await page.getByRole('button', { name: 'Play again' }).click();
+  await page.waitForFunction(() => window.__kotoba?.snapshot().status === 'playing');
+  await endRun();
+  await expect(page.getByTestId('best-score')).toHaveText(`Best ${first}`);
+
+  // A fresh page knows only what the server stored.
+  await expect
+    .poll(async () => (await (await page.request.get('/api/runs/best?mode=recall&pool=n4')).json()).best, { timeout: 15_000 })
+    .toBe(first);
+  await page.goto(url);
+  await page.waitForFunction(() => {
+    const status = window.__kotoba?.snapshot().status;
+    return status === 'waveIntro' || status === 'playing';
+  });
+  if (await page.evaluate(() => window.__kotoba!.snapshot().status === 'waveIntro')) await clearCeremony(page);
+  await endRun();
+  await expect(page.getByTestId('best-score')).toHaveText(`Best ${first}`);
 });

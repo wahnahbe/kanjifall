@@ -3,7 +3,9 @@ import type { Card, EngineConfig, EnginePlan } from './types';
 
 export interface WavePlan {
   /**
-   * `[...comebacks, ...newCards, ...review]`, at most the wave size long. Only
+   * `[...comebacks, ...newCards, ...review]`, at most the wave size long, and
+   * shorter when the pool is too small to fill it without a card falling more
+   * than `maxRepeatsPerWave` times. Only
    * a caller handing over more comebacks than the wave size could stretch it
    * (they are never dropped); the engine's lives keep that below the base size.
    */
@@ -69,9 +71,15 @@ export class Spawner {
     const c = this.config;
     const size = Math.round(Math.min(c.baseWaveSize + c.waveSizeGrowth * (wave - 1), c.maxWaveSize));
 
+    // With nothing reviewable at all (a first run's wave 1), the wave is only
+    // the words it introduces, repeated. One more of them makes it less of
+    // the same two; the run's budget is unchanged, so it is one fewer later.
+    const waveNewCap = this.perWaveNewCap > 0 && this.seenPool.length === 0
+      ? this.perWaveNewCap + c.emptyPoolExtraIntros
+      : this.perWaveNewCap;
     const introduceCount = Math.min(
       this.budgetRemaining,
-      this.perWaveNewCap,
+      waveNewCap,
       this.newPool.length,
       Math.max(0, size - comebacks.length),
     );
@@ -98,6 +106,7 @@ export class Spawner {
       ...this.drawSeen(
         size - comebacks.length - newCards.length,
         new Set(comebacks.map((card) => card.id)),
+        introducedIds,
       ),
     ];
 
@@ -134,8 +143,14 @@ export class Spawner {
    * twice in one wave; a source emptied that way yields `[]`, as an empty
    * source always has. With nothing to exclude the source - and so every
    * seeded draw - is exactly what it was before comebacks existed.
+   *
+   * No card falls more than `maxRepeatsPerWave` times in the wave, counting
+   * its fall as one of this wave's introductions (`alreadyOnce`). A pool too
+   * small to fill the wave under that limit yields a shorter wave: two words
+   * five times over is drill, not play. The limit only ever acts on a refill,
+   * so a pool that covers the remainder draws exactly as it did without it.
    */
-  private drawSeen(count: number, exclude: ReadonlySet<string>): Card[] {
+  private drawSeen(count: number, exclude: ReadonlySet<string>, alreadyOnce: ReadonlySet<string>): Card[] {
     if (count <= 0) return [];
     const base: readonly WeightedCard[] =
       this.seenPool.length > 0
@@ -143,12 +158,21 @@ export class Spawner {
         : this.newPool.map((card) => ({ card, weight: 1 }));
     const source = base.filter((entry) => !exclude.has(entry.card.id));
     if (source.length === 0) return [];
+    const limit = this.config.maxRepeatsPerWave > 0 ? this.config.maxRepeatsPerWave : Infinity;
+    const falls = new Map<string, number>();
+    for (const id of alreadyOnce) falls.set(id, 1);
     const drawn: Card[] = [];
     let candidates: readonly WeightedCard[] = source;
     while (drawn.length < count) {
-      if (candidates.length === 0) candidates = source; // repeats once exhausted
+      if (candidates.length === 0) {
+        // Repeats once exhausted, but only of cards still under the limit.
+        candidates = source.filter((entry) => (falls.get(entry.card.id) ?? 0) < limit);
+        if (candidates.length === 0) break;
+      }
       const picked = this.pickWeighted(candidates);
-      drawn.push(candidates[picked].card);
+      const { card } = candidates[picked];
+      falls.set(card.id, (falls.get(card.id) ?? 0) + 1);
+      drawn.push(card);
       candidates = candidates.filter((_, i) => i !== picked);
     }
     return drawn;
