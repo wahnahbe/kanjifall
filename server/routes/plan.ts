@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { gameModeSchema } from '../../src/shared/api';
 import type { DbHandle } from '../db/connect';
 import { computeRunPlan, isKnownPool } from '../plan';
 
@@ -16,14 +17,11 @@ export function planRoutes(handle: DbHandle): Hono {
     // Optional: absent means the pooled view (no exclusions), mirroring the
     // unknown-pool rejection below for any other non-empty, non-mode value.
     const modeParam = c.req.query('mode');
-    if (
-      modeParam !== undefined && modeParam.length > 0
-      && modeParam !== 'reading' && modeParam !== 'recall'
-    ) {
+    const mode = gameModeSchema.safeParse(modeParam);
+    if (modeParam !== undefined && modeParam.length > 0 && !mode.success) {
       return c.json({ error: `unknown mode: ${modeParam}` }, 400);
     }
-    const mode = modeParam === 'reading' || modeParam === 'recall' ? modeParam : undefined;
-    return c.json(computeRunPlan(handle, pool, Date.now(), mode));
+    return c.json(computeRunPlan(handle, pool, Date.now(), mode.success ? mode.data : undefined));
   });
 
   return app;

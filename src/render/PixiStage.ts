@@ -23,6 +23,7 @@ import {
 import { tryInkFrames, warmInkFrames } from './inkTextures';
 import { flareFrame } from './killFx';
 import { LAPSE_TAG_RATIO, LIGHT_FLICKER_LIFE_MS, lightFlickerFrame, missInk, RELIT_LABEL, revealLayout, type RevealLayout } from './light';
+import { fieldText } from './fieldText';
 import { buildLightGlyph, type LightGlyph } from './lightGlyph';
 import { Particles } from './Particles';
 import { WordSprite } from './WordSprite';
@@ -230,8 +231,9 @@ export class PixiStage {
     return new PixiStage(app, host);
   }
 
-  /** Mirror engine word list into sprites; reposition everything. */
-  sync(words: readonly AirborneWord[], lockedIds: readonly number[], mode: GameMode): void {
+  /** Mirror engine word list into sprites; reposition everything.
+   *  `speakingId` is listening mode's: the word being said, which is marked. */
+  sync(words: readonly AirborneWord[], lockedIds: readonly number[], mode: GameMode, speakingId: number | null = null): void {
     this.mode = mode;
     const alive = new Set<number>();
     for (const word of words) {
@@ -253,6 +255,7 @@ export class PixiStage {
         this.app.stage.addChild(sprite.view);
       }
       sprite.setLocked(lockedIds.includes(word.instanceId));
+      sprite.setSpeaking(word.instanceId === speakingId);
       if (word.hintShown && word.card.kanji !== null) sprite.showHint(word.card.kanji);
       sprite.setPosition(word.x * this.app.screen.width, word.y * this.app.screen.height);
       const progress = approachProgress(word.y);
@@ -698,12 +701,11 @@ export class PixiStage {
     });
   }
 
-  /** The text a word shows on the field: its gloss in recall mode, else its
-   *  kanji (kana for a kana-only card). The same rule WordSprite's constructor
-   *  applies, kept here so a lapse or relit glyph copy can be rebuilt from the
-   *  event's word after the sprite is gone. */
+  /** The text a word shows on the field (fieldText, the rule WordSprite's
+   *  constructor applies), so a lapse or relit glyph copy can be rebuilt from
+   *  the event's word after the sprite is gone. */
   private displayFor(word: AirborneWord): string {
-    return this.mode === 'recall' ? word.card.gloss : word.card.kanji ?? word.card.kana[0];
+    return fieldText(word.card, this.mode);
   }
 
   /** A detached glyph copy of `word` at its place on the field (lapse spec

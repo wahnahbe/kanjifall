@@ -69,6 +69,12 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
     ['hud-flank', `hud-flank-${side}`, lastWon ? 'hud-flank-fresh' : '', lastWon && visualParams(effects).bleed === 1 ? 'hud-flank-bleed' : '']
       .filter(Boolean)
       .join(' ');
+  // In listening mode the word itself was never on screen, so the flank shows
+  // how it is written as well as how it is read: the kill is where the sound
+  // is put to its kanji. The other modes have shown one of the two already.
+  const wonReading = lastWon === null
+    ? ''
+    : snapshot.mode === 'listening' && lastWon.kanji !== null ? `${lastWon.kanji} ${lastWon.kana[0]}` : lastWon.kana[0];
   return (
     <div className={glowFull ? 'hud hud-glow' : 'hud'}>
       <div className="hud-stripe" />
@@ -119,7 +125,7 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
         </div>
       </div>
       <div className="hud-band">
-        <span key={`r${snapshot.kills}`} className={flankClass('reading')} data-testid="flank-reading" lang="ja">{lastWon?.kana[0] ?? ''}</span>
+        <span key={`r${snapshot.kills}`} className={flankClass('reading')} data-testid="flank-reading" lang="ja">{wonReading}</span>
         <div className="hud-buffer" data-testid="kana-buffer">
           <span className="hud-buffer-tick">IN</span>
           <span className="hud-buffer-kana">{snapshot.bufferKana || ' '}</span>

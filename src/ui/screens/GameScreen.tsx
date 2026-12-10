@@ -100,6 +100,11 @@ export function GameScreen({
       {snapshot.status === 'playing' && planNotice !== null && (
         <p className="plan-notice" data-testid="plan-notice">{planNotice}</p>
       )}
+      {/* The one key the mode adds. It is how to play, so it is on screen for
+          the whole run and not only in a first-run tip. */}
+      {snapshot.status === 'playing' && snapshot.mode === 'listening' && (
+        <p className="plan-notice listen-hint" data-testid="listen-hint">Space · hear the lowest word again</p>
+      )}
       {snapshot.status === 'waveIntro' && introPhase === 'ceremony' && (
         <AcquisitionCeremony
           cards={introCards}

@@ -1,5 +1,5 @@
 import { asc, sql } from 'drizzle-orm';
-import type { RunPlan, TierProgress } from '../src/shared/api';
+import type { GameMode, RunPlan, TierProgress } from '../src/shared/api';
 import { cardStrength, evaluateDirection, groupByCard, type CardAttemptGroup } from './cardScoring';
 import { startOfLocalDay } from './dates';
 import { attempts } from './db/schema';
@@ -37,7 +37,7 @@ interface PoolCardRow {
 
 const HOUR_MS = 3_600_000;
 
-type Mode = 'reading' | 'recall';
+type Mode = GameMode;
 
 /** A card this run's mode can never introduce — currently just kana-only
  *  cards under 'reading' (the engine's own mode filter drops them from the

@@ -6,6 +6,7 @@ import type {
 import { PixiStage } from '../render/PixiStage';
 import { attachSfx } from '../audio/attachSfx';
 import { attachSpeech } from '../audio/attachSpeech';
+import { createListeningVoice } from '../audio/listeningVoice';
 import { sfx } from '../audio/sfx';
 import { speech } from '../audio/speech';
 import { createHeaderDuck } from './hud/headerDuck';
@@ -33,6 +34,18 @@ export interface GameKeyEvent {
 export function isGameKey(e: GameKeyEvent): boolean {
   if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return false;
   return e.key === 'Enter' || e.key === 'Escape' || e.key === 'Backspace' || /^[a-zA-Z-]$/.test(e.key);
+}
+
+/** Listening mode's replay key: says the lowest word again. Space, because
+ *  romaji never needs it and it is the easiest key to find without looking.
+ *  It is not a game key (the engine never sees it); Tab would move the
+ *  browser's focus, and Enter, Backspace and Escape are taken. */
+export const REPLAY_KEY = ' ';
+
+/** True when this keydown asks for the lowest word again. A held key does
+ *  not repeat it. */
+export function isReplayKey(e: GameKeyEvent & { repeat?: boolean }): boolean {
+  return e.key === REPLAY_KEY && !e.repeat && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey;
 }
 
 /** How long after a wave resumes an Escape with nothing typed is swallowed
@@ -133,6 +146,10 @@ export function useEngine() {
     // Escape grace window. -Infinity: no wave has resumed yet.
     let resumedAt = -Infinity;
     const headerDuck = createHeaderDuck(host);
+    // Listening mode has a voice of its own: words are said while they fall,
+    // in turn (audio/listeningVoice.ts). The other modes say a word once it
+    // has been answered.
+    const listening = engine.getSnapshot().mode === 'listening' ? createListeningVoice(speech) : null;
     const trackPerfectWave = createPerfectWaveTracker();
 
     const publish = () => {
@@ -159,7 +176,8 @@ export function useEngine() {
       if (event.type === 'waveStarting' || event.type === 'gameOver') setLastWon(null);
       try {
         playSfx(event, engine.getSnapshot());
-        saySpeech(event);
+        if (listening !== null) listening.onEvent(event);
+        else saySpeech(event);
       } catch (error) {
         console.warn('[sfx] voice failed', error);
       }
@@ -187,6 +205,11 @@ export function useEngine() {
         return;
       }
       if (snapshotRef.current.status !== 'playing') return;
+      if (listening !== null && e.key === REPLAY_KEY) {
+        e.preventDefault(); // Space would also scroll the page, held or not
+        if (isReplayKey(e)) listening.replay(engine.getWords());
+        return;
+      }
       if (!isGameKey(e)) return;
       // A held Escape must not pause and resume in a loop.
       if (e.key === 'Escape' && e.repeat) return;
@@ -214,8 +237,11 @@ export function useEngine() {
     };
     const loop = (now: number) => {
       engine.tick(now);
+      // Only while the run is being played: a run that has ended leaves its
+      // words on the field, and they are not to be said.
+      if (snapshotRef.current.status === 'playing') listening?.update(engine.getWords());
       if (stage !== null) {
-        stage.sync(engine.getWords(), snapshotRef.current.lockedIds, snapshotRef.current.mode);
+        stage.sync(engine.getWords(), snapshotRef.current.lockedIds, snapshotRef.current.mode, listening?.speakingId() ?? null);
         // After sync, so the header is judged against where this frame draws the words.
         headerDuck.update(stage.wordBoxes());
       }
