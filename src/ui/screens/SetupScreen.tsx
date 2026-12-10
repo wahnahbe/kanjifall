@@ -4,6 +4,7 @@ import { fetchLists } from '../../data/listsClient';
 import { fetchRunPlan } from '../../data/planClient';
 import { visualParams } from '../../design/visualParams';
 import type { GameMode } from '../../engine/types';
+import { listVoiceLine } from '../../listVoiceLine';
 import type { ListSummary, TierProgress } from '../../shared/api';
 import { useSettings } from '../useSettings';
 import { TitleGhosts } from './TitleGhosts';
@@ -73,6 +74,8 @@ export function SetupScreen(
     if (!listRow.some((l) => l.id === id)) setPool('n5');
   }, [listRow, pool]);
 
+  const selectedList = isListPool(pool) ? listRow?.find((l) => `list:${l.id}` === pool) : undefined;
+
   return (
     <div className="title-screen setup-screen" data-testid="setup" data-motion={bleed} data-flicker={flicker}>
       <div className="hud-stripe" />
@@ -123,6 +126,13 @@ export function SetupScreen(
         <div className="picker-row">
           <button data-testid="import-button" onClick={onImport}>Import…</button>
         </div>
+      )}
+      {/* Whether the chosen list is said, and only for the chosen list:
+          a player who is not about to play it is not told. */}
+      {selectedList !== undefined && listVoiceLine(selectedList.cardCount, selectedList.silent) !== null && (
+        <p className="hint" data-testid="list-voice">
+          {listVoiceLine(selectedList.cardCount, selectedList.silent)}
+        </p>
       )}
       {tiers !== null && tiers.length > 0 && (
         <div className="tier-progress" data-testid="tier-progress">

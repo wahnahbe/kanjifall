@@ -8,11 +8,14 @@ import { planRoutes } from './routes/plan';
 import { profileRoutes } from './routes/profile';
 import { runsRoutes } from './routes/runs';
 import { statsRoutes } from './routes/stats';
+import { voiceRoutes } from './routes/voice';
 
 export const RECOVERY =
   'The app never deletes your history. Back up the file, then either restore a copy or move it aside and restart to begin a fresh database.';
 
-export function buildApp(handle: DbHandle | DbOpenError): Hono {
+/** `voiceDir` is where the player's own rendered clips are (server/userVoice.ts).
+ *  Left out, there are none: a test never reads the player's folder. */
+export function buildApp(handle: DbHandle | DbOpenError, options: { voiceDir?: string } = {}): Hono {
   const app = new Hono();
 
   // First, and on every path: the static files `npm start` adds later sit
@@ -44,7 +47,8 @@ export function buildApp(handle: DbHandle | DbOpenError): Hono {
   app.route('/api/profile', profileRoutes(handle));
   app.route('/api/stats', statsRoutes(handle));
   app.route('/api/plan', planRoutes(handle));
-  app.route('/api/lists', listsRoutes(handle));
+  app.route('/api/lists', listsRoutes(handle, options.voiceDir));
+  app.route('/api/voice', voiceRoutes(options.voiceDir));
 
   return app;
 }

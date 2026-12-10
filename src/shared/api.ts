@@ -251,6 +251,9 @@ export const previewResponseSchema = z.object({
     resolved: z.number().int().nonnegative(),
     customNew: z.number().int().nonnegative(),
     errors: z.number().int().nonnegative(),
+    /** Of the lines that would be saved, how many would have no voice.
+     *  Absent means not counted, which is not the same as none. */
+    silent: z.number().int().nonnegative().optional(),
   }),
 });
 
@@ -259,13 +262,22 @@ export const listSummarySchema = z.object({
   name: z.string(),
   cardCount: z.number().int().nonnegative(),
   updatedAt: z.number().int().positive(),
+  /** How many of its cards have no clip to say them. Absent means not
+   *  counted, which is not the same as none. */
+  silent: z.number().int().nonnegative().optional(),
 });
 
 /** Custom cards ship whole from the DB — same shape as a level-file card
  *  minus the tier the pipeline stamps (custom cards have none). */
 export const customCardSchema = cardSchema
   .omit({ tier: true })
-  .extend({ jlpt: z.null(), source: z.literal('custom') });
+  .extend({
+    jlpt: z.null(),
+    source: z.literal('custom'),
+    /** The id of the clip that says the card: a JLPT card's, or its own
+     *  when the player rendered one. Absent when it is silent. */
+    voice: z.string().regex(/^[A-Za-z0-9-]+$/).optional(),
+  });
 
 export const listCardsResponseSchema = z.object({
   list: z.object({
