@@ -10,10 +10,10 @@ import {
   PERFECT_ENSO_ALPHA, PERFECT_ENSO_LIFE_MS, relitInkWidthPx, RUN_CLEARED_INK_ALPHA, RUN_END_BEAT_MS, RUN_END_MIN_MS,
   RUN_LOST_INK_ALPHA, SEAL_ALPHA, SLASH_CLIPS, SLASH_INK_ALPHA, slashInkWidthPx, SNUFF_INK_ALPHA, SNUFF_INK_WIDTH_RATIO,
   WASH_COVER_X, WASH_COVER_Y, WASH_INK_ALPHA,
-  FLOOR_INK_WIDTH_RATIO, STRIKE_ALPHA, STRIKE_WIDTH_RATIO, type InkClip, type InkStyle, type SlashClip,
+  FLOOR_INK_WIDTH_RATIO, HEART_BACK_ALPHA, NEW_BEST_ALPHA, STRIKE_ALPHA, STRIKE_WIDTH_RATIO, type InkClip, type InkStyle, type SlashClip,
 } from '../inkFlipbook';
 
-const CLIPS: readonly InkClip[] = ['slash', 'slash-2', 'slash-3', 'slash-4', 'relit', 'floor', 'snuff', 'strike', 'enso', 'wash', 'seal'];
+const CLIPS: readonly InkClip[] = ['slash', 'slash-2', 'slash-3', 'slash-4', 'relit', 'floor', 'snuff', 'strike', 'enso', 'wash', 'seal', 'tick', 'underline'];
 const SHEETS: readonly (readonly [InkClip, InkStyle])[] = CLIPS.flatMap(
   (clip) => [[clip, 'glitch'], [clip, 'calm']] as const,
 );
@@ -246,13 +246,13 @@ describe('ink clip tuning', () => {
     expect(INK_LIFE_MS).toEqual({
       slash: MOTION.burstMs, 'slash-2': MOTION.burstMs, 'slash-3': MOTION.burstMs, 'slash-4': MOTION.burstMs,
       relit: MOTION.burstMs, floor: MOTION.slowMs, snuff: MOTION.slowMs, strike: MOTION.baseMs, enso: MOTION.lingerMs,
-      wash: MOTION.slowMs, seal: MOTION.burstMs,
+      wash: MOTION.slowMs, seal: MOTION.burstMs, tick: MOTION.burstMs, underline: MOTION.burstMs,
     });
   });
   it('keeps every ink below full strength: words stay the brightest thing on the field', () => {
     for (const alpha of [
       SLASH_INK_ALPHA, FLOOR_INK_ALPHA, SNUFF_INK_ALPHA, STRIKE_ALPHA, ENSO_ALPHA, INK_FRINGE_ALPHA_RATIO, CROSS_CUT_ALPHA_RATIO,
-      WASH_INK_ALPHA, RUN_LOST_INK_ALPHA, RUN_CLEARED_INK_ALPHA, PERFECT_ENSO_ALPHA, SEAL_ALPHA,
+      WASH_INK_ALPHA, RUN_LOST_INK_ALPHA, RUN_CLEARED_INK_ALPHA, PERFECT_ENSO_ALPHA, SEAL_ALPHA, HEART_BACK_ALPHA, NEW_BEST_ALPHA,
     ]) {
       expect(alpha).toBeGreaterThan(0);
       expect(alpha).toBeLessThan(1);
@@ -298,8 +298,21 @@ describe.each(SHEETS)('public/fx/ink sheet parity: %s, %s', (clip, style) => {
 });
 
 describe('the bigger moments (ink-moments spec)', () => {
-  it('only the tier seal stays; every other clip leaves', () => {
-    expect([...INK_STAYS]).toEqual(['seal']);
+  it('only the marks left on the results stay, the tier seal and the line under a new best; every other clip leaves', () => {
+    expect([...INK_STAYS]).toEqual(['seal', 'underline']);
+  });
+  it('the heart-back tick is gone with the pip\'s pop, long before the perfect wave\'s enso is', () => {
+    // index.css pops the pip over 480 ms; the enso beside the header is the
+    // moment's one large mark and plays on for a whole beat.
+    expect(INK_LIFE_MS.tick).toBe(480);
+    expect(INK_LIFE_MS.tick).toBeLessThan(PERFECT_ENSO_LIFE_MS / 2);
+  });
+  it('the tick and the underline are small: neither cell is a quarter of the seal\'s or the enso\'s', () => {
+    const area = (clip: InkClip): number => INK_SHEETS[clip].cellW * INK_SHEETS[clip].cellH;
+    expect(area('tick')).toBeLessThan(area('seal') / 2);
+    expect(area('tick')).toBeLessThan(area('enso') / 4);
+    // index.css stretches the underline's canvas at its 6:1.
+    expect(INK_SHEETS.underline.cellW / INK_SHEETS.underline.cellH).toBe(6);
   });
   it('the wave-clear wash is gone long before the next wave can begin', () => {
     expect(INK_LIFE_MS.wash).toBeLessThan(DEFAULT_CONFIG.interWaveDelayMs / 2);

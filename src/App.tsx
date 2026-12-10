@@ -225,6 +225,8 @@ export default function App() {
   // The mode of the run on screen (lastRunRef's mode, as state so a render
   // can read it): the results screen is handed this mode's entries only.
   const [runMode, setRunMode] = useState<GameMode>('reading');
+  // Its pool likewise: the atmosphere picks the field's backdrop by it.
+  const [runPool, setRunPool] = useState<string | null>(null);
   // This run's slowest clear per card, by the time spent on the word
   // (src/slowestClears.ts), for the results screen. Unlike the pool above it
   // is one run's own: emptied in beginRun.
@@ -257,6 +259,7 @@ export default function App() {
     ) => {
       lastRunRef.current = { mode, cards, listVersion, pool, kanji };
       setRunMode(mode);
+      setRunPool(pool);
       setPlanNotice(notice);
       setTierAdvance(null);
       // A daily challenge is the same run for the whole day (src/daily.ts):
@@ -651,7 +654,7 @@ export default function App() {
 
   return (
     <>
-      <Atmosphere scene={scene} />
+      <Atmosphere scene={scene} pool={runPool} />
       <div className="app-screen">
         <ScreenTransition screenKey={screen}>{content}</ScreenTransition>
       </div>

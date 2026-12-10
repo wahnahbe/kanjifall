@@ -7,7 +7,7 @@
 <!-- Dev-only viewer for public/fx/ink/. Open through the Vite dev server:
      /scripts/blender/ink-preview.html. Not part of the build. -->
 <style>
-  :root { --ground: #070910; --ink: #f6f1e6; --dim: #a8b0c4; --system: #00e5ff; --danger: #ff2a3c; --line: #1b2433; }
+  :root { --ground: #070910; --ink: #f6f1e6; --dim: #a8b0c4; --system: #00e5ff; --danger: #ff2a3c; --line: #1b2433; --faint: #737d97; }
   * { box-sizing: border-box; }
   body { margin: 0; padding: 24px 16px 48px; background: var(--ground); color: var(--ink);
          font: 14px/1.5 ui-monospace, "IBM Plex Mono", monospace; }
@@ -23,6 +23,12 @@
   canvas { display: block; width: 100%; height: auto; border: 1px solid var(--line); cursor: pointer; }
   figcaption { color: var(--dim); margin-top: 8px; }
   figcaption b { color: var(--ink); font-weight: 600; }
+  h2 { font-size: 14px; font-weight: 600; margin: 40px 0 4px; letter-spacing: 0.04em; }
+  .backdrops { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+  /* As the game draws one: an alpha mask over a token. */
+  .backdrop { aspect-ratio: 8 / 3; border: 1px solid var(--line); position: relative; }
+  .backdrop i { position: absolute; inset: 0; background-color: var(--faint); opacity: var(--strength);
+                -webkit-mask: var(--image) center / 100% 100% no-repeat; mask: var(--image) center / 100% 100% no-repeat; }
 </style>
 </head>
 <body>
@@ -42,9 +48,20 @@
   <button data-speed="0.25" aria-pressed="false">¼×</button>
 </div>
 <div class="grid" id="grid"></div>
+<h2>Ink-wash backdrops</h2>
+<p>One still per word pool, from scripts/blender/ink_backdrops.py, standing on the kill line behind the field.
+   Each is an alpha mask over a token. Shown here at full strength so the drawing can be judged; the button
+   switches to the strength the game uses, which is meant to be barely there.</p>
+<div class="bar">
+  <span>strength</span>
+  <button data-strength="1" aria-pressed="true">drawing</button>
+  <button data-strength="game" aria-pressed="false">as in the game</button>
+</div>
+<div class="backdrops" id="backdrops"></div>
 <script type="module">
 // The game's own timing, so this page cannot drift from what plays.
 import { INK_SHEETS, inkCalmFrame } from '/src/render/inkFlipbook.ts';
+import { BACKDROP_ALPHA, BACKDROPS } from '/src/render/inkBackdrop.ts';
 
 const GLITCH = [
   { name: 'slash', label: 'Kill slash 1', view: [560, 300], scale: 1.0, at: [0.5, 0.5], spin: true },
@@ -58,6 +75,8 @@ const GLITCH = [
   { name: 'enso', label: 'Ceremony enso', view: [420, 420], scale: 1.05, at: [0.5, 0.5], hold: true },
   { name: 'wash', label: 'Wave clear, run lost', view: [560, 350], scale: 1.0, at: [0.5, 0] },
   { name: 'seal', label: 'Tier seal', view: [260, 260], scale: 1.0, at: [0.5, 0.5], hold: true },
+  { name: 'tick', label: 'Heart back', view: [260, 260], scale: 1.4, at: [0.5, 0.5] },
+  { name: 'underline', label: 'New best', view: [460, 140], scale: 1.1, at: [0.5, 0.5], hold: true },
 ];
 // `calmOf` is the glitch clip a calm sheet belongs to: it plays at that clip's pace, over its life.
 const CLIPS = [...GLITCH, ...GLITCH.map((c) => ({ ...c, name: `${c.name}-calm`, label: `${c.label}, calm`, calmOf: c.name }))];
@@ -147,11 +166,22 @@ const mounted = (await Promise.all(CLIPS.map(load))).map(mount);
 function tick(now) { for (const m of mounted) draw(m, now); requestAnimationFrame(tick); }
 requestAnimationFrame(tick);
 
+const backdrops = document.getElementById('backdrops');
+backdrops.style.setProperty('--strength', '1');
+for (const [id, backdrop] of Object.entries(BACKDROPS)) {
+  const fig = document.createElement('figure');
+  fig.innerHTML = `<div class="backdrop"><i style="--image: url('${backdrop.image}?t=${Date.now()}')"></i></div>`
+    + `<figcaption><b>${id}</b> · ${backdrop.motif}</figcaption>`;
+  backdrops.append(fig);
+}
+
 for (const b of document.querySelectorAll('button')) {
   b.addEventListener('click', () => {
-    const key = b.dataset.tint ? 'tint' : 'speed';
+    const key = b.dataset.tint ? 'tint' : b.dataset.speed ? 'speed' : 'strength';
     for (const o of document.querySelectorAll(`button[data-${key}]`)) o.setAttribute('aria-pressed', String(o === b));
-    if (key === 'tint') tint = b.dataset.tint; else speed = Number(b.dataset.speed);
+    if (key === 'tint') tint = b.dataset.tint;
+    else if (key === 'speed') speed = Number(b.dataset.speed);
+    else backdrops.style.setProperty('--strength', b.dataset.strength === 'game' ? String(BACKDROP_ALPHA) : '1');
   });
 }
 </script>

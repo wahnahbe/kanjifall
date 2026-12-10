@@ -4,6 +4,7 @@ import { dailyResultLine, type DailyResult } from '../../daily';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import type { OwedRow } from '../../revengePool';
 import { formatClearTime, pickSlowestClears, slowClearKey, type SlowestClear } from '../../slowestClears';
+import { NewBestUnderline } from '../NewBestUnderline';
 import { TierSeal } from '../TierSeal';
 import { useSettings } from '../useSettings';
 
@@ -105,7 +106,7 @@ export function ResultsScreen({
       )}
       {dailyLine === null && bestBefore !== null && (
         snapshot.score > bestBefore
-          ? <p className="best-score best-score-new" data-testid="best-score">New best · was {bestBefore}</p>
+          ? <p className="best-score best-score-new" data-testid="best-score">New best · was {bestBefore}<NewBestUnderline /></p>
           : <p className="best-score" data-testid="best-score">Best {bestBefore}</p>
       )}
       {tierAdvance !== null && settings.effects !== 'off' && (

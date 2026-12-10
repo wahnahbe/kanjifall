@@ -5,7 +5,7 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetSettingsCache, updateSettings } from '../../data/settings';
 import type { Card, EngineSnapshot } from '../../engine/types';
-import { INK_SHEETS, PERFECT_ENSO_ALPHA, STRIKE_ALPHA } from '../../render/inkFlipbook';
+import { HEART_BACK_ALPHA, INK_SHEETS, PERFECT_ENSO_ALPHA, STRIKE_ALPHA } from '../../render/inkFlipbook';
 import { Hud } from '../hud/Hud';
 
 const snapshot: EngineSnapshot = {
@@ -323,6 +323,9 @@ describe('Hud: a perfect wave (PRD R17, ink-moments spec §6)', () => {
 });
 
 describe('Hud: a perfect wave that gave a heart back', () => {
+  beforeEach(() => { localStorage.clear(); resetSettingsCache(); });
+  afterEach(() => { localStorage.clear(); resetSettingsCache(); });
+
   it('says so in the label and pops the pip that came back', () => {
     const { container } = render(<Hud snapshot={{ ...snapshot, lives: 2 }} perfectWave={snapshot.wave} heartBack />);
     expect(screen.getByTestId('wave-perfect')).toHaveTextContent('perfect · heart back');
@@ -334,6 +337,44 @@ describe('Hud: a perfect wave that gave a heart back', () => {
     const { container } = render(<Hud snapshot={snapshot} perfectWave={snapshot.wave} />);
     expect(screen.getByTestId('wave-perfect')).toHaveTextContent(/^perfect$/);
     expect(container.querySelector('.hud-pip-back')).toBeNull();
+    expect(screen.queryByTestId('pip-tick')).toBeNull();
+  });
+
+  // The flick of ink through the pip is decoration: the pip and the label
+  // above are the state, and are there at every level.
+  it.each([['full', 'glitch', HEART_BACK_ALPHA], ['reduced', 'calm', HEART_BACK_ALPHA / 2]] as const)(
+    'at effects=%s a %s flick is drawn under the pip that came back',
+    (effects, style, alpha) => {
+      updateSettings({ effects });
+      render(<Hud snapshot={{ ...snapshot, lives: 2 }} perfectWave={snapshot.wave} heartBack />);
+      const tick = screen.getByTestId<HTMLCanvasElement>('pip-tick');
+      expect(tick.dataset.inkStyle).toBe(style);
+      expect(tick.width).toBe(INK_SHEETS.tick.cellW);
+      expect(tick.height).toBe(INK_SHEETS.tick.cellH);
+      expect(tick.getAttribute('aria-hidden')).toBe('true');
+      expect(tick.style.getPropertyValue('--ink-alpha')).toBe(String(alpha));
+      // Two lives: the second pip from the left is the one that came back.
+      expect(tick.style.getPropertyValue('--pip-index')).toBe('1');
+      expect(tick.parentElement).toBe(screen.getByTestId('lives'));
+    },
+  );
+
+  it('at effects=off there is no flick: the label and the pip still say it', () => {
+    updateSettings({ effects: 'off' });
+    render(<Hud snapshot={{ ...snapshot, lives: 2 }} perfectWave={snapshot.wave} heartBack />);
+    expect(screen.queryByTestId('pip-tick')).toBeNull();
+    expect(screen.getByTestId('wave-perfect')).toHaveTextContent('perfect · heart back');
+    expect(screen.getByTestId('lives').querySelectorAll('.hud-pip-live')).toHaveLength(2);
+  });
+
+  it('the flick goes when the mark does, and each heart back draws its own', () => {
+    updateSettings({ effects: 'full' });
+    const { rerender } = render(<Hud snapshot={{ ...snapshot, lives: 2 }} perfectWave={3} heartBack />);
+    const first = screen.getByTestId('pip-tick');
+    rerender(<Hud snapshot={{ ...snapshot, lives: 3, wave: 4 }} perfectWave={4} heartBack />);
+    expect(screen.getByTestId('pip-tick')).not.toBe(first);
+    rerender(<Hud snapshot={{ ...snapshot, lives: 3, wave: 5 }} perfectWave={null} />);
+    expect(screen.queryByTestId('pip-tick')).toBeNull();
   });
 });
 
