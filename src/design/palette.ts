@@ -1,24 +1,32 @@
-/** The colour order (visual-identity spec §3.1). Mirrors the hex --color-*
- *  tokens in src/ui/tokens.css; tokenParity.test.ts fails if they diverge.
- *  Pixi cannot read CSS custom properties, which is why this exists. */
-export const PALETTE = {
-  /** 01 — falling words, score, the kana being typed. Always brightest. */
-  ink: 0xf6f1e6,
-  inkDim: 0xa8b0c4,
-  inkFaint: 0x737d97,
-  /** 02 — system chrome and ambient light: floor, panels, reticle, buffer frame. */
-  system: 0x00e5ff,
-  /** 03 — now-or-never: target underline, pips, deadline, misses. */
-  danger: 0xff2a3c,
-  /** 04 — accent only: micro-labels, combo, caret, hazard stripe. Never a surface. */
-  accent: 0xfcee0a,
-  /** 05 — ground. */
-  ground: 0x070910,
-  groundLift: 0x0a0d16,
-  groundDeep: 0x04060b,
-} as const;
+import { getSettings } from '../data/settings';
+import { THEMES, type Palette, type PaletteKey, type Theme } from './themes';
 
-export type PaletteKey = keyof typeof PALETTE;
+export type { PaletteKey } from './themes';
+
+/** The theme the settings name, right now. */
+export function activeTheme(): Theme {
+  return THEMES[getSettings().theme];
+}
+
+/** The colour order (visual-identity spec §3.1) in the active theme. Mirrors
+ *  the hex --color-* tokens of that theme's block in src/ui/tokens.css;
+ *  tokenParity.test.ts fails if they diverge. Pixi cannot read CSS custom
+ *  properties, which is why this exists.
+ *
+ *  Every key is a getter over the settings, so a read is always the active
+ *  theme's value and there is no second copy of "which theme" to keep in
+ *  step. That only holds for a read made when something is drawn: a value
+ *  copied into a module-scope constant, or baked into a cached texture, is
+ *  the theme of the moment it was copied. Read `PALETTE.x` where it is used. */
+export const PALETTE: Readonly<Palette> = Object.defineProperties(
+  {},
+  Object.fromEntries(
+    (Object.keys(THEMES.night.palette) as PaletteKey[]).map((key) => [
+      key,
+      { enumerable: true, get: (): number => activeTheme().palette[key] },
+    ]),
+  ),
+) as Palette;
 
 /** Converts a `PALETTE` `0xRRGGBB` number into a CSS colour string, for the
  *  render-layer code paths (e.g. brush-stroke textures) that need a colour
@@ -43,4 +51,25 @@ export function tokenColor(name: string, fallback: string): string {
   if (typeof getComputedStyle !== 'function') return fallback;
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return value === '' ? fallback : value;
+}
+
+/** A tint of no colour: what a sprite or a glyph is drawn in when a tint is
+ *  to be its whole colour. Not a palette colour, and never seen as itself. */
+export const NO_TINT = 0xffffff;
+
+/** The fill of a glyph copy that a tint will then colour (the chromatic
+ *  split's ghosts). A tint multiplies, so it can only take light away. On a
+ *  dark ground the copy is drawn in ink, as it always was, and the tint
+ *  brings that down to the tint's own hue. On paper ink is the darkest thing
+ *  there is and a tint over it is still ink, so the copy is drawn in no
+ *  colour and the tint is all of it. */
+export function tintBase(): number {
+  return activeTheme().scheme === 'dark' ? PALETTE.ink : NO_TINT;
+}
+
+/** How a copy made of light is laid over what is under it (the neon fringe
+ *  of the ink flipbooks). Added on a dark ground. On paper adding light to
+ *  the page shows nothing, so it is laid down like any other ink. */
+export function lightBlend(): 'add' | 'normal' {
+  return activeTheme().scheme === 'dark' ? 'add' : 'normal';
 }

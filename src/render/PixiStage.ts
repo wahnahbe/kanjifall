@@ -1,9 +1,9 @@
 import { Application, Container, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
 import type { Filter, Texture } from 'pixi.js';
 import { GlowFilter } from 'pixi-filters';
-import { getSettings, subscribeSettings } from '../data/settings';
+import { getSettings, subscribeSettings, type Settings } from '../data/settings';
 import { MOTION } from '../design/motion';
-import { cssHex, PALETTE } from '../design/palette';
+import { cssHex, lightBlend, PALETTE } from '../design/palette';
 import { playScale, type PlayScale } from '../design/scale';
 import { FONT_STACK, UI_FONT_STACK } from '../design/typography';
 import { visualParams } from '../design/visualParams';
@@ -11,7 +11,7 @@ import type { AirborneWord, GameMode } from '../engine/types';
 import { approachProgress, deadlineFlickerAlpha, DEADLINE_FLICKER_LIFE_MS, impactFrame, swellScaleX } from './approach';
 import { loadBrushTexture } from './brushStroke';
 import { buildFilters, filterKinds } from './filters';
-import { tryFlareTexture } from './flareTexture';
+import { flareTint, tryFlareTexture } from './flareTexture';
 import {
   CROSS_CUT_ALPHA_RATIO, FLOOR_INK_ALPHA, FLOOR_INK_WIDTH_RATIO, INK_FRINGE_ALPHA_RATIO,
   INK_FRINGE_LEAD_FRAMES, INK_FRINGE_OFFSET_RATIO, INK_LIFE_MS, INK_SHEETS, inkCalmFrame, inkFrameIndex, inkSheet,
@@ -170,6 +170,10 @@ export class PixiStage {
   // glowAlpha only ever takes the values 0/0.5/1 — never null — so this
   // always differs on the first real call.
   private appliedGlowAlpha: number | null = null;
+  // The theme everything on the stage was last coloured in. Compared on each
+  // settings notification, like the two guards above: most are not a theme
+  // change.
+  private appliedTheme = getSettings().theme;
   private floor: Sprite | null = null;
   private deadline: Graphics | null = null;
 
@@ -193,6 +197,7 @@ export class PixiStage {
       this.applyFilters();
       this.applyBackdrop();
       this.applyFloorGlow();
+      this.applyTheme();
     });
     app.renderer.on('resize', this.handleResize);
 
@@ -358,6 +363,7 @@ export class PixiStage {
     if (flareTex !== null) {
       const flare = new Sprite(flareTex);
       flare.anchor.set(0.5);
+      flare.tint = flareTint();
       flare.position.set(px, py);
       flare.zIndex = FLOOR_Z_INDEX + 0.5; // behind words, in front of the floor
       const base = (wordPx * 3.2) / flare.texture.width;
@@ -760,7 +766,7 @@ export class PixiStage {
       place(fringe);
       fringe.x += dx;
       fringe.tint = PALETTE.system;
-      fringe.blendMode = 'add';
+      fringe.blendMode = lightBlend();
     }, INK_FRINGE_LEAD_FRAMES, lifeMs);
     this.pushInk(clip, alpha, place, 0, lifeMs);
   }
@@ -915,6 +921,60 @@ export class PixiStage {
     this.host.style.setProperty('--grain-alpha', String(visualParams(getSettings().effects).grainAlpha));
   }
 
+  /** Recolours a stage that is already running when the theme changes.
+   *  Nothing on it follows the palette by itself: a word's fill and halo are
+   *  baked into its glyph texture, the floor's colour into its stroke, a
+   *  filter's into its uniforms. So everything coloured is dropped or redrawn
+   *  here, in the new palette:
+   *
+   *  - the words: destroyed, and the next sync() builds them again from the
+   *    engine's list, which is the state. They bleed in a second time.
+   *  - the swells and whatever effects are in flight: destroyed. Decoration,
+   *    except a miss reveal, which is cut short by at most its 1.6 s.
+   *  - the floor stroke: a new texture, swapped in when it has decoded. The
+   *    deadline and the floor's glow are redrawn at once.
+   *
+   *  The stage's own filters follow through applyFilters(), which has
+   *  already run: bloom is on or off by the theme's scheme. */
+  private applyTheme(): void {
+    const theme = getSettings().theme;
+    if (theme === this.appliedTheme) return;
+    this.appliedTheme = theme;
+    for (const sprite of this.sprites.values()) sprite.destroy();
+    this.sprites.clear();
+    for (const swell of this.swells.values()) swell.destroy();
+    this.swells.clear();
+    for (const fx of this.fx) fx.view.destroy({ children: true, context: true });
+    this.fx = [];
+    this.layoutFloor();
+    this.appliedGlowAlpha = null;
+    this.applyFloorGlow();
+    void this.recolourFloor(theme);
+  }
+
+  /** The floor stroke again, in the theme that has just been applied. The
+   *  sprite stays where it is and keeps its glow; only its texture changes.
+   *  If the theme changes again, or the stage goes, while this decodes, the
+   *  texture is thrown away: the later call owns the floor. */
+  private async recolourFloor(theme: Settings['theme']): Promise<void> {
+    if (this.floor === null) return; // still mounting: mountFloor() reads the palette when it gets there
+    let texture: Texture;
+    try {
+      texture = await loadBrushTexture(cssHex(PALETTE.system), FLOOR_TEXTURE_SEED, { height: this.floor.texture.height });
+    } catch (error) {
+      console.warn('[PixiStage] floor stroke texture failed to load — keeping the old one', error);
+      return;
+    }
+    if (this.destroyed || this.floor === null || theme !== this.appliedTheme) {
+      texture.destroy(true);
+      return;
+    }
+    const outgoing = this.floor.texture;
+    this.floor.texture = texture;
+    outgoing.destroy(true);
+    this.layoutFloor();
+  }
+
   /** Loads the dry-brush stroke and the 1px deadline beneath it, and mounts
    *  both onto the stage. Fired once from the constructor without an await
    *  (the texture decode is async; nothing downstream depends on it being
@@ -928,6 +988,7 @@ export class PixiStage {
    *  unhandled rejection, not a caught, logged failure. */
   private async mountFloor(): Promise<void> {
     let texture: Texture;
+    const theme = this.appliedTheme;
     try {
       texture = await loadBrushTexture(cssHex(PALETTE.system), FLOOR_TEXTURE_SEED, { height: this.scale.floorPx });
     } catch (error) {
@@ -953,6 +1014,8 @@ export class PixiStage {
 
     this.layoutFloor();
     this.applyFloorGlow();
+    // The theme changed while the stroke was decoding: it is in the old colour.
+    if (theme !== this.appliedTheme) void this.recolourFloor(this.appliedTheme);
   }
 
   /** Stretches the stroke across the stage width at the kill line and

@@ -8,11 +8,10 @@ import {
   burstCount, killBurstBase, spawnBurst, stepParticles, type SimParticle,
 } from './particleSim';
 
-const KILL_COLOR = PALETTE.ink;
 // Second-pass spec §4.3: every second droplet is tinted toward cyan — a mix
-// of two palette entries, not a third colour.
-const KILL_CAST_COLOR = mixColor(PALETTE.ink, PALETTE.system, 0.35);
-const MISS_COLOR = PALETTE.danger;
+// of two palette entries, not a third colour. Mixed at each burst, like the
+// other two colours are read: the palette is the active theme's.
+const KILL_CAST_MIX = 0.35;
 const SPLASH_BASE = 7;
 const SPLASH_UPWARD_BIAS = 220; // rises, then gravity (240px/s²) brings it back within --duration-burst
 
@@ -41,15 +40,15 @@ export class Particles {
   killBurst(x: number, y: number, combo: number): void {
     const count = burstCount(particleScale(), killBurstBase(combo));
     const cast = Math.floor(count / 2);
-    spawnBurst(this.pool, x, y, KILL_COLOR, count - cast, Math.random, { shape: 'droplet' });
-    spawnBurst(this.pool, x, y, KILL_CAST_COLOR, cast, Math.random, { shape: 'droplet' });
+    spawnBurst(this.pool, x, y, PALETTE.ink, count - cast, Math.random, { shape: 'droplet' });
+    spawnBurst(this.pool, x, y, mixColor(PALETTE.ink, PALETTE.system, KILL_CAST_MIX), cast, Math.random, { shape: 'droplet' });
   }
 
   /** Miss splash (spec §4.3): vermillion droplets thrown up from the impact
    *  point; the sim's gravity brings them back down. */
   splash(x: number, y: number): void {
     const count = burstCount(particleScale(), SPLASH_BASE);
-    spawnBurst(this.pool, x, y, MISS_COLOR, count, Math.random, { shape: 'droplet', upwardBias: SPLASH_UPWARD_BIAS });
+    spawnBurst(this.pool, x, y, PALETTE.danger, count, Math.random, { shape: 'droplet', upwardBias: SPLASH_UPWARD_BIAS });
   }
 
   /** Per-frame: advance the sim, then fully redraw from the live pool. */

@@ -121,11 +121,11 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   background: radial-gradient(ellipse at center, var(--color-ground-wash-deep), transparent 70%);
 }
 @keyframes atmosphere-sway { from { transform: translate(0, 0); } to { transform: translate(4%, 3%); } }
-/* The feColorMatrix numbers below are tint multipliers inside the noise
-   mask (the cool ink wash), not colour literals. */
+/* The texture is a token: its tint is baked into its SVG (no blend mode,
+   no mask), so each theme carries its own (tokens.css, --texture-sumi). */
 .atmosphere-sumi {
   inset: 0; opacity: 0.11; background-size: cover;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.012' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0.75  0 0 0 0 0.9  0 0 0 0 1  0 0 0 1.5 -0.55'/%3E%3CfeGaussianBlur stdDeviation='5'/%3E%3C/filter%3E%3Crect width='600' height='400' filter='url(%23s)'/%3E%3C/svg%3E");
+  background-image: var(--texture-sumi);
 }
 .atmosphere-shaft {
   left: 50%; bottom: var(--size-machine-band); width: 28%; height: 72%; transform: translateX(-50%);
@@ -159,7 +159,7 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 }
 @keyframes screen-drain { to { opacity: 0; filter: blur(var(--transition-blur)); } }
 @keyframes screen-bleed { from { opacity: 0; filter: blur(var(--transition-blur)); } }
-@keyframes screen-settle { 0% { filter: brightness(2); } 50% { filter: brightness(0.5); } 100% { filter: brightness(1); } }
+@keyframes screen-settle { 0% { filter: var(--flicker-over); } 50% { filter: var(--flicker-under); } 100% { filter: brightness(1); } }
 
 /* --- Wave-start beat (second-pass spec §4.5) ------------------------ */
 /* The label bleeds in only where visualParams().bleed is 1 (Hud adds
@@ -183,7 +183,7 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 }
 .wave-start-lat {
   font-family: var(--font-mono); font-size: var(--text-xs); letter-spacing: var(--tracking-label);
-  text-transform: uppercase; color: var(--color-accent); opacity: 0.75;
+  text-transform: uppercase; color: var(--color-accent); opacity: calc(1 - 0.25 * var(--label-fade));
   animation: wave-bleed var(--duration-bleed) var(--ease-ink) both,
              wave-drain var(--duration-bleed) var(--ease-drain) calc(var(--duration-beat) - var(--duration-bleed)) forwards;
 }
@@ -286,7 +286,7 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 .title-screen[data-flicker='1'] .title-band > button:nth-child(3) { animation-delay: calc(var(--sign-delay, 0ms) + 840ms); }
 .title-screen[data-motion='0'] * { animation: none !important; }
 @keyframes sign-on {
-  0% { filter: brightness(0.1); } 25% { filter: brightness(2); } 50% { filter: brightness(0.4); } 75%, 100% { filter: brightness(1); }
+  0% { filter: var(--flicker-off); } 25% { filter: var(--flicker-over); } 50% { filter: var(--flicker-dip); } 75%, 100% { filter: brightness(1); }
 }
 /* The floor as a horizon at the lower third, with the deadline beneath. */
 .title-floor {
@@ -450,7 +450,7 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 .hud-wave-jp { font-family: var(--font-display); font-size: calc(var(--text-lg) * var(--hud-scale)); color: var(--color-ink); }
 .hud-wave-lat {
   font-family: var(--font-mono); font-size: calc(var(--text-2xs) * var(--hud-scale));
-  letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-accent); opacity: 0.6;
+  letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-accent); opacity: calc(1 - 0.4 * var(--label-fade));
 }
 .hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
 .hud-pips { display: flex; gap: var(--space-1); }
@@ -525,7 +525,7 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 }
 .hud-buffer-tick {
   font-family: var(--font-mono); font-size: calc(var(--text-2xs) * var(--hud-scale));
-  letter-spacing: var(--tracking-label); color: var(--color-system); opacity: 0.7;
+  letter-spacing: var(--tracking-label); color: var(--color-system); opacity: calc(1 - 0.3 * var(--label-fade));
 }
 .hud-buffer-kana { font-family: var(--font-word); font-size: var(--size-word-play); line-height: 1; color: var(--color-ink); }
 /* Spec §6: the buffer reads as a live input, not a static label — the yellow

@@ -7,7 +7,7 @@ import type { GameMode } from '../../engine/types';
 import type { ListSummary, TierProgress } from '../../shared/api';
 import { useSettings } from '../useSettings';
 import { TitleGhosts } from './TitleGhosts';
-import { TITLE_FLOOR_URL } from './titleFloor';
+import { titleFloorUrl } from './titleFloor';
 
 interface SetupScreenProps {
   loading: boolean;
@@ -144,7 +144,7 @@ export function SetupScreen(
         <p className="load-error" data-testid="load-error">{error}</p>
       )}
       </div>
-      <div className="title-floor" style={{ backgroundImage: `url("${TITLE_FLOOR_URL}")` }} aria-hidden="true" />
+      <div className="title-floor" style={{ backgroundImage: `url("${titleFloorUrl()}")` }} aria-hidden="true" />
       <div className="machine-band title-band">
         <button className="primary" data-testid="begin-button" disabled={loading} onClick={() => onBegin(mode, pool)}>
           {loading ? 'Loading words…' : 'Begin'}

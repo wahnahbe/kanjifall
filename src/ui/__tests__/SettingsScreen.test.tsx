@@ -2,7 +2,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { getSettings, resetSettingsCache } from '../../data/settings';
+import { defaultSettings, getSettings, resetSettingsCache } from '../../data/settings';
+import { THEME_IDS, THEMES } from '../../design/themes';
 import { SettingsScreen } from '../screens/SettingsScreen';
 
 beforeEach(() => {
@@ -59,6 +60,45 @@ describe('SettingsScreen (juice-pass spec §3.2)', () => {
     const shown = (prefix: string, values: string[]) => values.map((v) => screen.getByTestId(`${prefix}-${v}`).textContent);
     expect(shown('effects', ['full', 'reduced', 'off'])).toEqual(['Full', 'Reduced', 'Off']);
     expect(shown('pace', ['normal', 'fast', 'faster'])).toEqual(['Normal', 'Fast', 'Faster']);
+  });
+
+  it('theme: a radio picker of every theme, named and described like the others, that writes through', async () => {
+    render(<SettingsScreen onBack={() => {}} />);
+    const group = screen.getByRole('radiogroup', { name: 'Theme' });
+    // Named by text on the screen and described by its hint, as the effects
+    // and pace pickers are.
+    expect(group).not.toHaveAttribute('aria-label');
+    expect(document.getElementById(group.getAttribute('aria-labelledby')!)).toBeVisible();
+    expect(group).toHaveAccessibleDescription(screen.getByTestId('theme-hint').textContent!);
+    expect(group.className).toBe(screen.getByRole('radiogroup', { name: 'Effects' }).className);
+
+    const options = THEME_IDS.map((id) => screen.getByTestId(`theme-${id}`));
+    for (const button of options) {
+      expect(button).toHaveAttribute('role', 'radio');
+      expect(group).toContainElement(button);
+    }
+    // Stored values stay lowercase (the test ids); the names shown are the themes' own.
+    expect(options.map((b) => b.textContent)).toEqual(['Night', 'Paper', 'Sumi']);
+    expect(options.map((b) => b.textContent)).toEqual(THEME_IDS.map((id) => THEMES[id].label));
+    // Every theme is named in the hint, so the choice is not three bare words.
+    for (const id of THEME_IDS) expect(screen.getByTestId('theme-hint')).toHaveTextContent(THEMES[id].label);
+
+    // The look the game shipped with is the one selected until another is chosen.
+    expect(screen.getByTestId('theme-night')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('theme-night').className).toContain('selected');
+
+    await userEvent.click(screen.getByTestId('theme-paper'));
+    expect(getSettings().theme).toBe('paper');
+    expect(JSON.parse(localStorage.getItem('kotoba-settings-v1')!)).toMatchObject({ theme: 'paper' });
+    expect(screen.getByTestId('theme-paper')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('theme-paper').className).toContain('selected');
+    expect(screen.getByTestId('theme-night')).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByTestId('theme-sumi')).toHaveAttribute('aria-checked', 'false');
+
+    await userEvent.click(screen.getByTestId('theme-sumi'));
+    expect(getSettings().theme).toBe('sumi');
+    // Choosing a theme changes nothing else.
+    expect(getSettings()).toEqual({ ...defaultSettings(), theme: 'sumi' });
   });
 
   it('starting pace: a three-way radio picker that writes through, with a hint saying what it does', async () => {

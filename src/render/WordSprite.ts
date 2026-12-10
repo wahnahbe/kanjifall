@@ -3,7 +3,7 @@ import type { Filter, Texture } from 'pixi.js';
 import { GlowFilter } from 'pixi-filters';
 import { getSettings } from '../data/settings';
 import { MOTION } from '../design/motion';
-import { cssHex, PALETTE } from '../design/palette';
+import { cssHex, PALETTE, tintBase } from '../design/palette';
 import { FONT_STACK } from '../design/typography';
 import { visualParams } from '../design/visualParams';
 import type { AirborneWord, GameMode } from '../engine/types';
@@ -13,14 +13,17 @@ import { LIT_CORE_BLUR, lightStyle, type LightStyle } from './light';
 import { reticleBrackets } from './reticle';
 import { lockFlickerAlpha, spawnFrame, type SpawnParams } from './spawnTween';
 
+// `fill` is a getter on both: spreading the style reads it then, so a word
+// is filled in the theme of the moment it is built, not of the moment this
+// module loaded.
 const BASE_STYLE: Partial<TextStyle> = {
   fontFamily: FONT_STACK,
-  fill: PALETTE.ink,
+  get fill() { return PALETTE.ink; },
 };
 
 const HINT_STYLE: Partial<TextStyle> = {
   fontFamily: FONT_STACK,
-  fill: PALETTE.inkDim,
+  get fill() { return PALETTE.inkDim; },
 };
 // Recall hint renders at this fraction of the word size (was a fixed 26 at 40).
 const HINT_SIZE_RATIO = 0.65;
@@ -119,10 +122,17 @@ export function chromaticSplitAllowed(fontSize: number): boolean {
 // instance method: WordSprite.ts is imported transitively by node-environment
 // tests, and loadBrushTexture() touches `Image`/`document` the instant it
 // runs, which throws outside a DOM (see brushStroke.ts's own doc comment).
-let underlineTexturePromise: Promise<Texture> | null = null;
+// The colour is baked into the stroke, so there is one per danger colour met
+// (one per theme used this session), each kept for the reason above.
+const underlineTextures = new Map<number, Promise<Texture>>();
 function underlineTexture(): Promise<Texture> {
-  underlineTexturePromise ??= loadBrushTexture(cssHex(PALETTE.danger), UNDERLINE_SEED, UNDERLINE_STROKE_OPTIONS);
-  return underlineTexturePromise;
+  const color = PALETTE.danger;
+  let pending = underlineTextures.get(color);
+  if (pending === undefined) {
+    pending = loadBrushTexture(cssHex(color), UNDERLINE_SEED, UNDERLINE_STROKE_OPTIONS);
+    underlineTextures.set(color, pending);
+  }
+  return pending;
 }
 
 export class WordSprite {
@@ -203,7 +213,7 @@ export class WordSprite {
       for (const [tint, dx] of offsets) {
         const ghost = new Text({
           text: display,
-          style: new TextStyle({ ...BASE_STYLE, fontSize }),
+          style: new TextStyle({ ...BASE_STYLE, fontSize, fill: tintBase() }),
           resolution,
         });
         ghost.anchor.set(0.5);
