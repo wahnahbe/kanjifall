@@ -5,6 +5,7 @@ import type { Hono } from 'hono';
 import { buildApp } from './app';
 import { apiPort } from './apiPort';
 import { connect, DbOpenError } from './db/connect';
+import { userVoiceDir } from './userVoice';
 
 const dbPath = process.env.KOTOBA_DB ?? 'data/kotoba.db';
 const port = apiPort();
@@ -75,7 +76,7 @@ try {
   console.error(`DB UNAVAILABLE: ${error.message}`);
 }
 
-const app = buildApp(handle);
+const app = buildApp(handle, { voiceDir: userVoiceDir(dbPath) });
 if (shouldServeDist) attachDistServing(app);
 
 const server = serve({ fetch: app.fetch, port, hostname: '127.0.0.1' }, () => {

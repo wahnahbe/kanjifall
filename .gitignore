@@ -18,6 +18,8 @@ test-results
 data/*.db*
 data/backup-*/
 data/raw/
+# Clips the player rendered for their own lists (npm run build:voice -- --lists).
+data/voice/
 .superpowers/
 
 # Editor directories and files

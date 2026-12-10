@@ -1,5 +1,6 @@
 import { getSettings } from '../data/settings';
 import type { Card } from '../engine/types';
+import { isCustomCardId, USER_VOICE_ROUTE } from '../shared/listVoice';
 import { audioOutput } from './sfx';
 
 /**
@@ -40,10 +41,15 @@ export const SPEECH_WAIT_MS = 4000;
 /** Decoded clips kept, most recently used last. A wave is 10 to 15 words. */
 export const SPEECH_CACHE = 64;
 
-/** The clip for a card, or null when it has none. Custom cards have no
- *  clip: nothing was rendered for a word the builder never saw. */
-export function voiceUrl(card: Pick<Card, 'id' | 'source'>): string | null {
-  return card.source === 'jlpt' ? `${VOICE_DIR}/${card.id}.opus` : null;
+/** The clip for a card, or null when it has none. A JLPT card's is named by
+ *  its id. A custom card has one only if the server found one for it, and
+ *  says which: a JLPT card's clip that is the same word said, or one the
+ *  player rendered for it (`npm run build:voice -- --lists`), which is
+ *  kept with the player's data and served by the API. */
+export function voiceUrl(card: Pick<Card, 'id' | 'source' | 'voice'>): string | null {
+  if (card.source === 'jlpt') return `${VOICE_DIR}/${card.id}.opus`;
+  if (card.voice === undefined) return null;
+  return `${isCustomCardId(card.voice) ? USER_VOICE_ROUTE : VOICE_DIR}/${card.voice}.opus`;
 }
 
 const clips = new Map<string, Promise<AudioBuffer | null>>();

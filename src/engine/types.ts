@@ -10,6 +10,9 @@ export interface Card {
    *  custom cards. The engine itself never reads it. */
   tier?: number;
   source: 'jlpt' | 'custom';
+  /** Custom cards only: the id of the clip that says the word, when there
+   *  is one (src/shared/listVoice.ts). The engine never reads it. */
+  voice?: string;
   sentence?: { ja: string; en: string };
   kanjiParts?: { char: string; meaning: string }[];
 }

@@ -15,6 +15,15 @@
  *      npm run build:voice -- --only jm-1579110,jm-1206900 --out /tmp/sample
  * Fails hard (exit 1) if any card cannot be read the way the card reads it.
  *
+ * The same, for the words of the player's imported lists that no clip says
+ * yet (`lists` below). Those clips are the player's: they go beside the
+ * database, in data/voice, and never into public/voice or a commit.
+ *      npm run build:voice -- --lists            make what is missing
+ *      npm run build:voice -- --list 3           the same, for one list
+ *      npm run build:voice -- --lists --dry-run  say what would be made
+ *      npm run build:voice -- --lists --prune    and delete clips no list needs
+ *      ... --db <file> --out <folder>            another database, another folder
+ *
  * The clips may be used with the credit "VOICEVOX:玄野武宏" (README, "Data
  * licenses"). Anyone given them is held to the same credit.
  */
@@ -23,9 +32,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import Database from 'better-sqlite3';
+import { jlptClipIndex, listedCustomWords, userClips, userVoiceDir } from '../server/userVoice.ts';
 import { levelFileSchema } from '../src/data/schema.ts';
 import { accentOf, decodeWav, encodeWav, saidAs, shapeClip, spokenSpan, type AudioQuery, type ClipShape } from '../src/data/voiceClip.ts';
 import type { Card } from '../src/engine/types.ts';
+import { planListVoice, type SpokenWord } from '../src/shared/listVoice.ts';
 
 const ENGINE_URL = process.env.VOICEVOX_URL ?? 'http://127.0.0.1:50021';
 /** The engine the committed clips were made with. Another version may say a
@@ -134,7 +146,7 @@ async function synthesize(text: string, query: AudioQuery, style: number): Promi
   return wav;
 }
 
-async function render(card: Card, style: number, outDir: string, scratch: string): Promise<Rendered> {
+async function render(card: SpokenWord, style: number, outDir: string, scratch: string): Promise<Rendered> {
   const reading = card.kana[0];
   // The kanji form first: the dictionary knows the word, and its accent. If
   // the engine reads those kanji some other way, the card's own kana.
@@ -174,24 +186,11 @@ function argument(name: string): string | undefined {
   return at === -1 ? undefined : process.argv[at + 1];
 }
 
-async function main(): Promise<void> {
-  const style = await findStyle();
-  if (KEEP_DIR !== undefined) mkdirSync(KEEP_DIR, { recursive: true });
-  const all: Card[] = LEVELS.flatMap((level) => levelFileSchema.parse(JSON.parse(readFileSync(join(DATA_DIR, `jlpt-n${level}.json`), 'utf8'))).cards);
-  const strange = all.filter((card) => !/^[A-Za-z0-9-]+$/.test(card.id));
-  if (strange.length > 0) throw new Error(`card ids that cannot be file names: ${strange.slice(0, 5).map((c) => c.id).join(', ')}`);
-  if (new Set(all.map((c) => c.id)).size !== all.length) throw new Error('card ids are not unique across levels');
-
-  const only = argument('--only')?.split(',');
-  const outDir = argument('--out') ?? OUT_DIR;
-  const whole = only === undefined && outDir === OUT_DIR;
-  const cards = only === undefined ? all : only.map((id) => {
-    const card = all.find((c) => c.id === id);
-    if (card === undefined) throw new Error(`no card ${id}`);
-    return card;
-  });
-  mkdirSync(outDir, { recursive: true });
-
+/** Renders every card into `outDir`. A card that fails is reported and the
+ *  rest go on. */
+async function renderAll(
+  cards: readonly SpokenWord[], style: number, outDir: string,
+): Promise<{ rendered: Map<string, Rendered>; failures: string[] }> {
   const scratchRoot = mkdtempSync(join(tmpdir(), 'kanjifall-voice-'));
   const rendered = new Map<string, Rendered>();
   const failures: string[] = [];
@@ -211,6 +210,137 @@ async function main(): Promise<void> {
     }
   }));
   rmSync(scratchRoot, { recursive: true, force: true });
+  return { rendered, failures };
+}
+
+/** How every clip of a build is made. Two builds that differ here do not
+ *  make the same clip from the same word. */
+function settings(): Record<string, unknown> {
+  return {
+    voice: `${SPEAKER} (${STYLE})`, credit: CREDIT, engine: `VOICEVOX Engine ${ENGINE_VERSION} (CPU)`,
+    leadS: LEAD_S, trailS: TRAIL_S, bitrateKbps: BITRATE_KBPS, shape: SHAPE,
+  };
+}
+
+function writeManifest(file: string, entries: [string, Rendered][]): void {
+  const bytes = entries.reduce((sum, [, r]) => sum + r.bytes, 0);
+  // One card to a line, so a change to one word is one line of a diff.
+  const head = JSON.stringify({ ...settings(), clips: entries.length, bytes }, null, 1).slice(0, -2);
+  const lines = entries.map(([id, r]) => `  ${JSON.stringify(id)}: ${JSON.stringify(r)}`);
+  writeFileSync(file, `${head},\n "cards": {\n${lines.join(',\n')}\n }\n}\n`);
+}
+
+/**
+ * The player's own words. An imported line the bundled data knows is a JLPT
+ * card and has its clip already; a custom card that is a JLPT word written
+ * another way borrows that word's clip (src/shared/listVoice.ts). The rest
+ * are rendered here exactly as the JLPT clips are, into the player's folder,
+ * with a manifest of their own beside them.
+ *
+ * The database is opened read-only and only read. The engine is asked for
+ * nothing unless a clip is missing. A word the engine cannot say the way
+ * its card reads it is reported and stays silent; the others are kept.
+ */
+async function lists(): Promise<void> {
+  const dbPath = argument('--db') ?? process.env.KOTOBA_DB ?? 'data/kotoba.db';
+  const outDir = argument('--out') ?? userVoiceDir(dbPath);
+  const one = argument('--list');
+  if (one !== undefined && !/^\d+$/.test(one)) throw new Error('--list takes the number of a list; --lists is every list');
+  if (!existsSync(dbPath)) throw new Error(`no database at ${dbPath}. Start the game once, or name the file with --db.`);
+
+  const sqlite = new Database(dbPath, { readonly: true, fileMustExist: true });
+  let listed: ReturnType<typeof listedCustomWords>;
+  let index: ReturnType<typeof jlptClipIndex>;
+  let names: Map<number, string>;
+  try {
+    listed = listedCustomWords(sqlite);
+    index = jlptClipIndex(sqlite);
+    names = new Map((sqlite.prepare('SELECT id, name FROM lists').all() as { id: number; name: string }[]).map((l) => [l.id, l.name]));
+  } finally {
+    sqlite.close();
+  }
+  if (one !== undefined && !names.has(Number(one))) {
+    throw new Error(`no list ${one}. The lists are: ${[...names].map(([id, name]) => `${id} (${name})`).join(', ') || 'none'}`);
+  }
+
+  const manifestFile = join(outDir, 'manifest.json');
+  let old: { cards?: Record<string, Rendered> } & Record<string, unknown> = {};
+  try {
+    old = JSON.parse(readFileSync(manifestFile, 'utf8')) as typeof old;
+  } catch {
+    // No manifest, or one that cannot be read: nothing is known of the clips.
+  }
+  const { cards: oldCards = {}, clips: _clips, bytes: _bytes, ...madeWith } = old;
+  const clips = userClips(outDir);
+  // Clips made with another voice, engine or shaping are made again, so the
+  // player's words sound like the game's.
+  const remake = clips.size > 0 && JSON.stringify(madeWith) !== JSON.stringify(settings());
+  const plan = planListVoice(listed, index, clips, remake);
+  const wanted = one === undefined
+    ? plan.missing
+    : plan.missing.filter((word) => listed.some((l) => l.id === word.id && l.listId === Number(one)));
+
+  console.log(`${names.size} list(s) in ${dbPath}; clips in ${outDir}`);
+  console.log(`  ${plan.borrowed.length} custom word(s) are said by the clip of a JLPT card`);
+  console.log(`  ${plan.have.length} have a clip of their own`);
+  console.log(`  ${plan.missing.length} have none${remake ? ' (the clips there were made with other settings and are made again)' : ''}${one === undefined ? '' : `, ${wanted.length} of them in list ${one}`}`);
+
+  const dry = process.argv.includes('--dry-run');
+  if (dry) for (const word of wanted) console.log(`    ${word.id}  ${word.kanji ?? word.kana[0]} (${word.kana[0]})`);
+
+  const made = new Map<string, Rendered>();
+  if (wanted.length > 0 && !dry) {
+    const style = await findStyle();
+    if (KEEP_DIR !== undefined) mkdirSync(KEEP_DIR, { recursive: true });
+    mkdirSync(outDir, { recursive: true });
+    const { rendered, failures } = await renderAll(wanted, style, outDir);
+    for (const [id, r] of rendered) made.set(id, r);
+    console.log(`made ${rendered.size} clip(s)`);
+    if (failures.length > 0) {
+      console.error(`${failures.length} word(s) could not be said the way their card reads them, and stay silent:\n  ${failures.join('\n  ')}`);
+    }
+  }
+
+  const prune = process.argv.includes('--prune');
+  if (plan.orphans.length > 0) {
+    if (prune && !dry) {
+      for (const id of plan.orphans) rmSync(join(outDir, `${id}.opus`), { force: true });
+      console.log(`deleted ${plan.orphans.length} clip(s) no list needs`);
+    } else {
+      console.log(`${plan.orphans.length} clip(s) are for words no list has any more${prune ? '' : ' (--prune deletes them)'}`);
+    }
+  }
+
+  if (dry || (made.size === 0 && !(prune && plan.orphans.length > 0))) return;
+  const entries = [...userClips(outDir)].sort().flatMap((id): [string, Rendered][] => {
+    const entry = made.get(id) ?? (remake ? undefined : oldCards[id]);
+    return entry === undefined ? [] : [[id, entry]];
+  });
+  writeManifest(manifestFile, entries);
+  console.log(`wrote ${manifestFile}`);
+  console.log(`These clips are in the VOICEVOX voice ${SPEAKER}: wherever they are used or passed on, the credit "${CREDIT}" goes with them.`);
+}
+
+async function main(): Promise<void> {
+  if (process.argv.includes('--lists') || process.argv.includes('--list')) return lists();
+  const style = await findStyle();
+  if (KEEP_DIR !== undefined) mkdirSync(KEEP_DIR, { recursive: true });
+  const all: Card[] = LEVELS.flatMap((level) => levelFileSchema.parse(JSON.parse(readFileSync(join(DATA_DIR, `jlpt-n${level}.json`), 'utf8'))).cards);
+  const strange = all.filter((card) => !/^[A-Za-z0-9-]+$/.test(card.id));
+  if (strange.length > 0) throw new Error(`card ids that cannot be file names: ${strange.slice(0, 5).map((c) => c.id).join(', ')}`);
+  if (new Set(all.map((c) => c.id)).size !== all.length) throw new Error('card ids are not unique across levels');
+
+  const only = argument('--only')?.split(',');
+  const outDir = argument('--out') ?? OUT_DIR;
+  const whole = only === undefined && outDir === OUT_DIR;
+  const cards = only === undefined ? all : only.map((id) => {
+    const card = all.find((c) => c.id === id);
+    if (card === undefined) throw new Error(`no card ${id}`);
+    return card;
+  });
+  mkdirSync(outDir, { recursive: true });
+
+  const { rendered, failures } = await renderAll(cards, style, outDir);
   if (failures.length > 0) {
     console.error(`${failures.length} card(s) failed:\n  ${failures.slice(0, 20).join('\n  ')}`);
     process.exit(1);
@@ -233,14 +363,7 @@ async function main(): Promise<void> {
     const known = new Set(all.map((c) => `${c.id}.opus`));
     for (const file of readdirSync(OUT_DIR)) if (file.endsWith('.opus') && !known.has(file)) rmSync(join(OUT_DIR, file));
     mkdirSync('scripts/voice', { recursive: true });
-    // One card to a line, so a change to one word is one line of a diff.
-    const head = JSON.stringify({
-      voice: `${SPEAKER} (${STYLE})`, credit: CREDIT, engine: `VOICEVOX Engine ${ENGINE_VERSION} (CPU)`,
-      leadS: LEAD_S, trailS: TRAIL_S, bitrateKbps: BITRATE_KBPS, shape: SHAPE,
-      clips: entries.length, bytes,
-    }, null, 1).slice(0, -2);
-    const lines = entries.map(([id, r]) => `  ${JSON.stringify(id)}: ${JSON.stringify(r)}`);
-    writeFileSync(MANIFEST, `${head},\n "cards": {\n${lines.join(',\n')}\n }\n}\n`);
+    writeManifest(MANIFEST, entries);
     console.log(`wrote ${MANIFEST}`);
   }
 }
