@@ -3,6 +3,13 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   globalSetup: './e2e/global-setup.ts',
+  // Spec files run in parallel, and Playwright's default is one worker per
+  // file up to half the cores. Every page software-renders a Pixi canvas, and
+  // the engine counts a slow frame as at most 100ms of game time
+  // (GameEngine.tick), so with five browsers at once a 16-second wave took
+  // over 50 and timeouts tuned for two files were reached. Two is what the
+  // suite ran at while it had two spec files.
+  workers: 2,
   use: { baseURL: 'http://localhost:5183' },
   webServer: {
     // dev:e2e hardcodes the client port (5183) and points the API at a
