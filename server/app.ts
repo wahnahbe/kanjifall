@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { DATABASE_ID_HEADER } from '../src/shared/api';
 import { DbOpenError, type DbHandle } from './db/connect';
 import { localOnly } from './localOnly';
+import { dailyRoutes } from './routes/daily';
 import { listsRoutes } from './routes/lists';
 import { planRoutes } from './routes/plan';
 import { profileRoutes } from './routes/profile';
@@ -45,6 +46,7 @@ export function buildApp(handle: DbHandle | DbOpenError): Hono {
   app.route('/api/stats', statsRoutes(handle));
   app.route('/api/plan', planRoutes(handle));
   app.route('/api/lists', listsRoutes(handle));
+  app.route('/api/daily', dailyRoutes(handle));
 
   return app;
 }
