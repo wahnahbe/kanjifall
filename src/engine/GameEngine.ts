@@ -53,6 +53,10 @@ export class GameEngine {
   /** How many of the current wave's leading spawns are still comebacks. */
   private comebacksPending = 0;
 
+  /** Recall mode: card id -> the readings of the pool's other cards with the
+   *  same gloss. Empty in reading mode, where the kanji is unambiguous. */
+  private readonly synonymKana = new Map<string, string[]>();
+
   private lastNow: number | null = null;
   private accumulator = 0;
   private stepCount = 0;
@@ -77,6 +81,23 @@ export class GameEngine {
       perWaveNewCap: 0,
     };
     this.spawner = new Spawner(pool, mulberry32(opts.seed), this.config, plan);
+    // Recall shows only the gloss, and many glosses belong to several cards
+    // (122 of N5's 630). Every card of the pool counts, introduced or not: a
+    // right answer is right whether or not the game has taught it yet.
+    if (this.mode === 'recall') {
+      const byGloss = new Map<string, Card[]>();
+      for (const card of pool) {
+        const group = byGloss.get(card.gloss);
+        if (group === undefined) byGloss.set(card.gloss, [card]);
+        else group.push(card);
+      }
+      for (const group of byGloss.values()) {
+        if (group.length < 2) continue;
+        for (const card of group) {
+          this.synonymKana.set(card.id, group.filter((c) => c.id !== card.id).flatMap((c) => c.kana));
+        }
+      }
+    }
     // Owned cards fall lit from the first wave (lapse spec §5.1). Without a
     // plan nothing is owned, but kills still promote (§5.2): the light needs
     // no flag, only the map.
@@ -104,6 +125,31 @@ export class GameEngine {
     this.lastNow = null; // clean fixed-timestep bootstrap after the pause: discard clock AND backlog
     this.accumulator = 0;
     this.emit({ type: 'resumed', wave: this.wave });
+  }
+
+  /** Hold the run: nothing falls and no key is taken until unpause(). */
+  pause(): void {
+    if (this.status !== 'playing') return;
+    this.status = 'paused';
+    this.emit({ type: 'paused' });
+  }
+
+  unpause(): void {
+    if (this.status !== 'paused') return;
+    this.status = 'playing';
+    this.lastNow = null; // as in resume(): the time spent paused is not played
+    this.accumulator = 0;
+    this.emit({ type: 'unpaused' });
+  }
+
+  /** The player ends the run early. It is a run like any other: it is not
+   *  cleared, and words still airborne are not misses. */
+  end(): void {
+    if (this.status !== 'playing' && this.status !== 'paused') return;
+    this.status = 'gameOver';
+    this.emit({
+      type: 'gameOver', score: this.score, wave: this.wave, ownedIds: [...this.lightById.keys()],
+    });
   }
 
   /** rAF driver entry point. Fixed-timestep with tab-restore clamp. */
@@ -135,6 +181,8 @@ export class GameEngine {
     if (this.status !== 'playing') return;
     if (key === 'Enter') return this.submit();
     if (key === 'Escape') {
+      // Escape with something typed clears it; with nothing typed it pauses.
+      if (this.buffer.isEmpty) return this.pause();
       this.buffer.clear();
       return this.refreshLocks();
     }
@@ -235,6 +283,8 @@ export class GameEngine {
       // again later in the run is an ordinary word.
       comeback: this.comebacksPending > 0,
     };
+    const altKana = this.synonymKana.get(card.id);
+    if (altKana !== undefined) word.altKana = altKana;
     if (this.comebacksPending > 0) this.comebacksPending -= 1;
     this.words.push(word);
     this.nextSpawnAt = this.timeMs + plan.spawnIntervalMs;

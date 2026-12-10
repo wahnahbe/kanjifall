@@ -77,10 +77,13 @@ function convertedPrefix(kanaBuffer: string): string {
 }
 
 /**
- * Two tiers: words whose canonical reading equals the buffer win outright;
+ * Three tiers: words whose canonical reading equals the buffer win outright;
  * naive-typing variants are consulted only when no canonical match exists,
  * so a variant can never steal a kill from the word actually typed
- * (きんえん kills 禁煙, never 近年, when both are airborne).
+ * (きんえん kills 禁煙, never 近年, when both are airborne). Last come recall
+ * mode's same-gloss synonyms (`altKana`): "blue" falls and あおい is typed
+ * for the 青 card. They are consulted only when nothing airborne owns the
+ * reading, so with both 青 and 青い falling, あお always kills 青.
  *
  * Known complete collision set (verified by scanning all 4,652 cards): only
  * 親友(しんゆう)/侵入(しんにゅう) and 単位(たんい)/単に(たんに) collide —
@@ -95,7 +98,9 @@ export function findExactMatches(
   if (target.length === 0) return [];
   const exact = words.filter((w) => w.card.kana.some((r) => canonical(r) === target));
   if (exact.length > 0) return exact;
-  return words.filter((w) => w.card.kana.some((r) => readingForms(r).includes(target)));
+  const variant = words.filter((w) => w.card.kana.some((r) => readingForms(r).includes(target)));
+  if (variant.length > 0) return variant;
+  return words.filter((w) => (w.altKana ?? []).some((r) => readingForms(r).includes(target)));
 }
 
 export function findPrefixMatches(
@@ -105,7 +110,8 @@ export function findPrefixMatches(
   const prefix = canonical(convertedPrefix(kanaBuffer));
   if (prefix.length === 0) return [];
   return words.filter((w) =>
-    w.card.kana.some((r) => readingForms(r).some((form) => form.startsWith(prefix))),
+    [...w.card.kana, ...(w.altKana ?? [])].some((r) =>
+      readingForms(r).some((form) => form.startsWith(prefix))),
   );
 }
 

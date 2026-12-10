@@ -165,3 +165,42 @@ test('recall mode: gloss prompt still killed by typing the reading', async ({ pa
   await page.goto('/?seed=42&mode=recall&pool=n5');
   await dismissIntroAndKillFirstWord(page);
 });
+
+test('pause: Esc holds the run, Esc resumes it, End run goes to the results', async ({ page }) => {
+  await page.goto('/?seed=42&mode=reading&pool=n5');
+  await clearCeremony(page);
+  await waitForAirborneOrWaveEnd(page);
+
+  await page.keyboard.press('Escape'); // nothing typed: pause
+  await expect(page.getByTestId('pause')).toBeVisible();
+  await expect(page.getByTestId('resume-button')).toBeFocused();
+  // The words are out of sight and the clock is stopped.
+  await expect(page.locator('.pixi-host canvas')).toBeHidden();
+  const heldAt = await page.evaluate(() => window.__kotoba!.snapshot().timeMs);
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => window.__kotoba!.snapshot().timeMs)).toBe(heldAt);
+
+  await page.keyboard.press('Escape'); // resume
+  await expect(page.getByTestId('pause')).toBeHidden();
+  await expect(page.locator('.pixi-host canvas')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__kotoba!.snapshot().timeMs)).toBeGreaterThan(heldAt);
+
+  // Something typed: Esc clears it and does not pause.
+  await page.keyboard.type('ka');
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => window.__kotoba!.snapshot().status)).toBe('playing');
+
+  // Enter on the focused Resume button resumes without reaching the run.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('pause')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('pause')).toBeHidden();
+  const afterEnter = await page.evaluate(() => window.__kotoba!.snapshot());
+  expect(afterEnter.status).toBe('playing');
+  expect(afterEnter.wrongSubmits).toBe(0);
+
+  await page.keyboard.press('Escape');
+  await page.getByTestId('end-run-button').click();
+  await expect(page.getByTestId('results')).toBeVisible();
+  expect(await page.evaluate(() => window.__kotoba!.snapshot().lives)).toBe(3);
+});

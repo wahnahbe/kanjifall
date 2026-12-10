@@ -311,6 +311,8 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 .title-screen.setup-screen[data-flicker='1'] .title-band > button:nth-child(1) { animation-delay: 240ms; }
 .title-screen.setup-screen[data-flicker='1'] .title-band > button:nth-child(2) { animation-delay: 320ms; }
 .game-screen { position: relative; height: 100%; }
+/* A pause is not thinking time: the words are out of sight until play resumes. */
+.game-screen[data-paused] .pixi-host canvas { visibility: hidden; }
 .pixi-host {
   position: absolute;
   inset: 0 0 var(--size-machine-band) 0;

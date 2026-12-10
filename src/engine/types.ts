@@ -55,6 +55,11 @@ export interface AirborneWord {
   wasTargeted: boolean;
   light: LightState;
   comeback: boolean;
+  /** Recall mode only: the readings of the pool's other cards that share this
+   *  card's gloss ("blue" is both 青 and 青い). The gloss is all the player
+   *  sees, so any of them is a right answer; the card's own readings still
+   *  win when both are airborne (matcher.findExactMatches). */
+  altKana?: readonly string[];
 }
 
 export type GameEvent =
@@ -66,9 +71,11 @@ export type GameEvent =
   | { type: 'waveStarting'; wave: number; cards: Card[]; newCards: Card[] }
   | { type: 'resumed'; wave: number }
   | { type: 'waveCleared'; wave: number }
+  | { type: 'paused' }
+  | { type: 'unpaused' }
   | { type: 'gameOver'; score: number; wave: number; ownedIds: string[] };
 
-export type GameStatus = 'idle' | 'waveIntro' | 'playing' | 'gameOver';
+export type GameStatus = 'idle' | 'waveIntro' | 'playing' | 'paused' | 'gameOver';
 
 export interface EngineSnapshot {
   status: GameStatus;

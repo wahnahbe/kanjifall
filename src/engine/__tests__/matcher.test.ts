@@ -166,3 +166,26 @@ describe('matchesReading (ceremony input)', () => {
     expect(matchesReading('', neko)).toBe(false);
   });
 });
+
+describe('recall synonyms (altKana)', () => {
+  const ao = { ...airborne(1, card('ao', ['あお']), 0.6), altKana: ['あおい'] };
+  const aoi = { ...airborne(2, card('aoi', ['あおい']), 0.2), altKana: ['あお'] };
+
+  it('accepts a same-gloss reading when nothing airborne owns it', () => {
+    expect(findExactMatches('あおい', [ao]).map((w) => w.instanceId)).toEqual([1]);
+  });
+
+  it("never lets a synonym outrank the word's own reading", () => {
+    expect(findExactMatches('あお', [ao, aoi]).map((w) => w.instanceId)).toEqual([1]);
+    expect(findExactMatches('あおい', [ao, aoi]).map((w) => w.instanceId)).toEqual([2]);
+  });
+
+  it('locks on while a synonym is being typed', () => {
+    const neko = airborne(3, card('neko', ['ねこ']), 0.1);
+    expect(findPrefixMatches('あおい', [ao, neko]).map((w) => w.instanceId)).toEqual([1]);
+  });
+
+  it('is ignored for words without synonyms', () => {
+    expect(findExactMatches('あおい', [airborne(4, card('ao', ['あお']), 0.5)])).toEqual([]);
+  });
+});

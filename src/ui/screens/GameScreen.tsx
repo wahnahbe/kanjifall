@@ -24,6 +24,10 @@ interface GameScreenProps {
   perfectWave?: number | null;
   onIntroduced: (cardId: string) => void;
   onIntroComplete: () => void;
+  /** Leave the pause (Escape does the same). */
+  onUnpause?: () => void;
+  /** End the run from the pause: it goes to the results like any other. */
+  onEndRun?: () => void;
   onRevenge: (pool: Card[]) => void;
   onPlayAgain: () => void;
   onTitle: () => void;
@@ -31,7 +35,7 @@ interface GameScreenProps {
 
 export function GameScreen({
   snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, perfectWave, onIntroduced, onIntroComplete,
-  onRevenge, onPlayAgain, onTitle,
+  onUnpause, onEndRun, onRevenge, onPlayAgain, onTitle,
 }: GameScreenProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   // Second-pass spec §3.3: the buffer kana and the HUD ramp scale with the
@@ -70,7 +74,7 @@ export function GameScreen({
   const runEndBeat = useRunEndBeat(snapshot.status === 'gameOver');
 
   return (
-    <div className="game-screen" ref={rootRef} data-testid="game-screen" data-run-end-beat={runEndBeat ? '' : undefined}>
+    <div className="game-screen" ref={rootRef} data-testid="game-screen" data-run-end-beat={runEndBeat ? '' : undefined} data-paused={snapshot.status === 'paused' ? '' : undefined}>
       <div className="pixi-host" ref={hostRef} />
       <Hud snapshot={snapshot} waveLabelHidden={snapshot.status === 'waveIntro'} lastWon={lastWon} perfectWave={perfectWave} />
       <ImeWarning />
@@ -86,6 +90,17 @@ export function GameScreen({
       )}
       {snapshot.status === 'waveIntro' && introPhase === 'beat' && (
         <WaveStart wave={snapshot.wave} onDone={onIntroComplete} />
+      )}
+      {snapshot.status === 'paused' && (
+        <div className="overlay pause" data-testid="pause" role="dialog" aria-label="Paused">
+          <h2>Paused</h2>
+          <p className="hint">Wave {snapshot.wave} · {snapshot.score} pts · the words wait where they were</p>
+          <div className="results-buttons">
+            <button className="primary" autoFocus data-testid="resume-button" onClick={onUnpause}>Resume</button>
+            <button data-testid="end-run-button" onClick={onEndRun}>End run</button>
+          </div>
+          <p className="hint">Esc or Enter to resume</p>
+        </div>
       )}
       {snapshot.status === 'gameOver' && !runEndBeat && (
         <ResultsScreen

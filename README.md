@@ -27,7 +27,8 @@ an example sentence, and you type it once before it ever falls:
 ## Features
 
 - **Two modes** — *Reading* (kanji falls, type its reading) and *Recall*
-  (English gloss falls, type the Japanese).
+  (English gloss falls, type the Japanese; where several words share a
+  gloss, such as 青 and 青い for "blue", any of them is accepted).
 - **Teach-first progression** — words are introduced in frequency-ordered
   tiers of 10 per JLPT level; a tier must be ~80% solid before the next
   unlocks, and a daily word goal paces how many new words each run may
@@ -95,7 +96,9 @@ e2e run, or a dev server launched from a Claude Code preview — and
 ### How to play
 
 Type `a–z` romaji — it converts to kana as you type. **Enter** submits,
-**Backspace** edits, **Esc** clears the buffer. Each word that reaches the
+**Backspace** edits, **Esc** clears the buffer; with nothing typed, **Esc**
+pauses (the run also pauses when the window loses focus, and the pause screen
+can end the run). Each word that reaches the
 floor costs a heart; three gone ends the run. During a ceremony, type the
 displayed reading once (or **Esc** to skip — a skipped word still counts as
 introduced).
