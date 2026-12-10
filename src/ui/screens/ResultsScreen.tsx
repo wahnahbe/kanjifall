@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { sfx } from '../../audio/sfx';
 import type { Card, EngineSnapshot } from '../../engine/types';
-import type { RevengePoolEntry } from '../../revengePool';
+import type { OwedRow } from '../../revengePool';
 import { formatClearTime, pickSlowestClears, type SlowestClear } from '../../slowestClears';
 import { TierSeal } from '../TierSeal';
 import { useSettings } from '../useSettings';
@@ -14,16 +14,19 @@ export const FORGOT_LABEL = 'forgot';
 
 interface ResultsScreenProps {
   snapshot: EngineSnapshot;
-  /** Every word dropped this sitting and not cleared since, newest first,
-   *  each with how many times it has fallen — App's session-wide pool
-   *  (src/revengePool.ts), NOT this run's `snapshot.missed`: a word dropped
+  /** Every word dropped this sitting IN THIS RUN'S MODE and not cleared in
+   *  it since, newest first, each with how many times it has fallen — the
+   *  run's mode's share of App's session-wide pool (src/revengePool.ts,
+   *  owedInMode), NOT this run's `snapshot.missed`: a word dropped
    *  two runs ago and still owed belongs on this results screen too, and
-   *  one cleared since (in any run) does not. The table and the Revenge
+   *  one cleared since (in any run of this mode) does not. A word owed only
+   *  in the other mode is not here: this screen's Revenge round could not
+   *  settle it. The table and the Revenge
    *  round both read it; a word that fell more than once is marked ×N so
    *  three drops of two words never read as three words. A word the player
    *  had and dropped says "forgot" (PRD R18): the word is the signal, at
    *  every effects level, and a row without it is a lesson. */
-  revengePool: readonly RevengePoolEntry[];
+  revengePool: readonly OwedRow[];
   /** Plain line naming the tier this run advanced, or null (tiered spec
    *  §5.4). The line is state and renders at every effects level. The
    *  celebration round it is the fanfare (juice-pass spec §6) and an ink seal

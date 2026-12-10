@@ -182,3 +182,134 @@ describe('App restores the revenge pool from the server when a fresh run begins'
     expect(within(rows[0]).queryByTestId('forgot')).toBeNull();
   });
 });
+
+/**
+ * A debt belongs to a mode, on the page as on the server: reading a word is
+ * not recalling it. The page keeps one pool for the sitting, each entry in
+ * the mode it was dropped in, and a results screen lists and replays only its
+ * own run's mode.
+ */
+describe('App keeps the revenge pool per mode', () => {
+  /** Like stubFetch, with a separate owed list for each mode. */
+  function stubFetchByMode(pool: Card[], owed: { reading: Owed[]; recall: Owed[] }) {
+    const fetchMock = vi.fn((url: string) => {
+      const u = String(url);
+      const json = (body: unknown) =>
+        Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) } as Response);
+      if (u.includes('/api/plan')) {
+        return json({ newCardIds: [], seenCards: pool.map((x) => ({ id: x.id, weight: 1 })), tiers: [], runBudget: 0 });
+      }
+      if (u.includes('/data/jlpt-')) return json({ listVersion: 'v1', level: 5, cards: pool });
+      if (u.includes('/api/stats/owed?mode=recall')) return json(owed.recall);
+      if (u.includes('/api/stats/owed?mode=reading')) return json(owed.reading);
+      return Promise.reject(new Error(`unhandled fetch in test: ${u}`));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+  /** From a results screen: back to the title and into a fresh run of `mode`. */
+  async function freshRun(mode: 'reading' | 'recall', startCalls: number): Promise<void> {
+    await userEvent.click(screen.getByRole('button', { name: /^title$/i }));
+    await userEvent.click(await screen.findByTestId('start-button'));
+    await userEvent.click(await screen.findByTestId(`mode-${mode}`));
+    await userEvent.click(await screen.findByTestId('begin-button'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(startCalls));
+    expect(options(startCalls - 1).mode).toBe(mode);
+  }
+  const rowTexts = () =>
+    within(screen.getByTestId('results')).queryAllByRole('row').map((r) => r.textContent);
+
+  it('a word dropped in reading is not shown or replayed in recall, and a recall kill does not settle it', async () => {
+    const a = card('a');
+    const b = card('b');
+    const c = card('c');
+    const pool = [a, b, c];
+    stubFetchByMode(pool, { reading: [], recall: [] });
+    mockSnapshot = snap({ status: 'playing' });
+    const { rerender } = render(<App />);
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+
+    // Reading run: a and b fall.
+    dropWord(0, a);
+    dropWord(0, b);
+    mockSnapshot = snap({ status: 'gameOver', missed: [a, b] });
+    rerender(<App />);
+    expect(screen.getByTestId('revenge-button')).toHaveTextContent('Revenge round (2)');
+
+    // Recall run: a is cleared there, c falls. The run is still on screen
+    // (the mocked snapshot stays at gameOver), so its results show at once.
+    mockSnapshot = snap({ status: 'gameOver', mode: 'recall', missed: [c] });
+    await freshRun('recall', 2);
+    clearWord(1, a);
+    dropWord(1, c);
+    await waitFor(() => expect(screen.getByTestId('revenge-button')).toHaveTextContent('Revenge round (1)'));
+    expect(rowTexts()).toEqual([expect.stringContaining('c')]);
+
+    // The revenge round is recall's: recall's one word, in recall.
+    await userEvent.click(screen.getByTestId('revenge-button'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(3));
+    expect(options(2).mode).toBe('recall');
+    expect(options(2).cards.map((x) => x.id)).toEqual(['c']);
+    // Its kill settles recall's debt and leaves reading's alone.
+    clearWord(2, c);
+    await waitFor(() => expect(screen.getByTestId('revenge-button')).toHaveTextContent('Revenge round (0)'));
+    expect(rowTexts()).toEqual([]);
+
+    // Back in reading, both words are still owed: the recall kill of a did
+    // not settle it, and the reading drops kept their order.
+    mockSnapshot = snap({ status: 'gameOver', mode: 'reading', missed: [] });
+    await freshRun('reading', 4);
+    await waitFor(() => expect(screen.getByTestId('revenge-button')).toHaveTextContent('Revenge round (2)'));
+    expect(rowTexts()).toEqual([expect.stringContaining('b'), expect.stringContaining('a')]);
+    await userEvent.click(screen.getByTestId('revenge-button'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(5));
+    expect(options(4).mode).toBe('reading');
+    expect(options(4).cards.map((x) => x.id)).toEqual(['b', 'a']);
+  });
+
+  it('the same word can be owed in both modes; each mode restores its own list, and "seen cleared" is per mode', async () => {
+    const a = card('a');
+    const b = card('b');
+    const pool = [a, b];
+    // The server owes a in recall (twice, forgotten) and, being a moment
+    // behind, still lists b as owed in both modes.
+    const fetchMock = stubFetchByMode(pool, {
+      reading: [{ cardId: 'b', drops: 1, forgot: false, lastDroppedAt: 100 }],
+      recall: [
+        { cardId: 'a', drops: 2, forgot: true, lastDroppedAt: 200 },
+        { cardId: 'b', drops: 1, forgot: false, lastDroppedAt: 100 },
+      ],
+    });
+    mockSnapshot = snap({ status: 'playing' });
+    const { rerender } = render(<App />);
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+
+    // Reading run: b (restored from the server) is cleared, a falls once.
+    clearWord(0, b);
+    dropWord(0, a);
+    mockSnapshot = snap({ status: 'gameOver', missed: [a] });
+    rerender(<App />);
+    expect(screen.getByTestId('revenge-button')).toHaveTextContent('Revenge round (1)');
+    expect(within(screen.getByTestId('results')).queryByTestId('drops')).toBeNull();
+
+    // Recall: a is restored there too, with recall's own count and mark, next
+    // to its reading entry; and b, cleared in reading only, is still owed.
+    mockSnapshot = snap({ status: 'gameOver', mode: 'recall', missed: [] });
+    await freshRun('recall', 2);
+    expect(fetchMock).toHaveBeenCalledWith('/api/stats/owed?mode=recall');
+    await waitFor(() => expect(screen.getByTestId('revenge-button')).toHaveTextContent('Revenge round (2)'));
+    const rows = within(screen.getByTestId('results')).getAllByRole('row');
+    expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining('a'), expect.stringContaining('b')]);
+    expect(within(rows[0]).getByTestId('drops')).toHaveTextContent('×2');
+    expect(within(rows[0]).getByTestId('forgot')).toBeInTheDocument();
+
+    // Reading again: the server still lists b, but this page saw it cleared
+    // in reading, so only a is owed, as the page counted it.
+    mockSnapshot = snap({ status: 'gameOver', mode: 'reading', missed: [] });
+    await freshRun('reading', 3);
+    await waitFor(() => expect(screen.getByTestId('revenge-button')).toHaveTextContent('Revenge round (1)'));
+    expect(rowTexts()).toEqual([expect.stringContaining('a')]);
+    expect(within(screen.getByTestId('results')).queryByTestId('drops')).toBeNull();
+    expect(within(screen.getByTestId('results')).queryByTestId('forgot')).toBeNull();
+  });
+});

@@ -1,11 +1,15 @@
-import type { Card, EnginePlan, GameEvent } from './engine/types';
+import type { Card, EnginePlan, GameEvent, GameMode } from './engine/types';
 
-/** A word still owed, and how many times it has fallen since it became owed
- *  (a comeback dropped again counts; a kill settles it and resets by
- *  removal). The results table marks `drops > 1`, so a word that fell twice
- *  is not mistaken for two words. */
+/** A word still owed in one mode, and how many times it has fallen there
+ *  since it became owed (a comeback dropped again counts; a kill in that mode
+ *  settles it and resets by removal). The results table marks `drops > 1`, so
+ *  a word that fell twice is not mistaken for two words. */
 export interface RevengePoolEntry {
   card: Card;
+  /** The mode the word was dropped in. Reading a word is not recalling it, and
+   *  the server keeps the two debts apart (server/owed.ts), so the page does
+   *  too: one card can be owed in both modes at once, as two entries. */
+  mode: GameMode;
   drops: number;
   /** One of those drops was a lapse: the word fell lit, so the player had it
    *  (lapse spec §5.3). The results table says "forgot" beside it (PRD R18,
@@ -16,48 +20,66 @@ export interface RevengePoolEntry {
   forgot: boolean;
 }
 
+/** What the results screen needs of an entry. It is handed one mode's
+ *  entries (owedInMode), so the mode itself is not its business. */
+export type OwedRow = Omit<RevengePoolEntry, 'mode'>;
+
 /**
  * The revenge pool: every word dropped during this sitting that has not been
  * cleared since, newest drop first. It lives in App for the whole page life
  * (across runs, replays and trips to the title; restoreRevengePool below
  * refills it from the server after a reload) and feeds the results
  * screen's Revenge round, so a word dropped in one run and not yet taken
- * back is still owed on the next results screen. A kill in ANY run — a
- * normal run, a revenge round, a lapse comeback relight — settles the debt;
- * the pool only ever offers what is still owed.
+ * back is still owed on the next results screen.
+ *
+ * A debt belongs to a mode. `mode` is the mode of the run the event came
+ * from: a miss adds or updates that mode's entry for the card, and a kill in
+ * ANY run of that mode — a normal run, a revenge round, a lapse comeback
+ * relight — settles that mode's entry and no other. The pool holds both
+ * modes' entries in one list; owedInMode below picks one mode's.
  */
 export function updateRevengePool(
   pool: readonly RevengePoolEntry[],
   event: GameEvent,
+  mode: GameMode,
 ): readonly RevengePoolEntry[] {
+  if (event.type !== 'wordMissed' && event.type !== 'wordKilled') return pool;
+  const { card } = event.word;
+  const owed = pool.find((e) => e.mode === mode && e.card.id === card.id);
   if (event.type === 'wordMissed') {
-    const { card } = event.word;
-    const owed = pool.find((e) => e.card.id === card.id);
     return [
-      { card, drops: (owed?.drops ?? 0) + 1, forgot: (owed?.forgot ?? false) || event.lapse },
-      ...pool.filter((e) => e.card.id !== card.id),
+      { card, mode, drops: (owed?.drops ?? 0) + 1, forgot: (owed?.forgot ?? false) || event.lapse },
+      ...pool.filter((e) => e !== owed),
     ];
   }
-  if (event.type === 'wordKilled') {
-    const { id } = event.word.card;
-    return pool.some((e) => e.card.id === id) ? pool.filter((e) => e.card.id !== id) : pool;
-  }
-  return pool;
+  return owed === undefined ? pool : pool.filter((e) => e !== owed);
+}
+
+/** One mode's entries, in the pool's order (newest drop first): what a
+ *  results screen in that mode lists and its Revenge round replays. */
+export function owedInMode(
+  pool: readonly RevengePoolEntry[],
+  mode: GameMode,
+): readonly RevengePoolEntry[] {
+  return pool.filter((e) => e.mode === mode);
 }
 
 /**
  * Puts back what a page reload emptied: the words the server still holds as
- * owed (GET /api/stats/owed, newest drop first) join the pool behind what the
- * page already has. The page's own entries are fresher than the server's
- * answer — a run's last events may still be on their way there — so a card
- * already in the pool is left exactly as it is, and the restored ones follow
- * in the server's order: they were all dropped before this page saw anything.
+ * owed in `mode` (GET /api/stats/owed?mode=, newest drop first) join the pool
+ * behind what the page already has, as entries of that mode. The page's own
+ * entries are fresher than the server's answer — a run's last events may
+ * still be on their way there — so a card the pool already holds in this
+ * mode is left exactly as it is, and the restored ones follow in the
+ * server's order: they were all dropped before this page saw anything. The
+ * other mode's entries are neither read nor changed: a card owed there can
+ * be restored here as well.
  *
  * An owed id is resolved against `cards`, the pool the run is about to play;
  * one that is not in it is skipped, and comes back with a run of its own
  * pool. `skip` names the ids that must not come back at all: the caller
- * passes the cards this page has seen cleared (the server may not have heard
- * yet) and the ones the run's plan parks as new (unlockForRevenge keeps those
+ * passes the cards this page has seen cleared in this mode (the server may
+ * not have heard yet) and the ones the run's plan parks as new (unlockForRevenge keeps those
  * out of a revenge round, so they would be owed and never fall).
  */
 export function restoreRevengePool(
@@ -65,21 +87,23 @@ export function restoreRevengePool(
   owed: readonly { cardId: string; drops: number; forgot: boolean }[],
   cards: readonly Card[],
   skip: ReadonlySet<string>,
+  mode: GameMode,
 ): readonly RevengePoolEntry[] {
-  const held = new Set(pool.map((e) => e.card.id));
+  const held = new Set(owedInMode(pool, mode).map((e) => e.card.id));
   const byId = new Map(cards.map((c) => [c.id, c]));
   const restored: RevengePoolEntry[] = [];
   for (const { cardId, drops, forgot } of owed) {
     const card = byId.get(cardId);
     if (card === undefined || held.has(cardId) || skip.has(cardId)) continue;
     held.add(cardId);
-    restored.push({ card, drops, forgot });
+    restored.push({ card, mode, drops, forgot });
   }
   return restored.length === 0 ? pool : [...pool, ...restored];
 }
 
 /**
- * A revenge round's plan is the LAST run's replay plan, but the pool can
+ * A revenge round's plan is the LAST run's replay plan, but the pool (here
+ * the cards owed in that run's mode: owedInMode) can
  * hold cards from earlier runs that plan never listed — and a card in
  * neither list is locked and never spawns (tiered-vocab spec §5.3). Add
  * those as ordinary seen cards (weight 1, owned per the previous run's
