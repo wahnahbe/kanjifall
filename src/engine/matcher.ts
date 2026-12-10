@@ -1,5 +1,5 @@
 import { toHiragana, toKatakana, toRomaji } from 'wanakana';
-import type { AirborneWord, Card } from './types';
+import type { AirborneWord, Card, KanjiAnswer } from './types';
 
 /**
  * Canonical comparison form for readings. The katakana round-trip makes
@@ -158,6 +158,60 @@ export function findPrefixMatches(
 export function selectTarget(matches: readonly AirborneWord[]): AirborneWord | null {
   if (matches.length === 0) return null;
   return matches.reduce((lowest, w) => (w.y > lowest.y ? w : lowest));
+}
+
+/** A card as a kanji-mode answer: its readings in comparison form, worked out
+ *  once (the engine keeps them per kanji). */
+export function kanjiAnswer(card: Card): KanjiAnswer {
+  return {
+    card,
+    exact: card.kana.map(canonical),
+    forms: [...new Set(card.kana.flatMap(readingForms))],
+  };
+}
+
+/**
+ * Kanji mode's kill rule. A falling kanji is cleared by the reading of any of
+ * its `answers`, and ONE typed word clears ONE kanji:
+ *
+ * - With several airborne kanji the word could clear (学校 typed while 学 and
+ *   校 both fall, or two 学), the one closest to the floor goes, as with
+ *   homophones everywhere else (selectTarget). The other stays, and takes an
+ *   answer of its own; the same word again is allowed. Clearing both at once
+ *   would make one Enter two kills, and score, combo, accuracy and the
+ *   recorded attempts all count one answer as one kill.
+ * - Exact readings outrank naive-typing variants across the whole field, as
+ *   in findExactMatches: a variant never takes the kill from a kanji whose
+ *   word was typed exactly.
+ * - The answer is the first of that kanji's `answers` the typed reading
+ *   matches. They are ordered by the engine (the card the kanji was drawn
+ *   from, then the other met cards, then the rest), so of two words with one
+ *   reading the player is shown the one they have met.
+ */
+export function findKanjiKill(
+  kanaBuffer: string,
+  words: readonly AirborneWord[],
+): { word: AirborneWord; answer: Card } | null {
+  const target = canonical(kanaBuffer);
+  if (target.length === 0) return null;
+  for (const tier of ['exact', 'forms'] as const) {
+    const hit = (a: KanjiAnswer): boolean => a[tier].includes(target);
+    const word = selectTarget(words.filter((w) => (w.answers ?? []).some(hit)));
+    if (word !== null) return { word, answer: word.answers!.find(hit)!.card };
+  }
+  return null;
+}
+
+/** Kanji mode's "you are typing toward this" highlight: every airborne kanji
+ *  with an answer whose reading starts with what is typed so far. */
+export function findKanjiPrefixMatches(
+  kanaBuffer: string,
+  words: readonly AirborneWord[],
+): AirborneWord[] {
+  const prefix = canonical(convertedPrefix(kanaBuffer));
+  if (prefix.length === 0) return [];
+  return words.filter((w) =>
+    (w.answers ?? []).some((a) => a.forms.some((form) => form.startsWith(prefix))));
 }
 
 /**

@@ -21,7 +21,7 @@ export function planRoutes(handle: DbHandle): Hono {
     if (modeParam !== undefined && modeParam.length > 0 && !mode.success) {
       return c.json({ error: `unknown mode: ${modeParam}` }, 400);
     }
-    return c.json(computeRunPlan(handle, pool, Date.now(), mode.success ? mode.data : undefined));
+    return c.json(computeRunPlan(handle, pool, Date.now(), mode.data));
   });
 
   return app;

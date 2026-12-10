@@ -68,7 +68,10 @@ export class RunRecorder {
   onEvent(event: GameEvent, view: EventView): void {
     switch (event.type) {
       case 'wordKilled':
-        this.attempts.push(this.attemptRow(event.word, 'kill', event.msToKill, false, view));
+        // Kanji mode: the clear belongs to the card whose reading was typed
+        // (event.answer), which is the word the player produced. A landing
+        // (below) goes to the met card the kanji was drawn from.
+        this.attempts.push(this.attemptRow(event.word, 'kill', event.msToKill, false, view, event.answer));
         return;
       case 'wordMissed':
         this.attempts.push(this.attemptRow(event.word, 'miss', null, event.lapse, view));
@@ -99,9 +102,10 @@ export class RunRecorder {
     msToKill: number | null,
     lapse: boolean,
     view: EventView,
+    answer?: Card,
   ): AttemptEvent {
     return {
-      cardId: word.card.id,
+      cardId: (answer ?? word.card).id,
       mode: this.ctx.mode,
       outcome,
       msToFirstKey: word.firstKeyAt === null ? null : Math.round(word.firstKeyAt - word.spawnedAt),

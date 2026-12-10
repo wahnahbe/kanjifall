@@ -6,6 +6,9 @@ import type { Card, GameEvent } from './engine/types';
 export interface SlowestClear {
   card: Card;
   ms: number;
+  /** Kanji mode only: the kanji that was cleared. The entry is then that
+   *  kanji's, and `card` is the word typed for it on its slowest clear. */
+  kanji?: string;
 }
 
 /** What the reducer carries through a run: the clears so far, and the
@@ -59,6 +62,9 @@ export const SLOW_CLEARS_SHOWN = 3;
  *   reading, then the right one is exactly the half-known word this list is
  *   for, and restarting the clock there would hide it.
  *
+ * In kanji mode the thing cleared is a kanji, so there is one entry per
+ * kanji, and it keeps the word typed on its slowest clear.
+ *
  * `nowMs` is the engine clock at the event (App passes the snapshot's
  * `timeMs`). That clock only runs while the run is playing, so a pause or a
  * wave's introduction adds nothing to any word. A kill does not read it: its
@@ -76,19 +82,29 @@ export function updateSlowestClears(
     return nowMs === log.freeAtMs ? log : { clears: log.clears, freeAtMs: nowMs };
   }
   if (event.type !== 'wordKilled') return log;
-  const { card, spawnedAt } = event.word;
+  const { spawnedAt } = event.word;
+  const card = event.answer ?? event.word.card;
+  const kanji = event.word.kanji?.char;
+  const entry: SlowestClear = kanji === undefined ? { card, ms: 0 } : { card, ms: 0, kanji };
   const killedAt = spawnedAt + event.msToKill;
   const ms = Math.max(0, killedAt - Math.max(spawnedAt, log.freeAtMs));
-  const known = log.clears.find((c) => c.card.id === card.id);
+  const known = log.clears.find((c) => slowClearKey(c) === slowClearKey(entry));
   let clears = log.clears;
-  if (known === undefined) clears = [...clears, { card, ms }];
-  else if (ms > known.ms) clears = clears.map((c) => (c === known ? { card, ms } : c));
+  if (known === undefined) clears = [...clears, { ...entry, ms }];
+  else if (ms > known.ms) clears = clears.map((c) => (c === known ? { ...entry, ms } : c));
   return { clears, freeAtMs: killedAt };
+}
+
+/** What an entry is one of: a card, or in kanji mode a kanji. A kanji is
+ *  never a card id, so the two kinds of key cannot meet. */
+export function slowClearKey(clear: { card: Card; kanji?: string }): string {
+  return clear.kanji ?? clear.card.id;
 }
 
 /**
  * What the results screen lists: the slowest clears at or over the floor,
- * slowest first, at most SLOW_CLEARS_SHOWN. Cards in `excludeIds` are left
+ * slowest first, at most SLOW_CLEARS_SHOWN. Entries whose key (slowClearKey)
+ * is in `excludeIds` are left
  * out (the words still owed, which the missed table already shows). Clears
  * that took the same time keep the order they were first cleared in.
  */
@@ -97,7 +113,7 @@ export function pickSlowestClears(
   excludeIds: ReadonlySet<string> = new Set(),
 ): SlowestClear[] {
   return clears
-    .filter((c) => c.ms >= SLOW_CLEAR_FLOOR_MS && !excludeIds.has(c.card.id))
+    .filter((c) => c.ms >= SLOW_CLEAR_FLOOR_MS && !excludeIds.has(slowClearKey(c)))
     .sort((a, b) => b.ms - a.ms)
     .slice(0, SLOW_CLEARS_SHOWN);
 }

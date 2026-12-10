@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isListPool, POOL_LABELS, type PlayablePool, type PoolId } from '../../data/loader';
+import { isListPool, loadPool, POOL_LABELS, type PlayablePool, type PoolId } from '../../data/loader';
 import { fetchLists } from '../../data/listsClient';
 import { fetchRunPlan } from '../../data/planClient';
 import { updateSettings } from '../../data/settings';
@@ -7,6 +7,7 @@ import { visualParams } from '../../design/visualParams';
 import type { GameMode } from '../../engine/types';
 import { listVoiceLine } from '../../listVoiceLine';
 import { listeningBlock } from '../../listeningMode';
+import { kanjiAvailability, type KanjiAvailability } from '../../kanjiMode';
 import type { ListSummary, TierProgress } from '../../shared/api';
 import { useSettings } from '../useSettings';
 import { TitleGhosts } from './TitleGhosts';
@@ -28,6 +29,7 @@ const MODES: { id: GameMode; label: string; blurb: string }[] = [
   { id: 'reading', label: 'Reading', blurb: 'Kanji falls — type its reading' },
   { id: 'recall', label: 'Recall', blurb: 'English falls — type the Japanese' },
   { id: 'listening', label: 'Listening', blurb: 'A word is said — type what you hear' },
+  { id: 'kanji', label: 'Kanji', blurb: 'One kanji falls — type a word that uses it' },
 ];
 const POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed'];
 
@@ -53,12 +55,29 @@ export function SetupScreen(
   // gate, so the preview must track mode too, not just pool). Begin
   // re-fetches the authoritative plan; server-down simply shows nothing.
   const [tiers, setTiers] = useState<readonly TierProgress[] | null>(null);
+  // Kanji mode only: whether this pool can be played in it yet, and the
+  // sentence that says so (src/kanjiMode.ts). 'checking' until the pool's
+  // words and the plan have both answered; null when the mode is another, or
+  // the words could not be loaded (Begin then reports that itself).
+  const [kanji, setKanji] = useState<KanjiAvailability | 'checking' | null>(null);
   useEffect(() => {
     let cancelled = false;
     setTiers(null);
-    void fetchRunPlan(pool, mode).then((fetched) => {
+    setKanji(mode === 'kanji' ? 'checking' : null);
+    const plan = fetchRunPlan(pool, mode);
+    void plan.then((fetched) => {
       if (!cancelled) setTiers(fetched?.tiers ?? null);
     });
+    if (mode === 'kanji') {
+      void Promise.all([loadPool(pool), plan]).then(
+        ([{ cards }, fetched]) => {
+          if (!cancelled) setKanji(kanjiAvailability(cards, fetched));
+        },
+        () => {
+          if (!cancelled) setKanji(null);
+        },
+      );
+    }
     return () => {
       cancelled = true;
     };
@@ -166,13 +185,20 @@ export function SetupScreen(
           <button data-testid="listening-enable" onClick={() => updateSettings(blocked.fix)}>Turn it on</button>
         </p>
       )}
+      {/* State, shown at every effects level: what kanji mode will draw
+          from, or why it cannot be played here yet. */}
+      {kanji !== null && (
+        <p className="hint" data-testid="kanji-availability">
+          {kanji === 'checking' ? 'Checking which words you have met…' : kanji.line}
+        </p>
+      )}
       {error !== null && (
         <p className="load-error" data-testid="load-error">{error}</p>
       )}
       </div>
       <div className="title-floor" style={{ backgroundImage: `url("${titleFloorUrl()}")` }} aria-hidden="true" />
       <div className="machine-band title-band">
-        <button className="primary" data-testid="begin-button" disabled={loading || blocked !== null} onClick={() => onBegin(mode, pool)}>
+        <button className="primary" data-testid="begin-button" disabled={loading || blocked !== null || kanji === 'checking' || kanji?.available === false} onClick={() => onBegin(mode, pool)}>
           {loading ? 'Loading words…' : 'Begin'}
         </button>
         <button onClick={onBack}>Back</button>

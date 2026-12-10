@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AirborneWord, Card } from '../types';
 import {
-  findExactMatches, findPrefixMatches, matchesReading, normalizeReading, selectTarget,
+  findExactMatches, findKanjiKill, findKanjiPrefixMatches, findPrefixMatches, kanjiAnswer, matchesReading,
+  normalizeReading, selectTarget,
 } from '../matcher';
 
 const card = (id: string, readings: string[], kanji: string | null = '字'): Card => ({
@@ -187,5 +188,87 @@ describe('recall synonyms (altKana)', () => {
 
   it('is ignored for words without synonyms', () => {
     expect(findExactMatches('あおい', [airborne(4, card('ao', ['あお']), 0.5)])).toEqual([]);
+  });
+});
+
+describe('kanji mode: findKanjiKill and findKanjiPrefixMatches', () => {
+  const gakkou = card('gakkou', ['がっこう'], '学校');
+  const gakusei = card('gakusei', ['がくせい'], '学生');
+  const koukou = card('koukou', ['こうこう'], '高校');
+  /** A falling kanji: drawn from `source`, cleared by `answers` (source first). */
+  const kanji = (id: number, char: string, y: number, source: Card, ...others: Card[]): AirborneWord => ({
+    ...airborne(id, source, y), kanji: { char, meaning: null }, answers: [source, ...others].map(kanjiAnswer),
+  });
+
+  it('clears a kanji with the reading of any of its answers and names the card typed', () => {
+    const gaku = kanji(1, '学', 0.3, gakkou, gakusei);
+    expect(findKanjiKill('がっこう', [gaku])).toEqual({ word: gaku, answer: gakkou });
+    expect(findKanjiKill('がくせい', [gaku])).toEqual({ word: gaku, answer: gakusei });
+  });
+
+  it('does not clear a kanji with a word that lacks it, or with nothing', () => {
+    const gaku = kanji(1, '学', 0.3, gakkou, gakusei);
+    expect(findKanjiKill('こうこう', [gaku])).toBeNull();
+    expect(findKanjiKill('', [gaku])).toBeNull();
+    expect(findKanjiKill('がっこ', [gaku])).toBeNull(); // a prefix is not an answer
+  });
+
+  it('two airborne kanji of the one typed word: only the lowest is cleared', () => {
+    const gaku = kanji(1, '学', 0.3, gakkou, gakusei);
+    const kou = kanji(2, '校', 0.7, gakkou, koukou);
+    expect(findKanjiKill('がっこう', [gaku, kou])?.word).toBe(kou);
+    expect(findKanjiKill('がっこう', [kou, gaku])?.word).toBe(kou); // whatever the spawn order
+    // A word only one of them is in clears that one, lower or not.
+    expect(findKanjiKill('がくせい', [gaku, kou])?.word).toBe(gaku);
+  });
+
+  it('the same kanji twice in the air: the lowest, and a tie goes to the first spawned', () => {
+    const high = kanji(1, '学', 0.2, gakkou);
+    const low = kanji(2, '学', 0.6, gakusei, gakkou);
+    expect(findKanjiKill('がっこう', [high, low])?.word).toBe(low);
+    const tied = kanji(3, '学', 0.6, gakkou);
+    expect(findKanjiKill('がっこう', [low, tied])?.word).toBe(low);
+  });
+
+  it('an exact reading beats a naive-typing variant anywhere on the field', () => {
+    // きんえん is 禁煙 exactly and 近年 (きんねん) only by the geminate-n variant.
+    const kinen = card('kinen', ['きんえん'], '禁煙');
+    const kinnen = card('kinnen', ['きんねん'], '近年');
+    const en = kanji(1, '煙', 0.2, kinen);
+    const nen = kanji(2, '年', 0.8, kinnen);
+    expect(findKanjiKill('きんえん', [en, nen])).toEqual({ word: en, answer: kinen });
+    // With no exact owner in the air the variant is accepted.
+    expect(findKanjiKill('きんえん', [nen])).toEqual({ word: nen, answer: kinnen });
+  });
+
+  it('of two answers with one reading, the earlier in the kanji’s list is the answer', () => {
+    const au = card('au', ['あう'], '会う');
+    const deau = card('au2', ['あう'], '出会う');
+    expect(findKanjiKill('あう', [kanji(1, '会', 0.3, deau, au)])?.answer).toBe(deau);
+    expect(findKanjiKill('あう', [kanji(1, '会', 0.3, au, deau)])?.answer).toBe(au);
+  });
+
+  it('accepts the same script and long-vowel leniency as the other modes', () => {
+    const koohii = card('koohii', ['コーヒー'], '珈琲');
+    const word = kanji(1, '珈', 0.3, koohii);
+    expect(findKanjiKill('こーひー', [word])?.answer).toBe(koohii);
+    expect(findKanjiKill('こおひい', [word])?.answer).toBe(koohii);
+  });
+
+  it('prefix-locks every kanji with an answer the typed start could become', () => {
+    const gaku = kanji(1, '学', 0.3, gakkou, gakusei);
+    const kou = kanji(2, '校', 0.7, gakkou, koukou);
+    expect(findKanjiPrefixMatches('が', [gaku, kou]).map((w) => w.instanceId)).toEqual([1, 2]);
+    expect(findKanjiPrefixMatches('がく', [gaku, kou]).map((w) => w.instanceId)).toEqual([1]);
+    expect(findKanjiPrefixMatches('こう', [gaku, kou]).map((w) => w.instanceId)).toEqual([2]);
+    expect(findKanjiPrefixMatches('がっk', [gaku, kou]).map((w) => w.instanceId)).toEqual([1, 2]); // trailing romaji ignored
+    expect(findKanjiPrefixMatches('', [gaku, kou])).toEqual([]);
+    expect(findKanjiPrefixMatches('ね', [gaku, kou])).toEqual([]);
+  });
+
+  it('a word of another mode, with no answers, is never matched', () => {
+    const plain = airborne(1, gakkou, 0.5);
+    expect(findKanjiKill('がっこう', [plain])).toBeNull();
+    expect(findKanjiPrefixMatches('が', [plain])).toEqual([]);
   });
 });

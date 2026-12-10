@@ -10,6 +10,9 @@ const FIELD_TEXT: Record<GameMode, (card: Card) => string> = {
   reading: (card) => card.kanji ?? card.kana[0],
   recall: (card) => card.gloss,
   listening: () => LISTENING_MARK,
+  // Kanji mode draws one kanji of the word (the sprite and the stage take it
+  // from the airborne word); this is only what a word without one would show.
+  kanji: (card) => card.kanji ?? card.kana[0],
 };
 
 /** The text a word shows on the field while it falls: its kanji in reading

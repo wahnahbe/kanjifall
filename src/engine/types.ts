@@ -19,7 +19,25 @@ export interface Card {
 
 /** `listening`: the word is heard, not read. A marker falls, the word's clip
  *  is said, and the answer is the word's kana, as in reading mode. */
-export type GameMode = 'reading' | 'recall' | 'listening';
+export type GameMode = 'reading' | 'recall' | 'listening' | 'kanji';
+
+/** One kanji of a word, with the data's short meaning for it (null when the
+ *  card carries none, as imported cards do). */
+export interface KanjiPart {
+  char: string;
+  meaning: string | null;
+}
+
+/** Kanji mode: a card whose reading clears a falling kanji, with its readings
+ *  already in the matcher's comparison forms (matcher.kanjiAnswer), so a key
+ *  press does not convert every word of a common kanji again. */
+export interface KanjiAnswer {
+  card: Card;
+  /** The canonical form of each reading. */
+  exact: readonly string[];
+  /** Every accepted form of each reading, naive-typing variants included. */
+  forms: readonly string[];
+}
 
 /** A reviewable card and its draw weight, computed by the server (§3.4).
  *  Weights are relative odds; the engine never interprets their scale. */
@@ -65,13 +83,25 @@ export interface AirborneWord {
    *  sees, so any of them is a right answer; the card's own readings still
    *  win when both are airborne (matcher.findExactMatches). */
   altKana?: readonly string[];
+  /** Kanji mode only: the one kanji this word shows as it falls. `card` is
+   *  then the seen card it was drawn from, which is not shown unless the
+   *  kanji lands. */
+  kanji?: KanjiPart;
+  /** Kanji mode only: every card whose reading clears this kanji, `card`
+   *  first, then the other cards the player has met, then the rest. */
+  answers?: readonly KanjiAnswer[];
 }
 
 export type GameEvent =
   | { type: 'wordSpawned'; word: AirborneWord }
   /** `points` is everything the kill scored; `speedBonus` is the part of it
    *  earned by clearing the word high on the field (scoring.scoreKill). */
-  | { type: 'wordKilled'; word: AirborneWord; msToKill: number; points: number; speedBonus: number; combo: number; relit: boolean }
+  | {
+    type: 'wordKilled'; word: AirborneWord; msToKill: number; points: number; speedBonus: number; combo: number; relit: boolean;
+    /** Kanji mode only: the card whose reading was typed. It contains the
+     *  kanji that fell and need not be `word.card`. */
+    answer?: Card;
+  }
   | { type: 'wordMissed'; word: AirborneWord; lapse: boolean; light: LightState }
   | { type: 'wrongSubmit'; submittedKana: string }
   | { type: 'bufferChanged'; kana: string; romaji: string; lockedIds: number[] }

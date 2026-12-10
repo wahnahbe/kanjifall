@@ -8,7 +8,7 @@ import { cardSchema } from '../data/schema';
  */
 export const DATABASE_ID_HEADER = 'X-Kotoba-Db';
 
-export const gameModeSchema = z.union([z.literal('reading'), z.literal('recall'), z.literal('listening')]);
+export const gameModeSchema = z.union([z.literal('reading'), z.literal('recall'), z.literal('listening'), z.literal('kanji')]);
 export type GameMode = z.infer<typeof gameModeSchema>;
 
 /** A starting pace as its wave offset: 0 is the normal pace. */

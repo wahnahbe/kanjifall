@@ -3,7 +3,7 @@ import { sfx } from '../../audio/sfx';
 import { dailyResultLine, type DailyResult } from '../../daily';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import type { OwedRow } from '../../revengePool';
-import { formatClearTime, pickSlowestClears, type SlowestClear } from '../../slowestClears';
+import { formatClearTime, pickSlowestClears, slowClearKey, type SlowestClear } from '../../slowestClears';
 import { TierSeal } from '../TierSeal';
 import { useSettings } from '../useSettings';
 
@@ -67,7 +67,11 @@ export function ResultsScreen({
   const missed = revengePool;
   // A word still owed is in the table above already, and a miss says more
   // about it than a slow clear does.
-  const slowest = pickSlowestClears(slowestClears, new Set(missed.map((e) => e.card.id)));
+  const slowest = pickSlowestClears(slowestClears, new Set(missed.map(slowClearKey)));
+  // Kanji mode's rows are kanji: each leads with the kanji itself, and the
+  // word after it is one that clears it (the word it was dropped from, or
+  // the word that was typed). The other modes' tables are unchanged.
+  const kanjiRows = snapshot.mode === 'kanji';
   // Accuracy stays this run's own numbers: the pool spans runs.
   const attempts = snapshot.kills + snapshot.missed.length + snapshot.wrongSubmits;
   const accuracy = attempts === 0 ? 0 : Math.round((snapshot.kills / attempts) * 100);
@@ -126,8 +130,9 @@ export function ResultsScreen({
       {missed.length > 0 && (
         <table className="missed">
           <tbody>
-            {missed.map(({ card, drops, forgot }) => (
-              <tr key={card.id}>
+            {missed.map(({ card, drops, forgot, kanji }) => (
+              <tr key={slowClearKey({ card, kanji })}>
+                {kanjiRows && <td className="row-kanji" data-testid="missed-kanji" lang="ja">{kanji}</td>}
                 <td>{card.kanji ?? '—'}</td>
                 <td>{card.kana[0]}</td>
                 <td>{card.gloss}</td>
@@ -146,8 +151,9 @@ export function ResultsScreen({
         <table className="slowest" data-testid="slowest-clears">
           <caption>Slowest clears</caption>
           <tbody>
-            {slowest.map(({ card, ms }) => (
-              <tr key={card.id} data-testid="slowest-clear">
+            {slowest.map(({ card, ms, kanji }) => (
+              <tr key={slowClearKey({ card, kanji })} data-testid="slowest-clear">
+                {kanjiRows && <td className="row-kanji" data-testid="slowest-kanji" lang="ja">{kanji}</td>}
                 <td>{card.kanji ?? card.kana[0]}</td>
                 <td>{card.kana[0]}</td>
                 <td>{card.gloss}</td>

@@ -196,8 +196,15 @@ export function computeRunPlan(
   handle: DbHandle,
   pool: string,
   nowMs: number,
-  mode?: Mode,
+  mode?: Mode | 'kanji',
 ): RunPlan {
+  // Kanji mode drops kanji out of words already met and introduces nothing:
+  // no new cards and no budget, whatever the day's goal has left. The seen
+  // list and the tiers are the pooled view's, since no card is out of its
+  // reach by being kana-only (it simply has no kanji to drop).
+  if (mode === 'kanji') {
+    return { ...computeRunPlan(handle, pool, nowMs), newCardIds: [], runBudget: 0 };
+  }
   if (LIST_POOL_RE.test(pool)) {
     return computeListRunPlan(handle, Number(pool.slice('list:'.length)), nowMs, mode);
   }
