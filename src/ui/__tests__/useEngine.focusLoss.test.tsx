@@ -25,7 +25,7 @@ function setHidden(hidden: boolean) {
 
 async function startRun() {
   const hook = renderHook(() => useEngine());
-  (hook.result.current.hostRef as { current: HTMLDivElement | null }).current = document.createElement('div');
+  act(() => { hook.result.current.hostRef(document.createElement('div')); });
   act(() => {
     hook.result.current.start({ mode: 'reading', cards, seed: 1, plan: SEEN, introduceWords: false });
   });

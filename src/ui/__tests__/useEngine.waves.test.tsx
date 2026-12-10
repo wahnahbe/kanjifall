@@ -42,7 +42,7 @@ describe('useEngine wave transitions (the wave-2 intro seam)', () => {
   it('publishes waveIntro with introCards at wave 1 AND wave 2', async () => {
     const host = document.createElement('div');
     const { result } = renderHook(() => useEngine());
-    (result.current.hostRef as { current: HTMLDivElement | null }).current = host;
+    act(() => { result.current.hostRef(host); });
 
     act(() => {
       result.current.start({ mode: 'reading', cards, seed: 1, config: FAST, plan: PLAN });
