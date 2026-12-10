@@ -59,6 +59,7 @@ export class RunRecorder {
       pool: ctx.pool,
       appVersion: __APP_VERSION__,
       listVersion: ctx.listVersion,
+      paceWaveOffset: ctx.paceWaveOffset ?? 0,
     };
     this.pipeline = this.pipeline.then(() => this.sendCreateRun(payload));
   }

@@ -75,6 +75,15 @@ describe('TitleScreen (second-pass spec §5.1)', () => {
     expect(block![1].match(/brightness\(/g)?.length).toBeLessThanOrEqual(4);
   });
 
+  it('caps the sign word by the window width, so the sign fits a phone', () => {
+    const css = readFileSync(join(process.cwd(), 'src/index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = /(?:^|\})\s*\.title-word\s*\{([^}]*)\}/m.exec(css);
+    expect(rule).not.toBeNull();
+    // A fixed size made the sign 488px wide: wider than a 412px phone, its
+    // left edge cut off. The desktop size stays as the cap's other arm.
+    expect(rule![1]).toMatch(/font-size:\s*min\(calc\(var\(--text-3xl\) \* 1\.3\),\s*[\d.]+vw\)/);
+  });
+
   it('at effects off: no ghosts, no flicker, every control still present (Review Focus 5)', () => {
     updateSettings({ effects: 'off' });
     renderTitle();

@@ -1,0 +1,1 @@
+ALTER TABLE `runs` ADD `pace_wave_offset` integer DEFAULT 0 NOT NULL;

@@ -116,8 +116,25 @@ describe('RunRecorder construction (rule 1)', () => {
       pool: 'n5',
       appVersion: __APP_VERSION__,
       listVersion: 'v1',
+      paceWaveOffset: 0, // ctx names no pace: the normal one
     });
     expect(pushOutboxMock).not.toHaveBeenCalled();
+  });
+
+  it('the createRun payload carries the run\'s starting pace, sent or queued', async () => {
+    fetchMock.mockResolvedValueOnce(ok());
+    new RunRecorder({ ...ctx, paceWaveOffset: 8 });
+    await flush();
+    const sent = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    expect(sent.paceWaveOffset).toBe(8);
+
+    fetchMock.mockResolvedValueOnce(fail(500));
+    new RunRecorder({ ...ctx, paceWaveOffset: 4 });
+    await flush();
+    expect(pushOutboxMock).toHaveBeenCalledTimes(1);
+    const [entry] = pushOutboxMock.mock.calls[0] as [{ kind: string; payload: { paceWaveOffset: number } }];
+    expect(entry.kind).toBe('createRun');
+    expect(entry.payload.paceWaveOffset).toBe(4);
   });
 
   it('is constructible synchronously (no throw) and, on createRun failure, pushes it to the outbox', async () => {
@@ -132,7 +149,7 @@ describe('RunRecorder construction (rule 1)', () => {
       runId: 'run-1',
       payload: {
         id: 'run-1', startedAt: NOW, mode: 'reading', pool: 'n5',
-        appVersion: __APP_VERSION__, listVersion: 'v1',
+        appVersion: __APP_VERSION__, listVersion: 'v1', paceWaveOffset: 0,
       },
       databaseId: null, // the bare 500 named no database and the page has heard from none
     });

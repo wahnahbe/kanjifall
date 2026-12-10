@@ -28,6 +28,12 @@ export const runs = sqliteTable('runs', {
   accuracy: real('accuracy'),
   appVersion: text('app_version').notNull(),
   listVersion: text('list_version').notNull(),
+  /** The starting pace the run was played at, as its wave offset
+   *  (START_PACE_WAVE_OFFSET: 0 normal, 4 fast, 8 faster). A faster start
+   *  scores more per kill, so a personal best is kept per pace
+   *  (GET /api/runs/best). Recorded since 2026-12-09; older rows are 0,
+   *  which is true: the setting did not exist before. */
+  paceWaveOffset: integer('pace_wave_offset').notNull().default(0),
 });
 
 export const attempts = sqliteTable('attempts', {

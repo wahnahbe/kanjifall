@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { sfx } from '../../audio/sfx';
 import type { Card, EngineSnapshot } from '../../engine/types';
-import type { RevengePoolEntry } from '../../revengePool';
+import type { OwedRow } from '../../revengePool';
 import { formatClearTime, pickSlowestClears, type SlowestClear } from '../../slowestClears';
 import { TierSeal } from '../TierSeal';
 import { useSettings } from '../useSettings';
@@ -14,16 +14,19 @@ export const FORGOT_LABEL = 'forgot';
 
 interface ResultsScreenProps {
   snapshot: EngineSnapshot;
-  /** Every word dropped this sitting and not cleared since, newest first,
-   *  each with how many times it has fallen — App's session-wide pool
-   *  (src/revengePool.ts), NOT this run's `snapshot.missed`: a word dropped
+  /** Every word dropped this sitting IN THIS RUN'S MODE and not cleared in
+   *  it since, newest first, each with how many times it has fallen — the
+   *  run's mode's share of App's session-wide pool (src/revengePool.ts,
+   *  owedInMode), NOT this run's `snapshot.missed`: a word dropped
    *  two runs ago and still owed belongs on this results screen too, and
-   *  one cleared since (in any run) does not. The table and the Revenge
+   *  one cleared since (in any run of this mode) does not. A word owed only
+   *  in the other mode is not here: this screen's Revenge round could not
+   *  settle it. The table and the Revenge
    *  round both read it; a word that fell more than once is marked ×N so
    *  three drops of two words never read as three words. A word the player
    *  had and dropped says "forgot" (PRD R18): the word is the signal, at
    *  every effects level, and a row without it is a lesson. */
-  revengePool: readonly RevengePoolEntry[];
+  revengePool: readonly OwedRow[];
   /** Plain line naming the tier this run advanced, or null (tiered spec
    *  §5.4). The line is state and renders at every effects level. The
    *  celebration round it is the fanfare (juice-pass spec §6) and an ink seal
@@ -35,7 +38,8 @@ interface ResultsScreenProps {
    *  revenge round (its own short game, with no best). */
   bestBefore?: number | null;
   /** This run's clears, one per card with its slowest time
-   *  (src/slowestClears.ts). The screen lists the few that were slow, which
+   *  (src/slowestClears.ts): the time the player spent on the word, not
+   *  the time it hung in the air behind others. The screen lists the few that were slow, which
    *  are the words the player half-knows, so a run with no misses still
    *  leaves something to look at. Unlike `revengePool` this is one run's
    *  own: a slow clear two runs ago is not this run's news. */
@@ -71,7 +75,7 @@ export function ResultsScreen({
   }, [tierAdvance]);
 
   return (
-    <div className="overlay" data-testid="results">
+    <div className="overlay results" data-testid="results">
       {/* Revenge is the only capped run today, so `cleared` means a revenge clear; a second capped mode would need to key this copy on the pool instead. */}
       <h2>{snapshot.cleared ? 'Revenge complete' : 'Run over'}</h2>
       <p>
@@ -92,6 +96,16 @@ export function ResultsScreen({
       {tierAdvance !== null && settings.effects === 'off' && (
         <p className="tier-advance" data-testid="tier-advance">{tierAdvance}</p>
       )}
+      {/* The lists are the only part of the results that can grow: the pool
+          holds up to 20 words. They scroll inside this region (index.css
+          .results-lists) so the heading, the score and above all the buttons
+          below never leave the screen. Every owed word stays readable, which
+          is what the table is for; cutting it at "+12 more" would hide the
+          words the Revenge round is about to ask for. The region takes
+          focus so the arrow keys can scroll it, but Play again keeps the
+          first focus. */}
+      {(missed.length > 0 || slowest.length > 0) && (
+      <div className="results-lists" data-testid="results-lists" role="group" aria-label="Words to review" tabIndex={0}>
       {missed.length > 0 && (
         <table className="missed">
           <tbody>
@@ -125,6 +139,8 @@ export function ResultsScreen({
             ))}
           </tbody>
         </table>
+      )}
+      </div>
       )}
       <div className="results-buttons">
         <button

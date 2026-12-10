@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Card, EngineSnapshot } from '../../engine/types';
+import type { AirborneWord, Card, EngineSnapshot, GameEvent } from '../../engine/types';
+import { EMPTY_SLOW_CLEAR_LOG, updateSlowestClears } from '../../slowestClears';
 import { resetSettingsCache, updateSettings } from '../../data/settings';
 
 vi.mock('../../audio/sfx', () => ({
@@ -355,5 +358,101 @@ describe('ResultsScreen: slowest clears', () => {
       [{ card: card('a'), drops: 2, forgot: true }],
     );
     expect(screen.queryByTestId('slowest-clears')).toBeNull();
+  });
+});
+
+describe('ResultsScreen: slowest clears are timed on the word, not in the air', () => {
+  const named = (id: string, gloss: string): Card => ({ ...card(id), gloss });
+  const kill = (c: Card, spawnedAt: number, killedAt: number): [GameEvent, number] => {
+    const word: AirborneWord = {
+      instanceId: 1, card: c, lane: 0, x: 0.5, y: 1, speed: 0.1, spawnedAt, firstKeyAt: null,
+      backspaceCount: 0, hintShown: false, wasTargeted: false, light: 'plain', comeback: false,
+    };
+    return [{ type: 'wordKilled', word, msToKill: killedAt - spawnedAt, points: 1, speedBonus: 0, combo: 1, relit: false }, killedAt];
+  };
+
+  it('a word that only waited its turn is not listed; one stared at for six seconds is, as 6.0s', () => {
+    // Four words in the air together. The first three are typed one after
+    // the other, 1.5s each: "queued" was in the air 4.5s and known at once.
+    // "stared" then takes six seconds of its own.
+    const log = [
+      kill(named('a', 'first'), 0, 1500),
+      kill(named('b', 'second'), 100, 3000),
+      kill(named('c', 'queued'), 200, 4500),
+      kill(named('d', 'stared'), 300, 10500),
+    ].reduce((l, [event, at]) => updateSlowestClears(l, event, at), EMPTY_SLOW_CLEAR_LOG);
+    render(<ResultsScreen snapshot={snap({ missed: [] })} revengePool={[]} tierAdvance={null}
+      slowestClears={log.clears} onRevenge={noop} onPlayAgain={noop} onTitle={noop} />);
+    const rows = screen.getAllByTestId('slowest-clear');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('stared');
+    expect(within(rows[0]).getByTestId('slowest-time')).toHaveTextContent('6.0s');
+    expect(screen.queryByText('queued')).toBeNull();
+  });
+});
+
+describe('ResultsScreen: a long list scrolls, and the buttons stay put', () => {
+  const pool = Array.from({ length: 20 }, (_, i) => ({
+    card: { ...card(`p${i}`), gloss: `owed ${i}` }, drops: 1, forgot: false,
+  }));
+  const slow = [5000, 6000, 7000].map((ms, i) => ({ card: { ...card(`s${i}`), gloss: `slow ${i}` }, ms }));
+
+  it('both tables are inside the one scrolling region; the heading, the score and the buttons are outside it', () => {
+    render(<ResultsScreen snapshot={snap()} revengePool={pool} tierAdvance={null} bestBefore={10}
+      slowestClears={slow} onRevenge={noop} onPlayAgain={noop} onTitle={noop} />);
+    const lists = screen.getByTestId('results-lists');
+    expect(lists).toHaveClass('results-lists');
+    // Every owed word is there to read: nothing is cut at "+N more".
+    expect(within(lists).getAllByText(/^owed \d+$/)).toHaveLength(20);
+    expect(within(lists).getByTestId('slowest-clears')).toBeInTheDocument();
+    const overlay = screen.getByTestId('results');
+    expect(overlay).toHaveClass('overlay', 'results');
+    expect(lists.parentElement).toBe(overlay);
+    for (const outside of [
+      screen.getByRole('heading', { level: 2 }), screen.getByTestId('final-score'), screen.getByTestId('best-score'),
+      screen.getByTestId('revenge-button'), screen.getByRole('button', { name: 'Play again' }),
+      screen.getByRole('button', { name: 'Title' }),
+    ]) {
+      expect(lists).not.toContainElement(outside);
+    }
+    // The buttons come after the lists, straight under the overlay.
+    const buttons = screen.getByRole('button', { name: 'Play again' }).parentElement!;
+    expect(buttons.parentElement).toBe(overlay);
+    expect(lists.compareDocumentPosition(buttons) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('Play again still has the first focus, the region can be reached and named, and Revenge takes all twenty', async () => {
+    const onRevenge = vi.fn();
+    const onPlayAgain = vi.fn();
+    render(<ResultsScreen snapshot={snap()} revengePool={pool} tierAdvance={null}
+      onRevenge={onRevenge} onPlayAgain={onPlayAgain} onTitle={noop} />);
+    expect(screen.getByRole('button', { name: 'Play again' })).toHaveFocus();
+    const user = userEvent.setup();
+    await user.keyboard('{Enter}');
+    expect(onPlayAgain).toHaveBeenCalledTimes(1);
+    // Back from the primary button: Revenge, then the list itself, so the
+    // arrow keys can scroll it without a mouse.
+    await user.tab({ shift: true });
+    expect(screen.getByTestId('revenge-button')).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole('group', { name: 'Words to review' })).toHaveFocus();
+    await user.click(screen.getByTestId('revenge-button'));
+    expect(onRevenge.mock.calls[0][0]).toHaveLength(20);
+  });
+
+  it('there is no region when there is nothing to list', () => {
+    render(<ResultsScreen snapshot={snap({ missed: [] })} revengePool={[]} tierAdvance={null}
+      onRevenge={noop} onPlayAgain={noop} onTitle={noop} />);
+    expect(screen.queryByTestId('results-lists')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Play again' })).toHaveFocus();
+  });
+
+  it('index.css lets only the lists give way: they scroll, everything else keeps its height', () => {
+    const css = readFileSync(join(process.cwd(), 'src/index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/\.overlay\.results > \* \{\s*flex:\s*none;\s*\}/);
+    const lists = /\.overlay\.results > \.results-lists \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(lists).toMatch(/flex:\s*0 1 auto/);
+    expect(lists).toMatch(/min-height:\s*0/);
+    expect(lists).toMatch(/overflow-y:\s*auto/);
   });
 });

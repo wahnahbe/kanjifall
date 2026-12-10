@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { playScale } from '../../design/scale';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import type { RevengePoolEntry } from '../../revengePool';
@@ -12,7 +12,7 @@ import { ResultsScreen } from './ResultsScreen';
 
 interface GameScreenProps {
   snapshot: EngineSnapshot;
-  hostRef: RefObject<HTMLDivElement | null>;
+  hostRef: Ref<HTMLDivElement>;
   introCards: Card[]; // this wave's newly introduced cards (waveStarting.newCards)
   planNotice: string | null;
   /** Forwarded straight to ResultsScreen (tiered spec §5.4). */
@@ -81,9 +81,16 @@ export function GameScreen({
   // plays the ink (useEngine, on the gameOver event); this only holds the
   // results back, and not at all at effects off.
   const runEndBeat = useRunEndBeat(snapshot.status === 'gameOver');
+  // The results are up. The spec says what the field shows during the beat
+  // (a lost run's words, frozen where they were) and nothing about after it,
+  // and under an 88% overlay those words read as smudges behind the score
+  // and the tables. So once the results are shown the canvas goes out of
+  // sight (index.css), as it does for a pause. Never during the beat: the
+  // ink plays on that canvas.
+  const resultsShown = snapshot.status === 'gameOver' && !runEndBeat;
 
   return (
-    <div className="game-screen" ref={rootRef} data-testid="game-screen" data-run-end-beat={runEndBeat ? '' : undefined} data-paused={snapshot.status === 'paused' ? '' : undefined}>
+    <div className="game-screen" ref={rootRef} data-testid="game-screen" data-run-end-beat={runEndBeat ? '' : undefined} data-results={resultsShown ? '' : undefined} data-paused={snapshot.status === 'paused' ? '' : undefined}>
       <div className="pixi-host" ref={hostRef} />
       <Hud snapshot={snapshot} waveLabelHidden={snapshot.status === 'waveIntro'} lastWon={lastWon} perfectWave={perfectWave} heartBack={heartBackWave !== null && heartBackWave === snapshot.wave} lastGain={lastGain} />
       <ImeWarning />
@@ -111,7 +118,7 @@ export function GameScreen({
           <p className="hint">Esc or Enter to resume</p>
         </div>
       )}
-      {snapshot.status === 'gameOver' && !runEndBeat && (
+      {resultsShown && (
         <ResultsScreen
           snapshot={snapshot}
           revengePool={revengePool}

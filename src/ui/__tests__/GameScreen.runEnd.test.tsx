@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetSettingsCache, updateSettings } from '../../data/settings';
@@ -29,6 +31,7 @@ function gameScreen(snapshot: EngineSnapshot) {
 }
 const results = () => screen.queryByTestId('results');
 const beatHeld = () => screen.getByTestId('game-screen').hasAttribute('data-run-end-beat');
+const fieldHidden = () => screen.getByTestId('game-screen').hasAttribute('data-results');
 const press = (key: string, init: KeyboardEventInit = {}) =>
   act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key, ...init })); });
 
@@ -113,6 +116,35 @@ describe('GameScreen: the game-over beat (PRD R16, ink-moments spec §5)', () =>
     expect(results()).toBeNull();
     act(() => vi.advanceTimersByTime(RUN_END_BEAT_MS));
     expect(results()).toBeInTheDocument();
+  });
+
+  it('the field is hidden under the results, and not before: the beat has the canvas to itself', () => {
+    const { rerender } = render(gameScreen(playing));
+    expect(fieldHidden()).toBe(false);
+    rerender(gameScreen(lost));
+    // The ink is playing on the canvas, over the words still in the air.
+    expect(beatHeld()).toBe(true);
+    expect(fieldHidden()).toBe(false);
+    act(() => vi.advanceTimersByTime(RUN_END_BEAT_MS));
+    expect(results()).toBeInTheDocument();
+    expect(fieldHidden()).toBe(true);
+    rerender(gameScreen(playing)); // Play again: the field is back
+    expect(fieldHidden()).toBe(false);
+  });
+
+  it('effects=off: the field is hidden in the same render as the results', () => {
+    updateSettings({ effects: 'off' });
+    const { rerender } = render(gameScreen(playing));
+    rerender(gameScreen(lost));
+    expect(results()).toBeInTheDocument();
+    expect(fieldHidden()).toBe(true);
+  });
+
+  it('index.css takes the canvas out of sight for the results, as it does for a pause', () => {
+    const css = readFileSync(join(process.cwd(), 'src/index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/\.game-screen\[data-results\] \.pixi-host canvas\s*\{\s*visibility:\s*hidden;\s*\}/);
+    // Nothing hides it while the beat plays.
+    expect(css).not.toMatch(/\[data-run-end-beat\][^{]*canvas/);
   });
 
   it('the next run gets its own beat', () => {

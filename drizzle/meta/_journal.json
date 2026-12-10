@@ -50,6 +50,13 @@
       "when": 1796582803344,
       "tag": "0006_attempt_lapse",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796868750349,
+      "tag": "0007_run_pace_wave_offset",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,14 @@ export default defineConfig({
   // suite ran at while it had two spec files.
   workers: 2,
   use: { baseURL: 'http://localhost:5183' },
+  // 'setup' runs first and alone, once the web server is up: it raises the
+  // e2e database's daily goal of new words so the specs cannot spend it
+  // between them (e2e/budget.setup.ts has the arithmetic). Every spec waits
+  // for it, also when a single spec file is run by name.
+  projects: [
+    { name: 'setup', testMatch: /.*\.setup\.ts$/ },
+    { name: 'specs', dependencies: ['setup'] },
+  ],
   webServer: {
     // dev:e2e hardcodes the client port (5183) and points the API at a
     // dedicated e2e DB — unlike `npm run dev -- --port ...`, whose args the

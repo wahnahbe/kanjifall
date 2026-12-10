@@ -1,6 +1,11 @@
 import { VOICE_CREDIT } from '../../audio/speech';
-import { updateSettings } from '../../data/settings';
+import { updateSettings, type Settings } from '../../data/settings';
 import { useSettings } from '../useSettings';
+
+// What the pickers show. The stored values (and the test ids built from
+// them) stay lowercase; these are only their names on screen.
+const EFFECTS_LABELS: Record<Settings['effects'], string> = { full: 'Full', reduced: 'Reduced', off: 'Off' };
+const PACE_LABELS: Record<Settings['startPace'], string> = { normal: 'Normal', fast: 'Fast', faster: 'Faster' };
 
 interface SettingsScreenProps {
   onBack: () => void;
@@ -12,7 +17,7 @@ interface SettingsScreenProps {
 export function SettingsScreen({ onBack }: SettingsScreenProps) {
   const settings = useSettings();
   return (
-    <div className="screen-center" data-testid="settings">
+    <div className="screen-center settings-screen" data-testid="settings">
       <h2>Settings</h2>
       <label htmlFor="sound-toggle">
         <input
@@ -51,19 +56,29 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
       </label>
       {/* The voice's licence asks for this credit wherever its clips are used. */}
       <p className="hint" data-testid="voice-credit" lang="ja">{VOICE_CREDIT}</p>
-      <div className="picker-row" role="radiogroup" aria-label="Effects level">
-        {(['full', 'reduced', 'off'] as const).map((level) => (
-          <button
-            key={level}
-            data-testid={`effects-${level}`}
-            className={settings.effects === level ? 'picker selected' : 'picker'}
-            role="radio"
-            aria-checked={settings.effects === level}
-            onClick={() => updateSettings({ effects: level })}
-          >
-            {level}
-          </button>
-        ))}
+      {/* Label, hint, then the choices: the label names the radiogroup and
+          the hint describes it, for a screen reader as for the eye. The hint
+          follows visualParams.ts: reduced halves the decoration and turns
+          flicker, shake and drift off; off zeroes it and keeps game state. */}
+      <div className="setting-group">
+        <p id="effects-label">Effects</p>
+        <p className="hint" id="effects-hint" data-testid="effects-hint">
+          Glow, ink and screen motion. Reduced dims them and drops flicker, shake and drift. Off leaves only what the game needs.
+        </p>
+        <div className="picker-row setting-choices" role="radiogroup" aria-labelledby="effects-label" aria-describedby="effects-hint">
+          {(['full', 'reduced', 'off'] as const).map((level) => (
+            <button
+              key={level}
+              data-testid={`effects-${level}`}
+              className={settings.effects === level ? 'picker selected' : 'picker'}
+              role="radio"
+              aria-checked={settings.effects === level}
+              onClick={() => updateSettings({ effects: level })}
+            >
+              {EFFECTS_LABELS[level]}
+            </button>
+          ))}
+        </div>
       </div>
       <label htmlFor="crt-toggle">
         <input
@@ -75,23 +90,25 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
         />{' '}
         CRT
       </label>
-      {/* The hint is the picker's visible label, so it comes first. */}
-      <p className="hint" data-testid="pace-hint">
-        Starting pace: how fast words fall from wave 1. Faster starts score more. Applies from your next run.
-      </p>
-      <div className="picker-row" role="radiogroup" aria-label="Starting pace">
-        {(['normal', 'fast', 'faster'] as const).map((pace) => (
-          <button
-            key={pace}
-            data-testid={`pace-${pace}`}
-            className={settings.startPace === pace ? 'picker selected' : 'picker'}
-            role="radio"
-            aria-checked={settings.startPace === pace}
-            onClick={() => updateSettings({ startPace: pace })}
-          >
-            {pace}
-          </button>
-        ))}
+      <div className="setting-group">
+        <p id="pace-label">Starting pace</p>
+        <p className="hint" id="pace-hint" data-testid="pace-hint">
+          How fast words fall from wave 1. Faster starts score more. Applies from your next run.
+        </p>
+        <div className="picker-row setting-choices" role="radiogroup" aria-labelledby="pace-label" aria-describedby="pace-hint">
+          {(['normal', 'fast', 'faster'] as const).map((pace) => (
+            <button
+              key={pace}
+              data-testid={`pace-${pace}`}
+              className={settings.startPace === pace ? 'picker selected' : 'picker'}
+              role="radio"
+              aria-checked={settings.startPace === pace}
+              onClick={() => updateSettings({ startPace: pace })}
+            >
+              {PACE_LABELS[pace]}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="picker-row">
         <button onClick={onBack}>Back</button>

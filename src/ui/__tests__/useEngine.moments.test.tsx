@@ -36,7 +36,7 @@ const pressKeys = (keys: string[]) => {
 function startRun(config: object) {
   const host = document.createElement('div');
   const hook = renderHook(() => useEngine());
-  (hook.result.current.hostRef as { current: HTMLDivElement | null }).current = host;
+  act(() => { hook.result.current.hostRef(host); });
   act(() => {
     hook.result.current.start({ mode: 'reading', cards, seed: 1, config, plan: SEEN, introduceWords: false });
   });
