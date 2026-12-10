@@ -23,8 +23,8 @@ export function statsRoutes(handle: DbHandle): Hono {
   // words that were never the debt. The page keeps that debt for the sitting.
   app.get('/owed', (c) => {
     const mode = gameModeSchema.safeParse(c.req.query('mode'));
-    if (!mode.success) {
-      return c.json({ error: 'mode query parameter must be a game mode' }, 400);
+    if (!mode.success || mode.data === 'kanji') {
+      return c.json({ error: 'mode query parameter must be a game mode that owes words' }, 400);
     }
     return c.json(computeOwed(handle, mode.data, Date.now()));
   });

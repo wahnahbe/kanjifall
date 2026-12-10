@@ -177,7 +177,7 @@ describe('kanji-mode attempts are not evidence of knowing a card', () => {
     for (let i = 0; i < 5; i++) attempt(tier1[0], 'kanji');
     for (let i = 0; i < 5; i++) attempt(tier1[1], 'reading');
     const overview = computeOverview(handle, NOW);
-    expect(overview.learned).toEqual({ reading: 1, recall: 0 });
+    expect(overview.learned).toEqual({ reading: 1, recall: 0, listening: 0 });
     const n5 = overview.levels.find((l) => l.level === 5)!;
     // The level estimate is built on these two: a kanji-only card is neither
     // encountered (coverage) nor learned (mastery).
