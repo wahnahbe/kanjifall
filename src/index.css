@@ -243,6 +243,15 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 /* Today's new words and the streak: the reason to start a run. Mono like
    every count, in the accent. */
 .title-today { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-accent); }
+/* Only on a device that probably has no keyboard (noKeyboard.ts), so it
+   reserves no room on a desktop. In the ink between the accent's rules, like
+   the IME warning; narrow enough to wrap on a phone. It does not bleed in
+   with the copy: it is the first thing to know there. */
+.title-notice {
+  max-width: min(34rem, calc(100% - var(--space-6))); padding: var(--space-2) var(--space-4); text-align: center;
+  font-family: var(--font-ui); font-size: var(--text-sm); color: var(--color-ink);
+  border-top: 1px solid var(--color-accent); border-bottom: 1px solid var(--color-accent);
+}
 /* The sign flickers on like a tube at full (data-flicker=1) and bleeds in at
    reduced (0); at full the copy and controls then follow, staggered 80ms —
    at reduced they bleed together, no stagger (spec §6). Nothing animates at
@@ -536,6 +545,17 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-ink-faint);
 }
 .missed td.drops { padding-left: 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-accent); }
+/* The words this run that were cleared, but slowly (src/slowestClears.ts):
+   the missed table's layout in plain ink, because these were not misses and
+   vermillion is for misses. The time is mono in faint ink, like every other
+   count; the caption is a mono caps label like the HUD's. */
+.slowest { border-collapse: collapse; }
+.slowest caption {
+  padding-bottom: var(--space-1); font-family: var(--font-mono); font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-ink-faint);
+}
+.slowest td { padding: var(--space-1) var(--space-4); font-size: var(--text-base); color: var(--color-ink); }
+.slowest td.time { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-faint); text-align: right; }
 .picker-row { display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: center; }
 /* A plain button sharing a row with taller pickers (Import… beside the
    two-line list pickers) keeps its own height: stretched, its 2.5:1 brush

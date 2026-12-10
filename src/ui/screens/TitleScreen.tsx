@@ -4,6 +4,7 @@ import { cssHex, PALETTE } from '../../design/palette';
 import { visualParams } from '../../design/visualParams';
 import { brushStrokeDataUri } from '../../render/brushStroke';
 import { todayLine } from '../../todayLine';
+import { probablyNoKeyboard } from '../noKeyboard';
 import { useSettings } from '../useSettings';
 import { TitleGhosts } from './TitleGhosts';
 import { TITLE_FLOOR_URL } from './titleFloor';
@@ -43,6 +44,9 @@ export function TitleScreen({ onStart, onStats, onSettings }: TitleScreenProps) 
       cancelled = true;
     };
   }, []);
+  // Asked once, on the first render, so the line is there from the start or
+  // never: nothing on the title moves for it afterwards.
+  const [noKeyboard] = useState(probablyNoKeyboard);
   return (
     <div className="title-screen" data-testid="title" data-motion={bleed} data-flicker={flicker}>
       <div className="hud-stripe" />
@@ -58,6 +62,14 @@ export function TitleScreen({ onStart, onStats, onSettings }: TitleScreenProps) 
           <p className="title-jp" lang="ja">漢字落</p>
         </div>
         <p className="title-tagline">Type the reading. Press Enter. Don&apos;t let words hit the floor.</p>
+        {/* Says it and nothing more: a tablet with a keyboard attached plays
+            fine, so Start is never taken away. Absent on a desktop, where it
+            takes no room. */}
+        {noKeyboard && (
+          <p className="title-notice" data-testid="title-no-keyboard" role="note">
+            KanjiFall is played on a keyboard. On this device, connect one to play.
+          </p>
+        )}
         {/* Always rendered, so the stage does not move when the line arrives. */}
         <p className="title-today" data-testid="title-today" aria-live="polite">{today ?? '\u00a0'}</p>
         <p className="hint">Keyboard: a–z romaji · Enter submit · Backspace edit · Esc clear, then pause</p>

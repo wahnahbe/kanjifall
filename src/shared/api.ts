@@ -136,6 +136,19 @@ export const todaySchema = z.object({
 });
 export type Today = z.infer<typeof todaySchema>;
 
+/** GET /api/stats/owed?mode=: the words still owed in one mode, newest drop
+ *  first. A word is owed when its most recent attempt in the mode is a miss. */
+export const owedWordSchema = z.object({
+  cardId: z.string(),
+  /** Misses since the card's last kill in the mode. */
+  drops: z.number().int().positive(),
+  /** One of those misses was a lapse: the word fell lit. */
+  forgot: z.boolean(),
+  lastDroppedAt: z.number().int(),
+});
+export const owedSchema = z.array(owedWordSchema);
+export type OwedWord = z.infer<typeof owedWordSchema>;
+
 /** A group of attempts and how many of them were kills. The client works
  *  out the rate, and decides what is too few to show one for. */
 const tallySchema = z.object({ attempts: z.number().int(), kills: z.number().int() });

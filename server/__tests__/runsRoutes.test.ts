@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { buildApp } from '../app';
 import { makeTestDb } from '../testDb';
 import { attempts, runs } from '../db/schema';
+import { RUNS } from '../runsConfig';
 import type { AttemptEvent, CreateRun, WrongSubmitEvent } from '../../src/shared/api';
 
 let cleanup: (() => void) | null = null;
@@ -385,6 +386,28 @@ describe('GET /api/runs/best', () => {
     expect(await best('mode=recall&pool=n5')).toEqual({ best: 5000 });
     expect(await best(`mode=reading&pool=${encodeURIComponent('list:3')}`)).toEqual({ best: 42 });
     expect(await best('mode=recall&pool=n3')).toEqual({ best: null });
+  });
+
+  it('counts only runs started at or after the scoring cutoff, however high an older one is', async () => {
+    const t = makeTestDb();
+    cleanup = t.cleanup;
+    const app = buildApp(t.handle);
+    const cutoff = RUNS.bestScoreSinceMs;
+    const best = async () => (await app.request('/api/runs/best?mode=reading&pool=n5')).json();
+
+    await finishedRun(app, { startedAt: cutoff - 1 }, 9000);
+    await finishedRun(app, { startedAt: cutoff - 86_400_000 }, 8000);
+    expect(await best()).toEqual({ best: null }); // nothing since the cutoff yet
+
+    await finishedRun(app, { startedAt: cutoff }, 400); // the cutoff itself is in
+    expect(await best()).toEqual({ best: 400 });
+    await finishedRun(app, { startedAt: cutoff + 1 }, 650);
+    expect(await best()).toEqual({ best: 650 });
+  });
+
+  it('the cutoff is the second the speed bonus landed, in milliseconds', () => {
+    expect(RUNS.bestScoreSinceMs).toBe(1796866129 * 1000);
+    expect(new Date(RUNS.bestScoreSinceMs).toISOString()).toBe('2026-12-10T01:28:49.000Z');
   });
 
   it('rejects a missing or unknown mode, and a missing pool', async () => {

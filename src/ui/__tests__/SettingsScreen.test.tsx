@@ -41,6 +41,31 @@ describe('SettingsScreen (juice-pass spec §3.2)', () => {
     expect(off).toHaveAttribute('aria-checked', 'false');
   });
 
+  it('starting pace: a three-way radio picker that writes through, with a hint saying what it does', async () => {
+    render(<SettingsScreen onBack={() => {}} />);
+    const group = screen.getByRole('radiogroup', { name: 'Starting pace' });
+    const normal = screen.getByTestId('pace-normal');
+    const fast = screen.getByTestId('pace-fast');
+    const faster = screen.getByTestId('pace-faster');
+    for (const button of [normal, fast, faster]) {
+      expect(button).toHaveAttribute('role', 'radio');
+      expect(group).toContainElement(button);
+    }
+    expect(normal).toHaveAttribute('aria-checked', 'true');
+    expect(normal.className).toContain('selected');
+
+    await userEvent.click(faster);
+    expect(getSettings().startPace).toBe('faster');
+    expect(JSON.parse(localStorage.getItem('kotoba-settings-v1')!)).toMatchObject({ startPace: 'faster' });
+    expect(faster).toHaveAttribute('aria-checked', 'true');
+    expect(normal).toHaveAttribute('aria-checked', 'false');
+    expect(fast).toHaveAttribute('aria-checked', 'false');
+
+    await userEvent.click(fast);
+    expect(getSettings().startPace).toBe('fast');
+    expect(screen.getByTestId('pace-hint')).toHaveTextContent(/starting pace/i);
+  });
+
   it('Speak words writes through, and is disabled while sound is off (PRD R20)', async () => {
     render(<SettingsScreen onBack={() => {}} />);
     const toggle = screen.getByLabelText('Speak words') as HTMLInputElement;

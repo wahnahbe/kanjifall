@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { playScale } from '../../design/scale';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import type { RevengePoolEntry } from '../../revengePool';
+import type { SlowestClear } from '../../slowestClears';
 import { Hud } from '../hud/Hud';
 import { ImeWarning } from '../hud/ImeWarning';
 import { useRunEndBeat } from '../runEndBeat';
@@ -28,6 +29,8 @@ interface GameScreenProps {
   lastGain?: { points: number; speedBonus: number } | null;
   /** Forwarded straight to ResultsScreen: the best score before this run. */
   bestBefore?: number | null;
+  /** Forwarded straight to ResultsScreen: this run's slowest clear per card. */
+  slowestClears?: readonly SlowestClear[];
   onIntroduced: (cardId: string) => void;
   onIntroComplete: () => void;
   /** Leave the pause (Escape does the same). */
@@ -40,7 +43,7 @@ interface GameScreenProps {
 }
 
 export function GameScreen({
-  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, perfectWave, heartBackWave = null, lastGain = null, bestBefore = null, onIntroduced, onIntroComplete,
+  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, perfectWave, heartBackWave = null, lastGain = null, bestBefore = null, slowestClears, onIntroduced, onIntroComplete,
   onUnpause, onEndRun, onRevenge, onPlayAgain, onTitle,
 }: GameScreenProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -114,6 +117,7 @@ export function GameScreen({
           revengePool={revengePool}
           tierAdvance={tierAdvance}
           bestBefore={bestBefore}
+          slowestClears={slowestClears}
           onRevenge={onRevenge}
           onPlayAgain={onPlayAgain}
           onTitle={onTitle}

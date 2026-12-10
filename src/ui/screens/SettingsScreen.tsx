@@ -75,6 +75,24 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
         />{' '}
         CRT
       </label>
+      {/* The hint is the picker's visible label, so it comes first. */}
+      <p className="hint" data-testid="pace-hint">
+        Starting pace: how fast words fall from wave 1. Faster starts score more. Applies from your next run.
+      </p>
+      <div className="picker-row" role="radiogroup" aria-label="Starting pace">
+        {(['normal', 'fast', 'faster'] as const).map((pace) => (
+          <button
+            key={pace}
+            data-testid={`pace-${pace}`}
+            className={settings.startPace === pace ? 'picker selected' : 'picker'}
+            role="radio"
+            aria-checked={settings.startPace === pace}
+            onClick={() => updateSettings({ startPace: pace })}
+          >
+            {pace}
+          </button>
+        ))}
+      </div>
       <div className="picker-row">
         <button onClick={onBack}>Back</button>
       </div>

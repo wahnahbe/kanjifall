@@ -4,12 +4,15 @@ import { DataLoadError, isListPool, loadPool, type PlayablePool, type PoolId } f
 import { fetchBestScore } from './data/bestClient';
 import { askDatabaseId } from './data/databaseId';
 import { drainOutbox } from './data/outbox';
+import { fetchOwed } from './data/owedClient';
 import { fetchRunPlan, toEnginePlan } from './data/planClient';
 import { RunRecorder } from './data/recorder';
-import { REVENGE_CONFIG } from './engine/constants';
+import { REVENGE_CONFIG, START_PACE_WAVE_OFFSET } from './engine/constants';
+import { getSettings } from './data/settings';
 import type { Card, EnginePlan, GameMode } from './engine/types';
 import { noticeFor } from './planNotice';
-import { unlockForRevenge, updateRevengePool, type RevengePoolEntry } from './revengePool';
+import { restoreRevengePool, unlockForRevenge, updateRevengePool, type RevengePoolEntry } from './revengePool';
+import { updateSlowestClears, type SlowestClear } from './slowestClears';
 import type { TierProgress } from './shared/api';
 import { tierAdvanceLine } from './tierAdvance';
 import { Atmosphere, type AtmosphereScene } from './ui/Atmosphere';
@@ -176,8 +179,16 @@ export default function App() {
   // Every word dropped this sitting and not cleared since, newest first
   // (src/revengePool.ts). Fed by every run's events below and read by the
   // results screen; never reset — a word dropped two runs ago is still owed
-  // until some run clears it. Page reload is the only reset.
+  // until some run clears it. A page reload empties it, and the next fresh
+  // run refills it from what the server still holds as owed (beginFromPool).
   const [revengePool, setRevengePool] = useState<readonly RevengePoolEntry[]>([]);
+  // This run's slowest clear per card (src/slowestClears.ts), for the results
+  // screen. Unlike the pool above it is one run's own: emptied in beginRun.
+  const [slowestClears, setSlowestClears] = useState<readonly SlowestClear[]>([]);
+  // Every card this page has seen cleared. The server's owed list can be a
+  // moment behind (a run's kills reach it at the wave's end, or wait in the
+  // outbox), and a word cleared here must not be restored as still owed.
+  const clearedIdsRef = useRef<Set<string>>(new Set());
   const {
     snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave, heartBackWave, lastGain,
   } = useEngine();
@@ -200,14 +211,21 @@ export default function App() {
       // A revenge round is its own short game and has no best.
       const bestKey = pool === 'revenge' ? null : `${mode}|${pool}`;
       setBestBefore(bestKey === null ? null : knownBestRef.current.get(bestKey) ?? null);
-      const recorder = new RunRecorder({ runId: crypto.randomUUID(), mode, pool, cards, listVersion });
+      setSlowestClears([]);
+      // The starting pace is read here, once per run - revenge rounds included
+      // (same player, same hands). Left out entirely at the normal pace.
+      const paceWaveOffset = START_PACE_WAVE_OFFSET[getSettings().startPace];
+      const baseConfig = pool === 'revenge' ? REVENGE_CONFIG : undefined;
+      const recorder = new RunRecorder({
+        runId: crypto.randomUUID(), mode, pool, cards, listVersion, paceWaveOffset,
+      });
       recorderRef.current = recorder;
       start({
         mode,
         cards,
         plan: plan ?? undefined,
         // Revenge and its replays are capped; other runs stay endless (revenge cap, plan 2026-10-31).
-        config: pool === 'revenge' ? REVENGE_CONFIG : undefined,
+        config: paceWaveOffset === 0 ? baseConfig : { ...baseConfig, paceWaveOffset },
         onEvent: (event, view) => {
           if (event.type === 'gameOver') {
             ownedIdsRef.current = new Set(event.ownedIds);
@@ -216,7 +234,9 @@ export default function App() {
               if (known === undefined || event.score > known) knownBestRef.current.set(bestKey, event.score);
             }
           }
+          if (event.type === 'wordKilled') clearedIdsRef.current.add(event.word.card.id);
           setRevengePool((current) => updateRevengePool(current, event));
+          setSlowestClears((current) => updateSlowestClears(current, event));
           recorder.onEvent(event, view);
         },
       });
@@ -233,8 +253,9 @@ export default function App() {
     introducedIdsRef.current = new Set();
     ownedIdsRef.current = new Set();
     try {
-      const [{ cards, listVersion }, fetched, best] =
-        await Promise.all([loadPool(pool), fetchRunPlan(pool, mode), fetchBestScore(pool, mode)]);
+      const [{ cards, listVersion }, fetched, best, owed] = await Promise.all(
+        [loadPool(pool), fetchRunPlan(pool, mode), fetchBestScore(pool, mode), fetchOwed(mode)],
+      );
       const bestKey = `${mode}|${pool}`;
       const known = knownBestRef.current.get(bestKey);
       if (best !== null && (known === undefined || best > known)) knownBestRef.current.set(bestKey, best);
@@ -259,6 +280,14 @@ export default function App() {
       lastPlanRef.current = plan;
       lastTiersRef.current = fetched?.tiers ?? null;
       const notice = noticeFor(fetched);
+      // What the server still holds as owed in this mode joins the pool, so a
+      // reload does not forgive a dropped word. No answer, nothing changes.
+      // A word the plan parks as new is left out: a revenge round keeps it
+      // parked for its ceremony (unlockForRevenge), so it could never fall.
+      if (owed !== null) {
+        const skip = new Set([...clearedIdsRef.current, ...(plan?.newCardIds ?? [])]);
+        setRevengePool((current) => restoreRevengePool(current, owed, cards, skip));
+      }
       beginRun(mode, cards, listVersion, pool, plan, notice);
     } catch (error: unknown) {
       // The suffix belongs here, not in the renderer: it's asset-serving
@@ -347,6 +376,7 @@ export default function App() {
         heartBackWave={heartBackWave}
         lastGain={lastGain}
         bestBefore={bestBefore}
+        slowestClears={slowestClears}
         planNotice={planNotice}
         tierAdvance={tierAdvance}
         revengePool={revengePool}

@@ -28,7 +28,7 @@ describe('sfx voices', () => {
   it('are silent no-ops without AudioContext (jsdom) — nothing throws', () => {
     expect(() => {
       sfx.kill(3); sfx.kill(5); sfx.relit(3); sfx.miss(); sfx.lapse(); sfx.wrongSubmit(); sfx.waveBeat(); sfx.waveClear();
-      sfx.gameOver(); sfx.ceremonyChime(); sfx.tierFanfare();
+      sfx.heartBack(); sfx.gameOver(); sfx.ceremonyChime(); sfx.tierFanfare();
     }).not.toThrow();
   });
 

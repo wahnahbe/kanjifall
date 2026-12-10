@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { isComboStep } from '../../render/inkFlipbook';
 import {
-  ceremonyChimeVoice, comboPitch, gameOverVoice, isCrossCut, killVoice, lapseVoice, missVoice, NOTE_PEAK,
-  relitVoice, tierFanfareVoice, voiceDurationMs, voicePeakSum, waveBeatVoice, waveClearVoice, wrongSubmitVoice,
+  ceremonyChimeVoice, comboPitch, gameOverVoice, HEART_BACK_AT_MS, heartBackVoice, isCrossCut, killVoice, lapseVoice,
+  missVoice, NOTE_PEAK, relitVoice, tierFanfareVoice, voiceDurationMs, voicePeakSum, waveBeatVoice, waveClearVoice,
+  wrongSubmitVoice,
   type Voice,
 } from '../voices';
 
 const IN_RUN: Record<string, Voice> = {
   kill: killVoice(3), 'kill, cross-cut': killVoice(5), relit: relitVoice(3), 'relit, cross-cut': relitVoice(10),
   miss: missVoice(), lapse: lapseVoice(), wrongSubmit: wrongSubmitVoice(), waveBeat: waveBeatVoice(),
-  waveClear: waveClearVoice(), gameOver: gameOverVoice(), ceremonyChime: ceremonyChimeVoice(),
+  waveClear: waveClearVoice(), heartBack: heartBackVoice(), gameOver: gameOverVoice(), ceremonyChime: ceremonyChimeVoice(),
 };
 const ALL: Record<string, Voice> = { ...IN_RUN, tierFanfare: tierFanfareVoice() };
 
@@ -235,6 +236,55 @@ describe('the wave beat', () => {
 
   it('fits inside the light sweep it goes with (700 ms)', () => {
     expect(voiceDurationMs(waveBeatVoice())).toBeLessThanOrEqual(700);
+  });
+});
+
+describe('the heart coming back', () => {
+  const [low, high] = heartBackVoice().notes;
+  const [relitLow, relitHigh] = relitVoice(1).notes.slice(1, 3);
+
+  it('is two soft tones and nothing else: no noise, no tick, no blip', () => {
+    const voice = heartBackVoice();
+    expect(voice.notes).toHaveLength(2);
+    expect(voice.noise).toEqual([]);
+    for (const note of voice.notes) expect(note.type).toBe('sine');
+  });
+
+  it('is the relit voice\'s gesture: each tone rises an octave, a fifth apart, the second 40 ms behind', () => {
+    expect(low.endFreq! / low.freq).toBeCloseTo(relitLow.endFreq! / relitLow.freq, 3);
+    expect(high.endFreq! / high.freq).toBeCloseTo(relitHigh.endFreq! / relitHigh.freq, 3);
+    expect(high.freq / low.freq).toBeCloseTo(relitHigh.freq / relitLow.freq, 2);
+    expect(high.startMs - low.startMs).toBe(relitHigh.startMs - relitLow.startMs);
+    expect([low.durMs, high.durMs]).toEqual([relitLow.durMs, relitHigh.durMs]);
+  });
+
+  it('waits for the wave-clear voice it is triggered with: it comes in on the beat after its third note', () => {
+    const starts = waveClearVoice().notes.map((n) => n.startMs);
+    const beat = starts[1] - starts[0];
+    expect(HEART_BACK_AT_MS).toBe(starts[2] + beat);
+    for (const note of heartBackVoice().notes) expect(note.startMs).toBeGreaterThanOrEqual(HEART_BACK_AT_MS);
+    expect(low.startMs).toBe(HEART_BACK_AT_MS);
+  });
+
+  it('climbs out of the arpeggio\'s own chord: it starts on its first and last notes', () => {
+    const chord = waveClearVoice().notes.map((n) => n.freq);
+    expect(low.freq).toBe(chord[0]);
+    expect(high.freq).toBe(chord[2]);
+  });
+
+  it('is quiet beside it: each tone under half a wave-clear note and under its relit counterpart', () => {
+    const clearPeak = waveClearVoice().notes[0].peak ?? NOTE_PEAK;
+    expect(low.peak!).toBeLessThan(clearPeak / 2);
+    expect(high.peak!).toBeLessThan(low.peak!);
+    expect(low.peak!).toBeLessThan(relitLow.peak!);
+    expect(high.peak!).toBeLessThan(relitHigh.peak!);
+    expect(voicePeakSum(heartBackVoice())).toBeLessThan(voicePeakSum(waveClearVoice()));
+  });
+
+  it('played over the wave-clear voice, the two cannot clip and are over within 700 ms', () => {
+    const both: Voice = { notes: [...waveClearVoice().notes, ...heartBackVoice().notes], noise: [] };
+    expect(voicePeakSum(both)).toBeLessThan(0.5);
+    expect(voiceDurationMs(both)).toBeLessThanOrEqual(700);
   });
 });
 
