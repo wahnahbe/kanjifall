@@ -7,7 +7,7 @@ function fakePlayer(): Sfx {
   return {
     kill: vi.fn(), miss: vi.fn(), wrongSubmit: vi.fn(), waveClear: vi.fn(),
     gameOver: vi.fn(), ceremonyChime: vi.fn(), tierFanfare: vi.fn(),
-    lapse: vi.fn(), relit: vi.fn(), waveBeat: vi.fn(),
+    lapse: vi.fn(), relit: vi.fn(), waveBeat: vi.fn(), heartBack: vi.fn(),
   } as unknown as Sfx;
 }
 
@@ -64,6 +64,38 @@ describe('attachSfx', () => {
     expect(player.gameOver).not.toHaveBeenCalled();
     listen({ type: 'gameOver', score: 1, wave: 1, ownedIds: [] } as GameEvent, { cleared: false });
     expect(player.gameOver).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes a restored heart to heartBack(), beside the wave-clear voice it follows', () => {
+    const player = fakePlayer();
+    const listen = attachSfx(player);
+    listen({ type: 'waveCleared', wave: 2 } as GameEvent, { cleared: false });
+    listen({ type: 'heartRestored', wave: 2, lives: 3 } as GameEvent, { cleared: false });
+    expect(player.waveClear).toHaveBeenCalledTimes(1);
+    expect(player.heartBack).toHaveBeenCalledTimes(1);
+    for (const [name, voice] of Object.entries(player)) {
+      if (name !== 'waveClear' && name !== 'heartBack') expect(voice).not.toHaveBeenCalled();
+    }
+  });
+
+  it('nothing but a restored heart plays heartBack()', () => {
+    const player = fakePlayer();
+    const listen = attachSfx(player);
+    const others: GameEvent[] = [
+      { type: 'wordKilled', word, msToKill: 1, points: 1, speedBonus: 0, combo: 3, relit: false } as GameEvent,
+      { type: 'wordKilled', word, msToKill: 1, points: 1, speedBonus: 0, combo: 5, relit: true } as GameEvent,
+      { type: 'wordMissed', word, lapse: false, light: 'plain' } as GameEvent,
+      { type: 'wordMissed', word, lapse: true, light: 'lit' } as GameEvent,
+      { type: 'wrongSubmit', submittedKana: 'x' } as GameEvent,
+      { type: 'waveCleared', wave: 1 } as GameEvent,
+      { type: 'waveStarting', wave: 2, cards: [], newCards: [] } as GameEvent,
+      { type: 'bufferChanged', kana: '', romaji: '', lockedIds: [] } as GameEvent,
+      { type: 'resumed', wave: 1 } as GameEvent,
+      { type: 'gameOver', score: 1, wave: 1, ownedIds: [] } as GameEvent,
+    ];
+    for (const event of others) listen(event, { cleared: false });
+    listen({ type: 'gameOver', score: 1, wave: 5, ownedIds: [] } as GameEvent, { cleared: true });
+    expect(player.heartBack).not.toHaveBeenCalled();
   });
 
   it('ignores every other event and never touches the React-owned voices', () => {
