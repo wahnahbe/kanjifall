@@ -13,6 +13,8 @@ export interface RecorderContext {
   pool: string;
   cards: Card[]; // the run's pool (for matchedOtherCardId)
   listVersion: string;
+  /** The run's EngineConfig.paceWaveOffset (starting pace); 0 when omitted. */
+  paceWaveOffset?: number;
 }
 
 type EventView = { words: readonly AirborneWord[]; snapshot: EngineSnapshot };
@@ -110,7 +112,9 @@ export class RunRecorder {
       hintShown: word.hintShown,
       wasTargeted: word.wasTargeted,
       airborneCount: view.words.length,
-      speedLevel: view.snapshot.wave,
+      // The wave whose pace the word fell at, not merely the wave number: a
+      // run started at a faster pace is that many waves ahead in speed.
+      speedLevel: view.snapshot.wave + (this.ctx.paceWaveOffset ?? 0),
       comeback: word.comeback,
       lapse,
       createdAt: Date.now(),

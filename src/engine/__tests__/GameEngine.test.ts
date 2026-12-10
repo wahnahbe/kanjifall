@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GameEngine } from '../GameEngine';
 import { STEP_MS } from '../constants';
 import type { Card, EngineConfig, EnginePlan, GameEvent } from '../types';
+import { pointsFor } from '../scoring';
 
 const cards: Card[] = [
   { id: 'neko', kanji: '猫', kana: ['ねこ'], gloss: 'cat', pos: 'noun', jlpt: 5, source: 'jlpt' },
@@ -962,3 +963,36 @@ describe('the speed bonus', () => {
   });
 });
 
+
+describe('paceWaveOffset: a faster start is paid for', () => {
+  const neko = cards.filter((c) => c.id === 'neko');
+  // Same fall speed whatever the offset (no growth), and killed past the speed
+  // bonus (y > 0.6), so the points differ by the wave bonus alone.
+  const firstKill = (paceWaveOffset: number | undefined) => {
+    const engine = new GameEngine({
+      cards: neko, mode: 'reading', seed: 1,
+      config: { ...config, fallSpeedGrowth: 0, ...(paceWaveOffset === undefined ? {} : { paceWaveOffset }) },
+    });
+    const events: GameEvent[] = [];
+    engine.subscribe((e) => events.push(e));
+    engine.start();
+    advance(engine, 8000);
+    typeWord(engine, 'neko');
+    const killed = events.find((e) => e.type === 'wordKilled');
+    if (killed?.type !== 'wordKilled') throw new Error('no kill');
+    return { killed, snapshot: engine.getSnapshot() };
+  };
+
+  it('wave 1 at offset 4 scores wave 5\'s wave bonus, and the wave shown is still 1', () => {
+    const { killed, snapshot } = firstKill(4);
+    expect(killed.speedBonus).toBe(0);
+    expect(killed.points).toBe(pointsFor(neko[0], 5, 0));
+    expect(killed.points).toBeGreaterThan(pointsFor(neko[0], 1, 0));
+    expect(snapshot.wave).toBe(1);
+  });
+
+  it('offset 0, given or left out, scores exactly as before', () => {
+    expect(firstKill(0).killed.points).toBe(pointsFor(neko[0], 1, 0));
+    expect(firstKill(undefined).killed.points).toBe(pointsFor(neko[0], 1, 0));
+  });
+});

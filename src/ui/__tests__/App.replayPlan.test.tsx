@@ -3,7 +3,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MOTION } from '../../design/motion';
-import { DEFAULT_CONFIG, REVENGE_CONFIG } from '../../engine/constants';
+import { resetSettingsCache, updateSettings } from '../../data/settings';
+import { DEFAULT_CONFIG, REVENGE_CONFIG, START_PACE_WAVE_OFFSET } from '../../engine/constants';
 import { mulberry32 } from '../../engine/rng';
 import { Spawner } from '../../engine/Spawner';
 import type { AirborneWord, Card, EnginePlan, EngineSnapshot } from '../../engine/types';
@@ -550,6 +551,52 @@ describe('App passes REVENGE_CONFIG to revenge runs only', () => {
     await userEvent.click(await screen.findByRole('button', { name: /play again/i }));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
     expect((start.mock.calls[1][0] as RunOptions).config).toBeUndefined();
+  });
+});
+
+/**
+ * The starting-pace setting reaches the engine as `paceWaveOffset` in the
+ * same `config`, read when each run starts: ordinary runs and revenge rounds
+ * alike. (At the normal pace nothing is added - the block above.)
+ */
+describe('App hands the starting pace to the engine when a run starts', () => {
+  const setPace = (startPace: 'normal' | 'fast' | 'faster') => {
+    updateSettings({ startPace });
+  };
+  beforeEach(() => {
+    localStorage.clear();
+    resetSettingsCache();
+  });
+  afterEach(() => {
+    localStorage.clear();
+    resetSettingsCache();
+  });
+
+  it('fast: offset 4 on a fresh run; revenge keeps its own config and takes the pace too; a change applies from the next run', async () => {
+    setPace('fast');
+    const pool = [card('a'), card('b'), card('c')];
+    window.history.pushState({}, '', '/?mode=reading&pool=n5');
+    stubFetch(pool, { newCardIds: [], seenCards: pool.map((c) => ({ id: c.id, weight: 1 })), tiers: [], runBudget: 0 });
+    mockSnapshot = snap({ status: 'playing' });
+    const { rerender } = render(<App />);
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect((start.mock.calls[0][0] as RunOptions).config).toEqual({ paceWaveOffset: START_PACE_WAVE_OFFSET.fast });
+    expect(START_PACE_WAVE_OFFSET.fast).toBe(4);
+
+    dropWord(0, pool[0]);
+    mockSnapshot = snap({ status: 'gameOver', missed: [pool[0]] });
+    rerender(<App />);
+    await userEvent.click(await screen.findByTestId('revenge-button'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect((start.mock.calls[1][0] as RunOptions).config).toEqual({ ...REVENGE_CONFIG, paceWaveOffset: 4 });
+
+    // Changed between runs: the next run starts at the new pace.
+    setPace('faster');
+    mockSnapshot = snap({ status: 'gameOver', cleared: true, maxWaves: 5, missed: [] });
+    rerender(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: /play again/i }));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(3));
+    expect((start.mock.calls[2][0] as RunOptions).config).toEqual({ ...REVENGE_CONFIG, paceWaveOffset: 8 });
   });
 });
 /**

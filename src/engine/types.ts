@@ -124,4 +124,8 @@ export interface EngineConfig {
   /** Extra introductions allowed before a wave when nothing at all is
    *  reviewable yet (a first run's wave 1), so it is not the same two words. */
   emptyPoolExtraIntros: number;
+  /** Starting pace: fall speed, spawn interval and the score's wave bonus are
+   *  worked out as if the wave were `wave + paceWaveOffset`. Wave size, the
+   *  wave number shown and introductions are untouched. 0 = the normal ramp. */
+  paceWaveOffset: number;
 }

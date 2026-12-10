@@ -37,7 +37,19 @@ export const DEFAULT_CONFIG: EngineConfig = {
   perfectWaveHeartFrom: PERFECT_FIRST_WAVE,
   maxRepeatsPerWave: 2,
   emptyPoolExtraIntros: 1,
+  paceWaveOffset: 0,
 };
+
+/**
+ * The "starting pace" setting (data/settings.ts `startPace`) as a
+ * `paceWaveOffset`: a run starts at the speed of wave 1 + offset. With the
+ * numbers above, wave 1 is then
+ *   normal  ~14.3 s top-to-floor, a word every 3.2 s
+ *   fast    ~9.7 s, every 2.5 s   (wave 5's pace)
+ *   faster  ~7.3 s, every 1.95 s  (wave 9's pace)
+ * and the caps (maxFallSpeed, minSpawnIntervalMs) are simply reached sooner.
+ */
+export const START_PACE_WAVE_OFFSET = { normal: 0, fast: 4, faster: 8 } as const;
 
 /**
  * Overrides for a revenge round (a replay of the 1-3 words just missed).

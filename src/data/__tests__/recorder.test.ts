@@ -139,6 +139,23 @@ describe('RunRecorder construction (rule 1)', () => {
   });
 });
 
+describe('speedLevel on a run started at a faster pace', () => {
+  it('is the wave whose pace the word fell at: wave + the run\'s paceWaveOffset', async () => {
+    fetchMock.mockResolvedValue(ok());
+    const recorder = new RunRecorder({ ...ctx, paceWaveOffset: 4 });
+    await flush();
+    const view = { words: [], snapshot: makeSnapshot({ wave: 2 }) };
+    recorder.onEvent({ type: 'wordKilled', word: makeWord(), msToKill: 900, points: 100, speedBonus: 0, combo: 1, relit: false }, view);
+    recorder.onEvent({ type: 'wordMissed', word: makeWord({ instanceId: 2 }), lapse: false, light: 'plain' }, view);
+    recorder.onEvent({ type: 'waveCleared', wave: 2 }, view);
+    await flush();
+    expect(eventsBodyOf().attempts).toEqual([
+      expect.objectContaining({ outcome: 'kill', speedLevel: 6 }),
+      expect.objectContaining({ outcome: 'miss', speedLevel: 6 }),
+    ]);
+  });
+});
+
 describe('wordKilled (rule 2)', () => {
   it('buffers a kill attempt row with derived timing/context fields, sent at the next flush', async () => {
     fetchMock.mockResolvedValue(ok());

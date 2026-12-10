@@ -110,13 +110,16 @@ export class Spawner {
       ),
     ];
 
+    // Pace alone runs ahead by the starting-pace offset; size and
+    // introductions above went by the real wave number.
+    const paceWave = wave + c.paceWaveOffset;
     return {
       cards,
       newCards,
       comebacks: [...comebacks],
-      fallSpeed: Math.min(c.baseFallSpeed * (1 + c.fallSpeedGrowth * (wave - 1)), c.maxFallSpeed),
+      fallSpeed: Math.min(c.baseFallSpeed * (1 + c.fallSpeedGrowth * (paceWave - 1)), c.maxFallSpeed),
       spawnIntervalMs: Math.max(
-        Math.round(c.baseSpawnIntervalMs * c.spawnIntervalDecay ** (wave - 1)),
+        Math.round(c.baseSpawnIntervalMs * c.spawnIntervalDecay ** (paceWave - 1)),
         c.minSpawnIntervalMs,
       ),
     };
