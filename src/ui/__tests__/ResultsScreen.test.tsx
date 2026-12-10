@@ -280,3 +280,80 @@ describe('ResultsScreen: the score to beat', () => {
     expect(screen.getByTestId('best-score')).toHaveClass('best-score-new');
   });
 });
+
+describe('ResultsScreen: slowest clears', () => {
+  const named = (id: string, over: Partial<Card> = {}): Card => ({ ...card(id), ...over });
+  const results = (
+    slowestClears?: { card: Card; ms: number }[],
+    revengePool: { card: Card; drops: number; forgot: boolean }[] = [],
+  ) =>
+    render(<ResultsScreen snapshot={snap({ missed: [] })} revengePool={revengePool} tierAdvance={null}
+      slowestClears={slowestClears} onRevenge={noop} onPlayAgain={noop} onTitle={noop} />);
+  const rows = () => screen.queryAllByTestId('slowest-clear');
+  const shownTimes = () => rows().map((r) => within(r).getByTestId('slowest-time').textContent);
+
+  it('shows nothing when the prop is absent, empty, or every clear was under the floor', () => {
+    results();
+    expect(screen.queryByTestId('slowest-clears')).toBeNull();
+    cleanup();
+    results([]);
+    expect(screen.queryByTestId('slowest-clears')).toBeNull();
+    cleanup();
+    results([{ card: card('a'), ms: 900 }, { card: card('b'), ms: 3999 }]);
+    expect(screen.queryByTestId('slowest-clears')).toBeNull();
+    expect(screen.queryByText('Slowest clears')).toBeNull();
+  });
+
+  it('lists at most three, slowest first, under a plain heading', () => {
+    results([
+      { card: named('a', { gloss: 'four-one' }), ms: 4100 },
+      { card: named('b', { gloss: 'nine' }), ms: 9000 },
+      { card: named('c', { gloss: 'six-two' }), ms: 6200 },
+      { card: named('d', { gloss: 'five' }), ms: 5000 },
+      { card: named('e', { gloss: 'quick' }), ms: 800 },
+    ]);
+    expect(within(screen.getByTestId('slowest-clears')).getByText('Slowest clears')).toBeInTheDocument();
+    expect(shownTimes()).toEqual(['9.0s', '6.2s', '5.0s']);
+    expect(rows()[0]).toHaveTextContent('nine');
+    expect(rows()[2]).toHaveTextContent('five');
+    expect(screen.queryByText('four-one')).toBeNull();
+    expect(screen.queryByText('quick')).toBeNull();
+  });
+
+  it('a row is the word, its reading, its gloss and the time in seconds to one decimal', () => {
+    results([{ card: named('a', { kanji: '猫', kana: ['ねこ', 'ネコ'], gloss: 'cat' }), ms: 6249 }]);
+    const cells = within(rows()[0]).getAllByRole('cell').map((c) => c.textContent);
+    expect(cells).toEqual(['猫', 'ねこ', 'cat', '6.2s']);
+    expect(within(rows()[0]).getByTestId('slowest-time')).toHaveClass('time');
+  });
+
+  it('a word with no kanji shows its kana as the word', () => {
+    results([{ card: named('a', { kanji: null, kana: ['りんご'], gloss: 'apple' }), ms: 4000 }]);
+    const cells = within(rows()[0]).getAllByRole('cell').map((c) => c.textContent);
+    expect(cells).toEqual(['りんご', 'りんご', 'apple', '4.0s']);
+  });
+
+  it('leaves out a word the missed table already shows, and fills from the next slowest', () => {
+    results(
+      [
+        { card: named('a', { gloss: 'owed' }), ms: 9000 },
+        { card: named('b', { gloss: 'eight' }), ms: 8000 },
+        { card: named('c', { gloss: 'seven' }), ms: 7000 },
+        { card: named('d', { gloss: 'six' }), ms: 6000 },
+      ],
+      [{ card: named('a', { gloss: 'owed' }), drops: 1, forgot: false }],
+    );
+    expect(shownTimes()).toEqual(['8.0s', '7.0s', '6.0s']);
+    expect(within(screen.getByTestId('slowest-clears')).queryByText('owed')).toBeNull();
+    // The missed table still has it.
+    expect(screen.getByText('owed')).toBeInTheDocument();
+  });
+
+  it('shows nothing when the only slow clears are words still owed', () => {
+    results(
+      [{ card: card('a'), ms: 9000 }],
+      [{ card: card('a'), drops: 2, forgot: true }],
+    );
+    expect(screen.queryByTestId('slowest-clears')).toBeNull();
+  });
+});

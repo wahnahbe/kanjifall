@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { sfx } from '../../audio/sfx';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import type { RevengePoolEntry } from '../../revengePool';
+import { formatClearTime, pickSlowestClears, type SlowestClear } from '../../slowestClears';
 import { TierSeal } from '../TierSeal';
 import { useSettings } from '../useSettings';
 
@@ -33,15 +34,26 @@ interface ResultsScreenProps {
    *  there is none to show: no earlier run, the server did not answer, or a
    *  revenge round (its own short game, with no best). */
   bestBefore?: number | null;
+  /** This run's clears, one per card with its slowest time
+   *  (src/slowestClears.ts). The screen lists the few that were slow, which
+   *  are the words the player half-knows, so a run with no misses still
+   *  leaves something to look at. Unlike `revengePool` this is one run's
+   *  own: a slow clear two runs ago is not this run's news. */
+  slowestClears?: readonly SlowestClear[];
   onRevenge: (pool: Card[]) => void;
   onPlayAgain: () => void;
   onTitle: () => void;
 }
 
+const NO_CLEARS: readonly SlowestClear[] = [];
+
 export function ResultsScreen({
-  snapshot, revengePool, tierAdvance, bestBefore = null, onRevenge, onPlayAgain, onTitle,
+  snapshot, revengePool, tierAdvance, bestBefore = null, slowestClears = NO_CLEARS, onRevenge, onPlayAgain, onTitle,
 }: ResultsScreenProps) {
   const missed = revengePool;
+  // A word still owed is in the table above already, and a miss says more
+  // about it than a slow clear does.
+  const slowest = pickSlowestClears(slowestClears, new Set(missed.map((e) => e.card.id)));
   // Accuracy stays this run's own numbers: the pool spans runs.
   const attempts = snapshot.kills + snapshot.missed.length + snapshot.wrongSubmits;
   const accuracy = attempts === 0 ? 0 : Math.round((snapshot.kills / attempts) * 100);
@@ -94,6 +106,21 @@ export function ResultsScreen({
                 <td className="drops">
                   {drops > 1 && <span data-testid="drops">×{drops}</span>}
                 </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {slowest.length > 0 && (
+        <table className="slowest" data-testid="slowest-clears">
+          <caption>Slowest clears</caption>
+          <tbody>
+            {slowest.map(({ card, ms }) => (
+              <tr key={card.id} data-testid="slowest-clear">
+                <td>{card.kanji ?? card.kana[0]}</td>
+                <td>{card.kana[0]}</td>
+                <td>{card.gloss}</td>
+                <td className="time" data-testid="slowest-time">{formatClearTime(ms)}</td>
               </tr>
             ))}
           </tbody>

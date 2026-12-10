@@ -10,6 +10,7 @@ import { REVENGE_CONFIG } from './engine/constants';
 import type { Card, EnginePlan, GameMode } from './engine/types';
 import { noticeFor } from './planNotice';
 import { unlockForRevenge, updateRevengePool, type RevengePoolEntry } from './revengePool';
+import { updateSlowestClears, type SlowestClear } from './slowestClears';
 import type { TierProgress } from './shared/api';
 import { tierAdvanceLine } from './tierAdvance';
 import { Atmosphere, type AtmosphereScene } from './ui/Atmosphere';
@@ -178,6 +179,9 @@ export default function App() {
   // results screen; never reset — a word dropped two runs ago is still owed
   // until some run clears it. Page reload is the only reset.
   const [revengePool, setRevengePool] = useState<readonly RevengePoolEntry[]>([]);
+  // This run's slowest clear per card (src/slowestClears.ts), for the results
+  // screen. Unlike the pool above it is one run's own: emptied in beginRun.
+  const [slowestClears, setSlowestClears] = useState<readonly SlowestClear[]>([]);
   const {
     snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave, heartBackWave, lastGain,
   } = useEngine();
@@ -200,6 +204,7 @@ export default function App() {
       // A revenge round is its own short game and has no best.
       const bestKey = pool === 'revenge' ? null : `${mode}|${pool}`;
       setBestBefore(bestKey === null ? null : knownBestRef.current.get(bestKey) ?? null);
+      setSlowestClears([]);
       const recorder = new RunRecorder({ runId: crypto.randomUUID(), mode, pool, cards, listVersion });
       recorderRef.current = recorder;
       start({
@@ -217,6 +222,7 @@ export default function App() {
             }
           }
           setRevengePool((current) => updateRevengePool(current, event));
+          setSlowestClears((current) => updateSlowestClears(current, event));
           recorder.onEvent(event, view);
         },
       });
@@ -347,6 +353,7 @@ export default function App() {
         heartBackWave={heartBackWave}
         lastGain={lastGain}
         bestBefore={bestBefore}
+        slowestClears={slowestClears}
         planNotice={planNotice}
         tierAdvance={tierAdvance}
         revengePool={revengePool}
