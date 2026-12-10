@@ -244,3 +244,24 @@ test('best score: none on a first run, then the score to beat, from memory and f
   await endRun();
   await expect(page.getByTestId('best-score')).toHaveText(`Best ${first}`);
 });
+
+test('title: today shows the new words met against the goal, and the streak', async ({ page }) => {
+  // The other specs have played by now or have not; either way the line must
+  // agree with what the server says at this moment.
+  await page.goto('/?seed=42&mode=reading&pool=n5');
+  await dismissIntroAndKillFirstWord(page);
+  await clearRestOfWave(page); // waveCleared flushes the attempts and introductions
+  await expect
+    .poll(async () => (await (await page.request.get('/api/stats/today')).json()).playedToday, { timeout: 15_000 })
+    .toBe(true);
+  const today = await (await page.request.get('/api/stats/today')).json() as
+    { newWords: number; dailyWordGoal: number; streakDays: number };
+  expect(today.newWords).toBeGreaterThan(0);
+  expect(today.streakDays).toBe(1); // the e2e database starts empty
+
+  await page.goto('/');
+  const words = today.newWords >= today.dailyWordGoal
+    ? `Today's ${today.dailyWordGoal} new words are done`
+    : `${today.newWords} of ${today.dailyWordGoal} new words today`;
+  await expect(page.getByTestId('title-today')).toHaveText(`${words} · 1-day streak`);
+});

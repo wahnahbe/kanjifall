@@ -124,6 +124,18 @@ export const statsOverviewSchema = z.object({
 });
 export type StatsOverview = z.infer<typeof statsOverviewSchema>;
 
+/** GET /api/stats/today: what the title screen says about today. */
+export const todaySchema = z.object({
+  /** Words introduced since local midnight: what the daily goal counts. */
+  newWords: z.number().int().nonnegative(),
+  dailyWordGoal: z.number().int().nonnegative(),
+  /** Consecutive local days with play, ending today, or yesterday when
+   *  today has none yet. */
+  streakDays: z.number().int().nonnegative(),
+  playedToday: z.boolean(),
+});
+export type Today = z.infer<typeof todaySchema>;
+
 /** A group of attempts and how many of them were kills. The client works
  *  out the rate, and decides what is too few to show one for. */
 const tallySchema = z.object({ attempts: z.number().int(), kills: z.number().int() });
