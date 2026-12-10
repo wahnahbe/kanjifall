@@ -11,7 +11,7 @@ import { REVENGE_CONFIG, START_PACE_WAVE_OFFSET } from './engine/constants';
 import { getSettings } from './data/settings';
 import type { Card, EnginePlan, GameMode } from './engine/types';
 import { noticeFor } from './planNotice';
-import { restoreRevengePool, unlockForRevenge, updateRevengePool, type RevengePoolEntry } from './revengePool';
+import { owedInMode, restoreRevengePool, unlockForRevenge, updateRevengePool, type RevengePoolEntry } from './revengePool';
 import { EMPTY_SLOW_CLEAR_LOG, updateSlowestClears, type SlowClearLog } from './slowestClears';
 import type { TierProgress } from './shared/api';
 import { tierAdvanceLine } from './tierAdvance';
@@ -176,20 +176,25 @@ export default function App() {
   // Reset alongside planNotice so a replay never shows a stale prior run's
   // achievement before its own gameOver has had a chance to recompute it.
   const [tierAdvance, setTierAdvance] = useState<string | null>(null);
-  // Every word dropped this sitting and not cleared since, newest first
-  // (src/revengePool.ts). Fed by every run's events below and read by the
-  // results screen; never reset — a word dropped two runs ago is still owed
-  // until some run clears it. A page reload empties it, and the next fresh
-  // run refills it from what the server still holds as owed (beginFromPool).
+  // Every word dropped this sitting and not cleared since, newest first, each
+  // entry in the mode it was dropped in (src/revengePool.ts). Fed by every
+  // run's events below; never reset — a word dropped two runs ago is still
+  // owed until some run in the same mode clears it. A page reload empties it,
+  // and the next fresh run refills its mode's entries from what the server
+  // still holds as owed in that mode (beginFromPool).
   const [revengePool, setRevengePool] = useState<readonly RevengePoolEntry[]>([]);
+  // The mode of the run on screen (lastRunRef's mode, as state so a render
+  // can read it): the results screen is handed this mode's entries only.
+  const [runMode, setRunMode] = useState<GameMode>('reading');
   // This run's slowest clear per card, by the time spent on the word
   // (src/slowestClears.ts), for the results screen. Unlike the pool above it
   // is one run's own: emptied in beginRun.
   const [slowClearLog, setSlowClearLog] = useState<SlowClearLog>(EMPTY_SLOW_CLEAR_LOG);
-  // Every card this page has seen cleared. The server's owed list can be a
-  // moment behind (a run's kills reach it at the wave's end, or wait in the
-  // outbox), and a word cleared here must not be restored as still owed.
-  const clearedIdsRef = useRef<Set<string>>(new Set());
+  // Every card this page has seen cleared, per mode. The server's owed list
+  // can be a moment behind (a run's kills reach it at the wave's end, or wait
+  // in the outbox), and a word cleared here must not be restored as still
+  // owed in the mode it was cleared in. A kill in the other mode says nothing.
+  const clearedIdsRef = useRef<Record<GameMode, Set<string>>>({ reading: new Set(), recall: new Set() });
   const {
     snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave, heartBackWave, lastGain,
   } = useEngine();
@@ -210,6 +215,7 @@ export default function App() {
       pace?: number,
     ) => {
       lastRunRef.current = { mode, cards, listVersion, pool };
+      setRunMode(mode);
       setPlanNotice(notice);
       setTierAdvance(null);
       // The starting pace is read once per run - revenge rounds included
@@ -238,8 +244,8 @@ export default function App() {
               if (known === undefined || event.score > known) knownBestRef.current.set(bestKey, event.score);
             }
           }
-          if (event.type === 'wordKilled') clearedIdsRef.current.add(event.word.card.id);
-          setRevengePool((current) => updateRevengePool(current, event));
+          if (event.type === 'wordKilled') clearedIdsRef.current[mode].add(event.word.card.id);
+          setRevengePool((current) => updateRevengePool(current, event, mode));
           const eventAtMs = view.snapshot.timeMs; // the engine clock, read now and not when React runs the updater
           setSlowClearLog((current) => updateSlowestClears(current, event, eventAtMs));
           recorder.onEvent(event, view);
@@ -294,8 +300,8 @@ export default function App() {
       // A word the plan parks as new is left out: a revenge round keeps it
       // parked for its ceremony (unlockForRevenge), so it could never fall.
       if (owed !== null) {
-        const skip = new Set([...clearedIdsRef.current, ...(plan?.newCardIds ?? [])]);
-        setRevengePool((current) => restoreRevengePool(current, owed, cards, skip));
+        const skip = new Set([...clearedIdsRef.current[mode], ...(plan?.newCardIds ?? [])]);
+        setRevengePool((current) => restoreRevengePool(current, owed, cards, skip, mode));
       }
       beginRun(mode, cards, listVersion, pool, plan, notice, pace);
     } catch (error: unknown) {
@@ -388,7 +394,7 @@ export default function App() {
         slowestClears={slowClearLog.clears}
         planNotice={planNotice}
         tierAdvance={tierAdvance}
-        revengePool={revengePool}
+        revengePool={owedInMode(revengePool, runMode)}
         onIntroduced={(cardId) => {
           introducedIdsRef.current.add(cardId);
           recorderRef.current?.recordIntroduction(cardId);
@@ -409,6 +415,8 @@ export default function App() {
             // of revenge's reach, preserving their ceremony for a later
             // planned run; both replay paths stay identical (see
             // replayPlan's doc comment for the failure this guards against).
+            // `missed` is what the results screen listed: the words owed in
+            // the last run's mode, which is the mode this round is played in.
             // The pool spans runs, so it can name cards the last run's plan
             // never listed; unlockForRevenge makes those drawable (and keeps
             // the parked ones parked — see src/revengePool.ts).
