@@ -121,6 +121,9 @@ test('reading mode: intro → dismiss → type reading → kill scores', async (
   // The word just won stays in the buffer flanks until the next correct answer.
   await expect(page.getByTestId('flank-reading')).toHaveText(reading);
   await expect(page.getByTestId('flank-gloss')).not.toHaveText('');
+  // The kill's points are shown under the score. It was typed as soon as the
+  // word appeared, so part of them is the speed bonus.
+  await expect(page.getByTestId('score-gain')).toHaveText(/^\+\d+ speed \+\d+$/);
 
   // spec §8: "assert ... the attempt row exists in the DB." A single kill
   // only buffers the attempt in memory; clearing the rest of wave 1 fires

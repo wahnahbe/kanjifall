@@ -179,7 +179,7 @@ export default function App() {
   // until some run clears it. Page reload is the only reset.
   const [revengePool, setRevengePool] = useState<readonly RevengePoolEntry[]>([]);
   const {
-    snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave, heartBackWave,
+    snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave, heartBackWave, lastGain,
   } = useEngine();
 
   // The sole place planNotice is set, for fresh starts and both replay paths
@@ -345,6 +345,7 @@ export default function App() {
         lastWon={lastWon}
         perfectWave={perfectWave}
         heartBackWave={heartBackWave}
+        lastGain={lastGain}
         bestBefore={bestBefore}
         planNotice={planNotice}
         tierAdvance={tierAdvance}

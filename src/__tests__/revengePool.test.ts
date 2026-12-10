@@ -17,7 +17,7 @@ const lapsed = (c: Card): GameEvent => ({ type: 'wordMissed', word: word(c), lap
 /** The comeback dropped again: the word fell dark, so this miss is no lapse. */
 const droppedAgain = (c: Card): GameEvent => ({ type: 'wordMissed', word: word(c), lapse: false, light: 'dark' });
 const killed = (c: Card): GameEvent =>
-  ({ type: 'wordKilled', word: word(c), msToKill: 500, points: 100, combo: 1, relit: false });
+  ({ type: 'wordKilled', word: word(c), msToKill: 500, points: 100, speedBonus: 0, combo: 1, relit: false });
 
 const ids = (pool: readonly RevengePoolEntry[]) => pool.map((e) => e.card.id);
 

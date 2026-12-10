@@ -16,3 +16,25 @@ export function pointsFor(card: Card, wave: number, combo: number): number {
   const waveBonus = base * WAVE_BONUS_RATE * (wave - 1);
   return Math.round((base + waveBonus) * comboMultiplier(combo));
 }
+
+/** A word cleared at the top of the field is worth this much more. */
+const SPEED_BONUS_RATE = 0.5;
+/** The bonus runs out here. It is where recall mode's hint appears
+ *  (DEFAULT_CONFIG.hintAtY): an answer given after the hint is never a fast one. */
+const SPEED_BONUS_UNTIL_Y = 0.6;
+
+/**
+ * What a kill scores: `pointsFor`, plus a bonus for clearing the word while
+ * it is still high (`y`: 0 = top, 1 = floor). The bonus is linear, from
+ * SPEED_BONUS_RATE of the kill's points at the very top to nothing at
+ * SPEED_BONUS_UNTIL_Y, so knowing a word at once is worth more than working
+ * it out as it lands. `speedBonus` is the part of `points` it added.
+ */
+export function scoreKill(
+  card: Card, wave: number, combo: number, y: number,
+): { points: number; speedBonus: number } {
+  const plain = pointsFor(card, wave, combo);
+  const height = Math.max(0, Math.min(1, (SPEED_BONUS_UNTIL_Y - y) / SPEED_BONUS_UNTIL_Y));
+  const speedBonus = Math.round(plain * SPEED_BONUS_RATE * height);
+  return { points: plain + speedBonus, speedBonus };
+}

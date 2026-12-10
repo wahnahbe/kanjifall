@@ -337,3 +337,18 @@ describe('Hud: a perfect wave that gave a heart back', () => {
   });
 });
 
+describe('Hud: what the last kill scored', () => {
+  it('shows nothing before a kill', () => {
+    render(<Hud snapshot={snapshot} />);
+    expect(screen.queryByTestId('score-gain')).toBeNull();
+  });
+
+  it('shows the points, and the speed part only when there was one', () => {
+    const { rerender } = render(<Hud snapshot={snapshot} lastGain={{ points: 340, speedBonus: 85 }} />);
+    expect(screen.getByTestId('score-gain')).toHaveTextContent('+340 speed +85');
+    rerender(<Hud snapshot={snapshot} lastGain={{ points: 255, speedBonus: 0 }} />);
+    expect(screen.getByTestId('score-gain')).toHaveTextContent(/^\+255$/);
+    expect(screen.queryByTestId('score-gain-speed')).toBeNull();
+  });
+});
+

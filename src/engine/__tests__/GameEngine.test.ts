@@ -937,3 +937,28 @@ describe('a perfect wave gives a heart back', () => {
     expect(restored(events)).toEqual([]);
   });
 });
+
+describe('the speed bonus', () => {
+  const neko = cards.filter((c) => c.id === 'neko');
+  const killAfter = (ms: number) => {
+    const engine = new GameEngine({ cards: neko, mode: 'reading', seed: 1, config });
+    const events: GameEvent[] = [];
+    engine.subscribe((e) => events.push(e));
+    engine.start();
+    advance(engine, ms);
+    typeWord(engine, 'neko');
+    const killed = events.find((e) => e.type === 'wordKilled');
+    if (killed?.type !== 'wordKilled') throw new Error('no kill');
+    return { killed, score: engine.getSnapshot().score };
+  };
+
+  it('a word cleared high scores more than the same word cleared low, and the score is the event', () => {
+    const fast = killAfter(100); // y ~ 0.01
+    const slow = killAfter(8000); // y ~ 0.8, past the bonus
+    expect(slow.killed.speedBonus).toBe(0);
+    expect(fast.killed.speedBonus).toBeGreaterThan(0);
+    expect(fast.killed.points).toBe(slow.killed.points + fast.killed.speedBonus);
+    expect(fast.score).toBe(fast.killed.points);
+  });
+});
+

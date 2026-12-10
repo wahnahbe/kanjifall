@@ -64,7 +64,9 @@ export interface AirborneWord {
 
 export type GameEvent =
   | { type: 'wordSpawned'; word: AirborneWord }
-  | { type: 'wordKilled'; word: AirborneWord; msToKill: number; points: number; combo: number; relit: boolean }
+  /** `points` is everything the kill scored; `speedBonus` is the part of it
+   *  earned by clearing the word high on the field (scoring.scoreKill). */
+  | { type: 'wordKilled'; word: AirborneWord; msToKill: number; points: number; speedBonus: number; combo: number; relit: boolean }
   | { type: 'wordMissed'; word: AirborneWord; lapse: boolean; light: LightState }
   | { type: 'wrongSubmit'; submittedKana: string }
   | { type: 'bufferChanged'; kana: string; romaji: string; lockedIds: number[] }
@@ -116,4 +118,10 @@ export interface EngineConfig {
   /** A wave from this one on, cleared with no miss and no wrong answer, gives
    *  back one lost heart (never above `lives`). 0 = never. */
   perfectWaveHeartFrom: number;
+  /** Most times one card may fall in a single wave; a wave over a pool too
+   *  small to fill it is cut short instead of repeating. 0 = no limit. */
+  maxRepeatsPerWave: number;
+  /** Extra introductions allowed before a wave when nothing at all is
+   *  reviewable yet (a first run's wave 1), so it is not the same two words. */
+  emptyPoolExtraIntros: number;
 }

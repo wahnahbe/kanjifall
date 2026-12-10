@@ -2,7 +2,7 @@ import { DEFAULT_CONFIG, LANES, STEP_MS } from './constants';
 import { InputBuffer } from './InputBuffer';
 import { findExactMatches, findPrefixMatches, selectTarget } from './matcher';
 import { mulberry32 } from './rng';
-import { pointsFor } from './scoring';
+import { scoreKill } from './scoring';
 import { Spawner, type WavePlan } from './Spawner';
 import type {
   AirborneWord, Card, EngineConfig, EnginePlan, EngineSnapshot, GameEvent, GameMode, GameStatus,
@@ -396,7 +396,7 @@ export class GameEngine {
   private killWord(word: AirborneWord): void {
     this.words = this.words.filter((w) => w.instanceId !== word.instanceId);
     const msToKill = this.timeMs - word.spawnedAt;
-    const points = pointsFor(word.card, this.wave, this.combo);
+    const { points, speedBonus } = scoreKill(word.card, this.wave, this.combo, word.y);
     this.combo += 1;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
     this.kills += 1;
@@ -407,7 +407,7 @@ export class GameEngine {
     // (lapse spec §5.2).
     const relit = word.light === 'dark';
     this.lightById.set(word.card.id, 'lit');
-    this.emit({ type: 'wordKilled', word, msToKill, points, combo: this.combo, relit });
+    this.emit({ type: 'wordKilled', word, msToKill, points, speedBonus, combo: this.combo, relit });
   }
 
   private refreshLocks(): void {

@@ -61,6 +61,8 @@ export function useEngine() {
   const [perfectWave, setPerfectWave] = useState<number | null>(null);
   // The wave whose perfect clear just gave a heart back, until the next starts.
   const [heartBackWave, setHeartBackWave] = useState<number | null>(null);
+  // What the last kill scored, until the next wave starts.
+  const [lastGain, setLastGain] = useState<{ points: number; speedBonus: number } | null>(null);
 
   // Snapshot store: replaced on engine events only (words render via Pixi, not React).
   const snapshotRef = useRef<EngineSnapshot>(IDLE_SNAPSHOT);
@@ -86,6 +88,7 @@ export function useEngine() {
     setLastWon(null);
     setPerfectWave(null);
     setHeartBackWave(null);
+    setLastGain(null);
     setRunId((n) => n + 1);
   }, []);
 
@@ -128,6 +131,8 @@ export function useEngine() {
       if (event.type === 'waveStarting' || event.type === 'gameOver') setHeartBackWave(null);
       if (event.type === 'waveStarting') setIntroCards(event.newCards);
       if (event.type === 'wordKilled') setLastWon(event.word.card);
+      if (event.type === 'wordKilled') setLastGain({ points: event.points, speedBonus: event.speedBonus });
+      if (event.type === 'waveStarting' || event.type === 'gameOver') setLastGain(null);
       if (event.type === 'waveStarting' || event.type === 'gameOver') setLastWon(null);
       try {
         playSfx(event, engine.getSnapshot());
@@ -217,5 +222,5 @@ export function useEngine() {
     };
   }, [runId]);
 
-  return { snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave, heartBackWave };
+  return { snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave, heartBackWave, lastGain };
 }
