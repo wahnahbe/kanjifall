@@ -67,6 +67,10 @@ export const finalizeRunSchema = z.object({
   accuracy: z.number().min(0).max(1),
 });
 
+/** GET /api/runs/best: the highest finished score for one mode and pool, or
+ *  null when no such run has been finished. */
+export const bestScoreSchema = z.object({ best: z.number().int().nonnegative().nullable() });
+
 export const profileSchema = z.object({
   targetLevel: z.union([z.literal(5), z.literal(4), z.literal(3), z.literal(2)]),
   examDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

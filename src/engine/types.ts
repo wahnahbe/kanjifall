@@ -71,6 +71,7 @@ export type GameEvent =
   | { type: 'waveStarting'; wave: number; cards: Card[]; newCards: Card[] }
   | { type: 'resumed'; wave: number }
   | { type: 'waveCleared'; wave: number }
+  | { type: 'heartRestored'; wave: number; lives: number }
   | { type: 'paused' }
   | { type: 'unpaused' }
   | { type: 'gameOver'; score: number; wave: number; ownedIds: string[] };
@@ -112,4 +113,7 @@ export interface EngineConfig {
   hintAtY: number; // recall mode: kanji grace hint appears when word.y crosses this
   pauseOnWaveStart: boolean; // emit waveStarting and hold in 'waveIntro' until resume()
   maxWaves: number; // waves before the run ends cleared; 0 = endless
+  /** A wave from this one on, cleared with no miss and no wrong answer, gives
+   *  back one lost heart (never above `lives`). 0 = never. */
+  perfectWaveHeartFrom: number;
 }

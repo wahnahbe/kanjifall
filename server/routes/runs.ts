@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
-import { createRunSchema, eventsBatchSchema, finalizeRunSchema } from '../../src/shared/api';
+import { and, eq, isNotNull, max } from 'drizzle-orm';
+import {
+  createRunSchema, eventsBatchSchema, finalizeRunSchema, gameModeSchema,
+} from '../../src/shared/api';
 import type { DbHandle } from '../db/connect';
 import { attempts, ingestedBatches, runs, wrongSubmits } from '../db/schema';
 
@@ -22,6 +24,22 @@ export function runsRoutes(handle: DbHandle): Hono {
       listVersion: run.listVersion,
     }).run();
     return c.json({ id: run.id }, 201);
+  });
+
+  // The score to beat: the best finished run for this mode and pool. A run
+  // that never finalized has no score and does not count.
+  app.get('/best', (c) => {
+    const mode = gameModeSchema.safeParse(c.req.query('mode'));
+    const pool = c.req.query('pool');
+    if (!mode.success || pool === undefined || pool.length === 0) {
+      return c.json({ error: 'mode and pool are required' }, 400);
+    }
+    const row = handle.db
+      .select({ best: max(runs.score) })
+      .from(runs)
+      .where(and(eq(runs.mode, mode.data), eq(runs.pool, pool), isNotNull(runs.score)))
+      .get();
+    return c.json({ best: row?.best ?? null }, 200);
   });
 
   app.post('/:id/events', async (c) => {

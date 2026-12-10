@@ -358,3 +358,41 @@ describe('PATCH /api/runs/:id', () => {
     expect(rowAfterReplay).toEqual(row);
   });
 });
+
+describe('GET /api/runs/best', () => {
+  const finalize = (score: number) => ({
+    endedAt: Date.now(), score, wavesCleared: 1, durationMs: 1000, pausedMs: 0, maxCombo: 1, accuracy: 1,
+  });
+  async function finishedRun(app: ReturnType<typeof buildApp>, overrides: Partial<CreateRun>, score: number | null) {
+    const body = makeCreateRunBody(overrides);
+    await app.request('/api/runs', jsonRequest(body));
+    if (score !== null) await app.request(`/api/runs/${body.id}`, jsonRequest(finalize(score), 'PATCH'));
+  }
+
+  it('is the highest finished score for that mode and pool only', async () => {
+    const t = makeTestDb();
+    cleanup = t.cleanup;
+    const app = buildApp(t.handle);
+    await finishedRun(app, {}, 300);
+    await finishedRun(app, {}, 900);
+    await finishedRun(app, {}, null); // never finalized
+    await finishedRun(app, { mode: 'recall' }, 5000);
+    await finishedRun(app, { pool: 'n4' }, 7000);
+    await finishedRun(app, { pool: 'list:3' }, 42);
+
+    const best = async (query: string) => (await app.request(`/api/runs/best?${query}`)).json();
+    expect(await best('mode=reading&pool=n5')).toEqual({ best: 900 });
+    expect(await best('mode=recall&pool=n5')).toEqual({ best: 5000 });
+    expect(await best(`mode=reading&pool=${encodeURIComponent('list:3')}`)).toEqual({ best: 42 });
+    expect(await best('mode=recall&pool=n3')).toEqual({ best: null });
+  });
+
+  it('rejects a missing or unknown mode, and a missing pool', async () => {
+    const t = makeTestDb();
+    cleanup = t.cleanup;
+    const app = buildApp(t.handle);
+    expect((await app.request('/api/runs/best?pool=n5')).status).toBe(400);
+    expect((await app.request('/api/runs/best?mode=sideways&pool=n5')).status).toBe(400);
+    expect((await app.request('/api/runs/best?mode=reading')).status).toBe(400);
+  });
+});

@@ -413,6 +413,14 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 }
 .hud-pip-live::before { background: var(--color-danger); }
 .hud-pip-spent::before { background: var(--color-danger-soft); }
+/* The heart a perfect wave gave back. The live pip is the state; the pop is
+   decoration, and the HUD's label says the same thing in words. */
+.hud-pip-back { animation: pip-back 480ms ease-out; }
+@keyframes pip-back {
+  0% { transform: skewX(-22deg) scale(1); opacity: 0.2; }
+  45% { transform: skewX(-22deg) scale(1.6); opacity: 1; }
+  100% { transform: skewX(-22deg) scale(1); }
+}
 /* Spec §7: "Lives, score, combo, buffer" glow at effects=full only — applied
    via .hud-glow (Hud.tsx, driven by live settings) on the chrome boxes
    themselves, never as text-shadow on the --text-2xs tabs/labels (hud-tab,
@@ -492,6 +500,10 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   background: color-mix(in srgb, var(--color-ground-deep) 88%, transparent);
   pointer-events: auto;
 }
+/* The score to beat, under the run's own numbers. Mono like every count; a
+   new best takes the accent. */
+.best-score { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-faint); }
+.best-score-new { color: var(--color-accent); }
 .missed { border-collapse: collapse; }
 /* Spec §9.3: vermillion is never small text. This cell's font-size inherits
    the page's --text-base, so --color-danger clears 4.5:1 here — pinned
@@ -729,5 +741,5 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .combo-pop, .tier-seal { animation: none; }
+  .combo-pop, .tier-seal, .hud-pip-back { animation: none; }
 }

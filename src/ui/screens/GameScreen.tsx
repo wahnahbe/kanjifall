@@ -22,6 +22,10 @@ interface GameScreenProps {
   lastWon?: Card | null;
   /** Forwarded straight to Hud: the wave just cleared perfectly, if any. */
   perfectWave?: number | null;
+  /** Forwarded straight to Hud: the wave whose perfect clear gave a heart back. */
+  heartBackWave?: number | null;
+  /** Forwarded straight to ResultsScreen: the best score before this run. */
+  bestBefore?: number | null;
   onIntroduced: (cardId: string) => void;
   onIntroComplete: () => void;
   /** Leave the pause (Escape does the same). */
@@ -34,7 +38,7 @@ interface GameScreenProps {
 }
 
 export function GameScreen({
-  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, perfectWave, onIntroduced, onIntroComplete,
+  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, perfectWave, heartBackWave = null, bestBefore = null, onIntroduced, onIntroComplete,
   onUnpause, onEndRun, onRevenge, onPlayAgain, onTitle,
 }: GameScreenProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -76,7 +80,7 @@ export function GameScreen({
   return (
     <div className="game-screen" ref={rootRef} data-testid="game-screen" data-run-end-beat={runEndBeat ? '' : undefined} data-paused={snapshot.status === 'paused' ? '' : undefined}>
       <div className="pixi-host" ref={hostRef} />
-      <Hud snapshot={snapshot} waveLabelHidden={snapshot.status === 'waveIntro'} lastWon={lastWon} perfectWave={perfectWave} />
+      <Hud snapshot={snapshot} waveLabelHidden={snapshot.status === 'waveIntro'} lastWon={lastWon} perfectWave={perfectWave} heartBack={heartBackWave !== null && heartBackWave === snapshot.wave} />
       <ImeWarning />
       {snapshot.status === 'playing' && planNotice !== null && (
         <p className="plan-notice" data-testid="plan-notice">{planNotice}</p>
@@ -107,6 +111,7 @@ export function GameScreen({
           snapshot={snapshot}
           revengePool={revengePool}
           tierAdvance={tierAdvance}
+          bestBefore={bestBefore}
           onRevenge={onRevenge}
           onPlayAgain={onPlayAgain}
           onTitle={onTitle}

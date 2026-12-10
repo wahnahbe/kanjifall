@@ -3,6 +3,14 @@ import type { EngineConfig } from './types';
 /** Fixed simulation step (ms). */
 export const STEP_MS = 1000 / 60;
 
+/**
+ * The first wave a perfect clear counts on: wave 1 is the handful of words
+ * the ceremony has just taught, so clearing it clean is not yet an
+ * achievement. The HUD's "perfect" mark (ui/perfectWave.ts) and the heart a
+ * perfect wave gives back both start here.
+ */
+export const PERFECT_FIRST_WAVE = 2;
+
 /** Horizontal spawn lanes (normalized x centers). */
 export const LANES = [0.15, 0.32, 0.5, 0.68, 0.85];
 
@@ -26,6 +34,7 @@ export const DEFAULT_CONFIG: EngineConfig = {
   hintAtY: 0.6,
   pauseOnWaveStart: false, // engine default keeps M1 behavior; the UI opts in
   maxWaves: 0, // 0 = endless; a positive value ends the run cleared after that wave
+  perfectWaveHeartFrom: PERFECT_FIRST_WAVE,
 };
 
 /**

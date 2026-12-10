@@ -321,3 +321,19 @@ describe('Hud: a perfect wave (PRD R17, ink-moments spec §6)', () => {
     expect(screen.getByTestId('wave-enso')).not.toBe(first);
   });
 });
+
+describe('Hud: a perfect wave that gave a heart back', () => {
+  it('says so in the label and pops the pip that came back', () => {
+    const { container } = render(<Hud snapshot={{ ...snapshot, lives: 2 }} perfectWave={snapshot.wave} heartBack />);
+    expect(screen.getByTestId('wave-perfect')).toHaveTextContent('perfect · heart back');
+    const pips = [...container.querySelectorAll('.hud-pip')];
+    expect(pips.map((p) => p.classList.contains('hud-pip-back'))).toEqual([false, true, false]);
+  });
+
+  it('a perfect wave with nothing to give back is just perfect', () => {
+    const { container } = render(<Hud snapshot={snapshot} perfectWave={snapshot.wave} />);
+    expect(screen.getByTestId('wave-perfect')).toHaveTextContent(/^perfect$/);
+    expect(container.querySelector('.hud-pip-back')).toBeNull();
+  });
+});
+

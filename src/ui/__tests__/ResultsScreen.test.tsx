@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -252,5 +252,31 @@ describe('tier celebration (juice-pass spec §6)', () => {
       onRevenge={noop} onPlayAgain={noop} onTitle={noop} />);
     expect(screen.queryByTestId('tier-advance')).toBeNull();
     expect(sfx.tierFanfare).not.toHaveBeenCalled();
+  });
+});
+
+describe('ResultsScreen: the score to beat', () => {
+  const results = (score: number, bestBefore?: number | null) =>
+    render(<ResultsScreen snapshot={snap({ status: 'gameOver', score })} revengePool={[]} tierAdvance={null}
+      bestBefore={bestBefore} onRevenge={noop} onPlayAgain={noop} onTitle={noop} />);
+
+  it('shows nothing when there is no earlier best', () => {
+    results(500, null);
+    expect(screen.queryByTestId('best-score')).toBeNull();
+    cleanup();
+    results(500);
+    expect(screen.queryByTestId('best-score')).toBeNull();
+  });
+
+  it('shows the best when the run did not beat it, a tie included', () => {
+    results(500, 500);
+    expect(screen.getByTestId('best-score')).toHaveTextContent('Best 500');
+    expect(screen.getByTestId('best-score')).not.toHaveClass('best-score-new');
+  });
+
+  it('says so when the run beat it, and what it was', () => {
+    results(501, 500);
+    expect(screen.getByTestId('best-score')).toHaveTextContent('New best · was 500');
+    expect(screen.getByTestId('best-score')).toHaveClass('best-score-new');
   });
 });
