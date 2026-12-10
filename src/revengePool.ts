@@ -19,7 +19,8 @@ export interface RevengePoolEntry {
 /**
  * The revenge pool: every word dropped during this sitting that has not been
  * cleared since, newest drop first. It lives in App for the whole page life
- * (across runs, replays and trips to the title) and feeds the results
+ * (across runs, replays and trips to the title; restoreRevengePool below
+ * refills it from the server after a reload) and feeds the results
  * screen's Revenge round, so a word dropped in one run and not yet taken
  * back is still owed on the next results screen. A kill in ANY run — a
  * normal run, a revenge round, a lapse comeback relight — settles the debt;
@@ -42,6 +43,39 @@ export function updateRevengePool(
     return pool.some((e) => e.card.id === id) ? pool.filter((e) => e.card.id !== id) : pool;
   }
   return pool;
+}
+
+/**
+ * Puts back what a page reload emptied: the words the server still holds as
+ * owed (GET /api/stats/owed, newest drop first) join the pool behind what the
+ * page already has. The page's own entries are fresher than the server's
+ * answer — a run's last events may still be on their way there — so a card
+ * already in the pool is left exactly as it is, and the restored ones follow
+ * in the server's order: they were all dropped before this page saw anything.
+ *
+ * An owed id is resolved against `cards`, the pool the run is about to play;
+ * one that is not in it is skipped, and comes back with a run of its own
+ * pool. `skip` names the ids that must not come back at all: the caller
+ * passes the cards this page has seen cleared (the server may not have heard
+ * yet) and the ones the run's plan parks as new (unlockForRevenge keeps those
+ * out of a revenge round, so they would be owed and never fall).
+ */
+export function restoreRevengePool(
+  pool: readonly RevengePoolEntry[],
+  owed: readonly { cardId: string; drops: number; forgot: boolean }[],
+  cards: readonly Card[],
+  skip: ReadonlySet<string>,
+): readonly RevengePoolEntry[] {
+  const held = new Set(pool.map((e) => e.card.id));
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const restored: RevengePoolEntry[] = [];
+  for (const { cardId, drops, forgot } of owed) {
+    const card = byId.get(cardId);
+    if (card === undefined || held.has(cardId) || skip.has(cardId)) continue;
+    held.add(cardId);
+    restored.push({ card, drops, forgot });
+  }
+  return restored.length === 0 ? pool : [...pool, ...restored];
 }
 
 /**

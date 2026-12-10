@@ -37,4 +37,10 @@ export const STATS = {
   /** A wrong answer this close to a falling word's reading is a typo. */
   typoMaxEdits: 1,
   confusionLimit: 5,
+  // --- The words still owed (GET /api/stats/owed) ---
+  /** A word last dropped longer ago than this is no longer owed: the revenge
+   *  pool is for recent sittings, and the planner brings back the rest. */
+  owedWindowDays: 7,
+  /** At most this many owed words are returned, the newest drops. */
+  owedLimit: 20,
 } as const;
