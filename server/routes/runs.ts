@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
-import { and, eq, isNotNull, max } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, max } from 'drizzle-orm';
 import {
   createRunSchema, eventsBatchSchema, finalizeRunSchema, gameModeSchema,
 } from '../../src/shared/api';
 import type { DbHandle } from '../db/connect';
 import { attempts, ingestedBatches, runs, wrongSubmits } from '../db/schema';
+import { RUNS } from '../runsConfig';
 
 export function runsRoutes(handle: DbHandle): Hono {
   const app = new Hono();
@@ -27,7 +28,8 @@ export function runsRoutes(handle: DbHandle): Hono {
   });
 
   // The score to beat: the best finished run for this mode and pool. A run
-  // that never finalized has no score and does not count.
+  // that never finalized has no score and does not count, and neither does
+  // one started before scoring last changed (RUNS.bestScoreSinceMs).
   app.get('/best', (c) => {
     const mode = gameModeSchema.safeParse(c.req.query('mode'));
     const pool = c.req.query('pool');
@@ -37,7 +39,12 @@ export function runsRoutes(handle: DbHandle): Hono {
     const row = handle.db
       .select({ best: max(runs.score) })
       .from(runs)
-      .where(and(eq(runs.mode, mode.data), eq(runs.pool, pool), isNotNull(runs.score)))
+      .where(and(
+        eq(runs.mode, mode.data),
+        eq(runs.pool, pool),
+        isNotNull(runs.score),
+        gte(runs.startedAt, RUNS.bestScoreSinceMs),
+      ))
       .get();
     return c.json({ best: row?.best ?? null }, 200);
   });

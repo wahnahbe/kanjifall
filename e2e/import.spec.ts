@@ -130,7 +130,10 @@ test('import a list and play it: ceremony, kill, persistence', async ({ page }) 
   // DB, true here because global-setup.ts wipes that DB once at the very
   // start of the run. listId is fetched once, here, and reused below for the
   // persistence poll rather than fetched twice.
-  const listId = ((await (await page.request.get('/api/lists')).json()) as { id: number }[])[0].id;
+  // By name, not position: synonyms.spec.ts saves a list of its own in the
+  // same database, possibly while this test runs, and newest sorts first.
+  const lists = (await (await page.request.get('/api/lists')).json()) as { id: number; name: string }[];
+  const listId = lists.find((list) => list.name === 'e2e-list')!.id;
   const readingPlan = (await (
     await page.request.get(`/api/plan?pool=list:${listId}&mode=reading`)
   ).json()) as ListPlanResponse;
