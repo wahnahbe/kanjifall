@@ -325,6 +325,11 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 .game-screen { position: relative; height: 100%; }
 /* A pause is not thinking time: the words are out of sight until play resumes. */
 .game-screen[data-paused] .pixi-host canvas { visibility: hidden; }
+/* Nor is the field part of the results: a lost run ends with words still in
+   the air, and through the overlay they sat behind the score and the tables.
+   The attribute is set only once the results are shown, so the run-end ink
+   beat (data-run-end-beat) has the canvas to itself first. */
+.game-screen[data-results] .pixi-host canvas { visibility: hidden; }
 .pixi-host {
   position: absolute;
   inset: 0 0 var(--size-machine-band) 0;
@@ -526,6 +531,24 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
    new best takes the accent. */
 .best-score { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-faint); }
 .best-score-new { color: var(--color-accent); }
+/* The results hold up to 20 owed words plus the slowest clears. Everything
+   on the screen keeps its height except the lists, which give way and
+   scroll, so the buttons are on screen at any window height. The padding
+   keeps the heading and the buttons off the window's edges when they do. */
+.overlay.results { padding: var(--space-5) var(--space-4); }
+.overlay.results > * { flex: none; }
+.overlay.results > .results-lists {
+  flex: 0 1 auto; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-4);
+  padding: 0 var(--space-4);
+}
+/* The scrollbar is the only sign that the list goes on, so it is drawn and
+   not left to the platform, which may hide it until the list is scrolled. */
+.results-lists::-webkit-scrollbar { width: 6px; }
+.results-lists::-webkit-scrollbar-thumb { background: var(--color-ink-faint); border-radius: 3px; }
+@supports not selector(::-webkit-scrollbar) {
+  .results-lists { scrollbar-width: thin; scrollbar-color: var(--color-ink-faint) transparent; }
+}
 .missed { border-collapse: collapse; }
 /* Spec §9.3: vermillion is never small text. This cell's font-size inherits
    the page's --text-base, so --color-danger clears 4.5:1 here — pinned

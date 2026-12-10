@@ -35,7 +35,8 @@ interface ResultsScreenProps {
    *  revenge round (its own short game, with no best). */
   bestBefore?: number | null;
   /** This run's clears, one per card with its slowest time
-   *  (src/slowestClears.ts). The screen lists the few that were slow, which
+   *  (src/slowestClears.ts): the time the player spent on the word, not
+   *  the time it hung in the air behind others. The screen lists the few that were slow, which
    *  are the words the player half-knows, so a run with no misses still
    *  leaves something to look at. Unlike `revengePool` this is one run's
    *  own: a slow clear two runs ago is not this run's news. */
@@ -71,7 +72,7 @@ export function ResultsScreen({
   }, [tierAdvance]);
 
   return (
-    <div className="overlay" data-testid="results">
+    <div className="overlay results" data-testid="results">
       {/* Revenge is the only capped run today, so `cleared` means a revenge clear; a second capped mode would need to key this copy on the pool instead. */}
       <h2>{snapshot.cleared ? 'Revenge complete' : 'Run over'}</h2>
       <p>
@@ -92,6 +93,16 @@ export function ResultsScreen({
       {tierAdvance !== null && settings.effects === 'off' && (
         <p className="tier-advance" data-testid="tier-advance">{tierAdvance}</p>
       )}
+      {/* The lists are the only part of the results that can grow: the pool
+          holds up to 20 words. They scroll inside this region (index.css
+          .results-lists) so the heading, the score and above all the buttons
+          below never leave the screen. Every owed word stays readable, which
+          is what the table is for; cutting it at "+12 more" would hide the
+          words the Revenge round is about to ask for. The region takes
+          focus so the arrow keys can scroll it, but Play again keeps the
+          first focus. */}
+      {(missed.length > 0 || slowest.length > 0) && (
+      <div className="results-lists" data-testid="results-lists" role="group" aria-label="Words to review" tabIndex={0}>
       {missed.length > 0 && (
         <table className="missed">
           <tbody>
@@ -125,6 +136,8 @@ export function ResultsScreen({
             ))}
           </tbody>
         </table>
+      )}
+      </div>
       )}
       <div className="results-buttons">
         <button

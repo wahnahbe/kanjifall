@@ -12,7 +12,7 @@ import { getSettings } from './data/settings';
 import type { Card, EnginePlan, GameMode } from './engine/types';
 import { noticeFor } from './planNotice';
 import { restoreRevengePool, unlockForRevenge, updateRevengePool, type RevengePoolEntry } from './revengePool';
-import { updateSlowestClears, type SlowestClear } from './slowestClears';
+import { EMPTY_SLOW_CLEAR_LOG, updateSlowestClears, type SlowClearLog } from './slowestClears';
 import type { TierProgress } from './shared/api';
 import { tierAdvanceLine } from './tierAdvance';
 import { Atmosphere, type AtmosphereScene } from './ui/Atmosphere';
@@ -182,9 +182,10 @@ export default function App() {
   // until some run clears it. A page reload empties it, and the next fresh
   // run refills it from what the server still holds as owed (beginFromPool).
   const [revengePool, setRevengePool] = useState<readonly RevengePoolEntry[]>([]);
-  // This run's slowest clear per card (src/slowestClears.ts), for the results
-  // screen. Unlike the pool above it is one run's own: emptied in beginRun.
-  const [slowestClears, setSlowestClears] = useState<readonly SlowestClear[]>([]);
+  // This run's slowest clear per card, by the time spent on the word
+  // (src/slowestClears.ts), for the results screen. Unlike the pool above it
+  // is one run's own: emptied in beginRun.
+  const [slowClearLog, setSlowClearLog] = useState<SlowClearLog>(EMPTY_SLOW_CLEAR_LOG);
   // Every card this page has seen cleared. The server's owed list can be a
   // moment behind (a run's kills reach it at the wave's end, or wait in the
   // outbox), and a word cleared here must not be restored as still owed.
@@ -211,7 +212,7 @@ export default function App() {
       // A revenge round is its own short game and has no best.
       const bestKey = pool === 'revenge' ? null : `${mode}|${pool}`;
       setBestBefore(bestKey === null ? null : knownBestRef.current.get(bestKey) ?? null);
-      setSlowestClears([]);
+      setSlowClearLog(EMPTY_SLOW_CLEAR_LOG);
       // The starting pace is read here, once per run - revenge rounds included
       // (same player, same hands). Left out entirely at the normal pace.
       const paceWaveOffset = START_PACE_WAVE_OFFSET[getSettings().startPace];
@@ -236,7 +237,8 @@ export default function App() {
           }
           if (event.type === 'wordKilled') clearedIdsRef.current.add(event.word.card.id);
           setRevengePool((current) => updateRevengePool(current, event));
-          setSlowestClears((current) => updateSlowestClears(current, event));
+          const eventAtMs = view.snapshot.timeMs; // the engine clock, read now and not when React runs the updater
+          setSlowClearLog((current) => updateSlowestClears(current, event, eventAtMs));
           recorder.onEvent(event, view);
         },
       });
@@ -376,7 +378,7 @@ export default function App() {
         heartBackWave={heartBackWave}
         lastGain={lastGain}
         bestBefore={bestBefore}
-        slowestClears={slowestClears}
+        slowestClears={slowClearLog.clears}
         planNotice={planNotice}
         tierAdvance={tierAdvance}
         revengePool={revengePool}
