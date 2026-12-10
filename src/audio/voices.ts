@@ -215,6 +215,28 @@ export function waveClearVoice(): Voice {
   };
 }
 
+/** When the heart-back voice comes in: the beat after the wave-clear voice's
+ *  third note (its notes fall at 0, 110 and 220 ms). */
+export const HEART_BACK_AT_MS = 330;
+
+/** A heart coming back after a perfect wave. It is triggered in the same
+ *  engine step as the wave-clear voice and is heard with it, so it waits for
+ *  that voice's three notes and answers them: the relit voice's two rising
+ *  tones (sines an octave up, a fifth apart, the second 40 ms behind), which
+ *  is already what getting something back sounds like here. They start on the
+ *  arpeggio's own C5 and G5, so they climb out of its chord, at three
+ *  quarters of the relit tones' level: under half a wave-clear note. No tick,
+ *  no stroke and no blip: nothing is cut. */
+export function heartBackVoice(): Voice {
+  return {
+    notes: [
+      { type: 'sine', freq: 523.25, endFreq: 1046.5, startMs: HEART_BACK_AT_MS, durMs: 160, peak: 0.12 },
+      { type: 'sine', freq: 783.99, endFreq: 1567.98, startMs: HEART_BACK_AT_MS + 40, durMs: 180, peak: 0.09 },
+    ],
+    noise: [],
+  };
+}
+
 export function gameOverVoice(): Voice {
   return {
     notes: [

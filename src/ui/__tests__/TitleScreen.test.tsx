@@ -106,3 +106,33 @@ describe('TitleScreen: today', () => {
   });
 });
 
+describe('TitleScreen: no keyboard', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const device = (matching: readonly string[]) =>
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: matching.includes(query) })));
+
+  it('says the game needs a keyboard on a touch device, and takes nothing away', () => {
+    device(['(pointer: coarse)', '(hover: none)']);
+    renderTitle();
+    const notice = screen.getByTestId('title-no-keyboard');
+    expect(notice).toHaveTextContent('KanjiFall is played on a keyboard. On this device, connect one to play.');
+    expect(notice).toHaveAttribute('role', 'note');
+    expect(screen.getByTestId('start-button')).toBeEnabled();
+  });
+
+  it('says nothing to a mouse or to a touchscreen laptop', () => {
+    device([]);
+    renderTitle();
+    device(['(pointer: coarse)']);
+    renderTitle();
+    expect(screen.getAllByTestId('title')).toHaveLength(2);
+    expect(screen.queryByTestId('title-no-keyboard')).toBeNull();
+  });
+
+  it('says nothing where the device cannot be asked (jsdom has no matchMedia)', () => {
+    expect(typeof globalThis.matchMedia).not.toBe('function');
+    renderTitle();
+    expect(screen.queryByTestId('title-no-keyboard')).toBeNull();
+  });
+});
+

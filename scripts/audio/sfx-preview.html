@@ -58,6 +58,8 @@ const VOICES = [
   { name: 'Wrong answer', note: 'a dry scratch under the first blip', make: () => V.wrongSubmitVoice(), was: () => pitched(V.wrongSubmitVoice()) },
   { name: 'Wave beat', note: 'new: the light rising', make: () => V.waveBeatVoice() },
   { name: 'Wave clear', note: 'unchanged', make: () => V.waveClearVoice() },
+  { name: 'Heart back', note: 'new: two tones rising, from 330 ms in, after the wave clear it is triggered with', make: () => V.heartBackVoice() },
+  { name: 'Wave clear + heart back', note: 'as heard after a perfect wave with a heart lost', make: () => ({ notes: [...V.waveClearVoice().notes, ...V.heartBackVoice().notes], noise: [] }) },
   { name: 'Game over', note: 'unchanged', make: () => V.gameOverVoice() },
   { name: 'Ceremony chime', note: 'unchanged', make: () => V.ceremonyChimeVoice() },
   { name: 'Tier fanfare', note: 'unchanged', make: () => V.tierFanfareVoice() },

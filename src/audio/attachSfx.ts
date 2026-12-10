@@ -26,6 +26,10 @@ export function attachSfx(
       case 'waveCleared':
         player.waveClear();
         break;
+      // Fires in the same step as waveCleared; the voice itself waits its turn.
+      case 'heartRestored':
+        player.heartBack();
+        break;
       case 'gameOver':
         if (!snapshot.cleared) player.gameOver();
         break;

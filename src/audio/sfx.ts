@@ -1,6 +1,6 @@
 import { getSettings } from '../data/settings';
 import {
-  ATTACK_MS, ceremonyChimeVoice, gameOverVoice, killVoice, lapseVoice, missVoice, NOISE_Q, NOTE_PEAK,
+  ATTACK_MS, ceremonyChimeVoice, gameOverVoice, heartBackVoice, killVoice, lapseVoice, missVoice, NOISE_Q, NOTE_PEAK,
   relitVoice, tierFanfareVoice, waveBeatVoice, waveClearVoice, wrongSubmitVoice, type Voice,
 } from './voices';
 
@@ -177,6 +177,11 @@ export const sfx = {
   },
   waveClear(): void {
     play(waveClearVoice());
+  },
+  /** A heart back after a perfect wave: two tones rising, after the
+   *  wave-clear voice it is triggered with. */
+  heartBack(): void {
+    play(heartBackVoice());
   },
   gameOver(): void {
     play(gameOverVoice());
