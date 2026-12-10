@@ -4,6 +4,7 @@ import type { Card, EngineSnapshot } from '../../engine/types';
 import { useSettings } from '../useSettings';
 import { warmInkCanvas } from '../inkCanvas';
 import { BufferReject } from './BufferReject';
+import { HeartBackTick } from './HeartBackTick';
 import { PerfectEnso } from './PerfectEnso';
 import { PERFECT_FIRST_WAVE } from '../perfectWave';
 import { pipStates } from './pips';
@@ -115,6 +116,8 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
                 className={`hud-pip hud-pip-${state}${perfect && heartBack && i === snapshot.lives - 1 ? ' hud-pip-back' : ''}`}
               />
             ))}
+            {/* Ink for the pip that came back: decoration, under the pip. */}
+            {perfect && heartBack && <HeartBackTick key={perfectWave} pip={snapshot.lives - 1} />}
           </div>
         </div>
       </div>

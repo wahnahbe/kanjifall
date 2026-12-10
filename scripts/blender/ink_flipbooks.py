@@ -13,6 +13,8 @@ with a palette token:
   enso   a circle brushed around a new word                   (ceremony, perfect wave, run cleared)
   wash   a wide flat brush pulled down the whole field        (wave clear, run lost)
   seal   a square seal, stamped, which stays                  (tier cleared)
+  tick   a short flick lifted through a pip                   (a heart given back)
+  underline one stroke pulled under a line, which stays       (a new best)
 
 Each has a calm version (slash-calm, slash-2-calm, ...): the stroke drawn
 and left whole, for effects 'reduced'. It is a handful of cells, and the
@@ -71,6 +73,9 @@ GLITCH_CLIPS = {
     "wash": dict(play_fps=40, fade_out=6, anchor=(0.5, 0.0), guard=0.04, alpha_levels=10, quality=75),
     # The one clip that stays: it ends on the whole seal, not on nothing.
     "seal": dict(play_fps=33, fade_out=0, anchor=(0.5, 0.5), guard=0.05),
+    "tick": dict(play_fps=25, fade_out=3, anchor=(0.5, 0.5), guard=0.1),
+    # Stays, as the seal does.
+    "underline": dict(play_fps=25, fade_out=0, anchor=(0.5, 0.5), guard=0.1),
 }
 CLIPS = {**GLITCH_CLIPS,
          **{f"{name}-calm": {**c, "fade_out": 0} for name, c in GLITCH_CLIPS.items()}}

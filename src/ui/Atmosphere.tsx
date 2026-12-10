@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { visualParams } from '../design/visualParams';
+import { InkBackdrop } from './InkBackdrop';
 import { useSettings } from './useSettings';
 
 export type AtmosphereScene = 'title' | 'chooser' | 'game' | 'calm';
@@ -18,8 +19,12 @@ const GHOST_PLACEMENT: readonly CSSProperties[] = [
 /** The persistent depth layer behind every screen (second-pass spec §3.1).
  *  Mounted once at the app root so the title, chooser and game share one
  *  continuous ground and the blurred layers rasterize once. `scene` only
- *  changes a data attribute; index.css decides what each scene shows. */
-export function Atmosphere({ scene }: { scene: AtmosphereScene }) {
+ *  changes a data attribute; index.css decides what each scene shows.
+ *
+ *  `pool` is the word pool of the run on screen. In the game scene it picks
+ *  the ink-wash backdrop the field stands in front of. Decoration, like
+ *  every layer here: it is not mounted (so not fetched) at effects 'off'. */
+export function Atmosphere({ scene, pool = null }: { scene: AtmosphereScene; pool?: string | null }) {
   const { effects } = useSettings();
   const { atmosphereAlpha, drift } = visualParams(effects);
   const style = { '--atmosphere-alpha': String(atmosphereAlpha) } as CSSProperties;
@@ -42,6 +47,7 @@ export function Atmosphere({ scene }: { scene: AtmosphereScene }) {
           <span key={glyph} className="atmosphere-ghost" style={GHOST_PLACEMENT[i]}>{glyph}</span>
         ))}
         <div className="atmosphere-vignette" />
+        {scene === 'game' && pool !== null && atmosphereAlpha > 0 && <InkBackdrop pool={pool} />}
       </div>
     </div>
   );

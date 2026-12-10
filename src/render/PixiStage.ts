@@ -34,10 +34,10 @@ interface Fx {
   update: (view: Container, t: number) => void; // t in [0,1]
 }
 
-/** The ink clips the stage plays; the buffer's strike and the tier seal are
- *  the DOM's. The enso is both: the ceremony's and the perfect wave's are
+/** The ink clips the stage plays; the buffer's strike, the tier seal, the
+ *  heart-back tick and the new-best underline are the DOM's. The enso is both: the ceremony's and the perfect wave's are
  *  DOM canvases, the cleared run's is drawn here. */
-type StageInkClip = Exclude<InkClip, 'strike' | 'seal'>;
+type StageInkClip = Exclude<InkClip, 'strike' | 'seal' | 'tick' | 'underline'>;
 
 /** The box a word covers on the canvas, in canvas px. */
 export interface WordBox {
