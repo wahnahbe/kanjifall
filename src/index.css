@@ -601,6 +601,23 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   box-shadow: inset 3px 0 0 var(--color-system);
 }
 .picker.selected::before, .picker.selected:hover::before { background-color: var(--color-system); }
+/* --- Settings ---------------------------------------------------------
+   The one calm screen long enough to outgrow a phone: it scrolls from its
+   top (`safe center`, as the run chooser's stage does) instead of clipping
+   its heading, and keeps its copy off the window's edges. */
+.settings-screen { justify-content: safe center; overflow-y: auto; padding: var(--space-6) var(--space-4); }
+.settings-screen .hint { max-width: 34rem; text-align: center; text-wrap: balance; }
+/* A picker with its label and hint: one control, so they sit closer to
+   each other than to the settings around them. The label is plain UI text,
+   like the checkbox and slider labels beside it. */
+.setting-group { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); max-width: 100%; }
+/* A three-way choice stays on one row at every width: the row is as wide as
+   three default pickers (8.5rem each) where there is room, and its options
+   share it equally where there is not, rather than wrapping two and one.
+   The tighter side padding is what lets "Reduced" fit a third of 320px; the
+   labels are centred, so it shows nowhere else. */
+.setting-choices { flex-wrap: nowrap; width: min(100%, calc(8.5rem * 3 + var(--space-3) * 2)); }
+.setting-choices > .picker { flex: 1 1 0; min-width: 0; padding-inline: var(--space-2); }
 /* Same §9.3 pin as .missed td above — these render at the inherited
    --text-base too. */
 .load-error { font-size: var(--text-base); color: var(--color-danger); }
