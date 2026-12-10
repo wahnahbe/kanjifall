@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { and, eq, gte, isNotNull, max } from 'drizzle-orm';
 import {
-  createRunSchema, eventsBatchSchema, finalizeRunSchema, gameModeSchema,
+  createRunSchema, eventsBatchSchema, finalizeRunSchema, gameModeSchema, paceWaveOffsetSchema,
 } from '../../src/shared/api';
 import type { DbHandle } from '../db/connect';
 import { attempts, ingestedBatches, runs, wrongSubmits } from '../db/schema';
@@ -23,18 +23,30 @@ export function runsRoutes(handle: DbHandle): Hono {
       pool: run.pool,
       appVersion: run.appVersion,
       listVersion: run.listVersion,
+      paceWaveOffset: run.paceWaveOffset,
     }).run();
     return c.json({ id: run.id }, 201);
   });
 
-  // The score to beat: the best finished run for this mode and pool. A run
-  // that never finalized has no score and does not count, and neither does
-  // one started before scoring last changed (RUNS.bestScoreSinceMs).
+  // The score to beat: the best finished run for this mode, pool and starting
+  // pace. A faster start scores more per kill from wave 1 (the wave bonus
+  // uses wave + offset), so its scores are a different game's; `pace` is the
+  // run's wave offset and defaults to 0, the normal pace. A run that never
+  // finalized has no score and does not count, and neither does one started
+  // before scoring last changed (RUNS.bestScoreSinceMs).
   app.get('/best', (c) => {
     const mode = gameModeSchema.safeParse(c.req.query('mode'));
     const pool = c.req.query('pool');
     if (!mode.success || pool === undefined || pool.length === 0) {
       return c.json({ error: 'mode and pool are required' }, 400);
+    }
+    // Digits only: Number() alone would take '', ' 4', '4.0', '1e1' and '0x4'.
+    const paceQuery = c.req.query('pace');
+    const pace = paceWaveOffsetSchema.safeParse(
+      paceQuery === undefined ? 0 : /^\d+$/.test(paceQuery) ? Number(paceQuery) : Number.NaN,
+    );
+    if (!pace.success) {
+      return c.json({ error: 'pace must be a non-negative integer' }, 400);
     }
     const row = handle.db
       .select({ best: max(runs.score) })
@@ -42,6 +54,7 @@ export function runsRoutes(handle: DbHandle): Hono {
       .where(and(
         eq(runs.mode, mode.data),
         eq(runs.pool, pool),
+        eq(runs.paceWaveOffset, pace.data),
         isNotNull(runs.score),
         gte(runs.startedAt, RUNS.bestScoreSinceMs),
       ))

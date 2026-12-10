@@ -15,20 +15,17 @@ interface PlanResponse {
  * Reading on N3: no other spec plays N3, so nothing of it is ever seen.
  *
  * The 3 depends on the day's budget of new words, which every spec shares
- * (goal 20; server/plan.ts, computeBudget), and the suite as a whole can
- * spend most of it. This test is safe from that by position, not by luck: it
- * is the first test of the alphabetically first spec file, so it reads its
- * plan in the first seconds of the run, before any other spec can have
- * finished a wave (which is when introductions are stored). Keep it first.
- * The plan is asserted before the run so that, if this is ever moved or the
- * budget rules change, it fails saying so and not with a puzzling "1 of 2".
+ * (server/plan.ts, computeBudget). budget.setup.ts raises the goal far above
+ * what the suite spends, so there is always room. The plan is asserted before
+ * the run so that, if that setup is ever lost or the budget rules change, it
+ * fails saying so and not with a puzzling "1 of 2".
  */
 test('a first wave introduces 3 new words, and none of them falls more than twice', async ({ page }) => {
   test.setTimeout(90_000); // a 5-word wave is 16s of game time, and more on a busy machine
   const plan = (await (await page.request.get('/api/plan?pool=n3&mode=reading')).json()) as PlanResponse;
   expect(plan.seenCards, 'N3 must be untouched: another spec has started playing it').toHaveLength(0);
   expect(plan.newCardIds.length).toBeGreaterThanOrEqual(3);
-  expect(plan.runBudget, 'the shared daily budget was spent before this spec ran; it must run first')
+  expect(plan.runBudget, 'the shared daily budget of new words is spent: see e2e/budget.setup.ts')
     .toBeGreaterThanOrEqual(3);
 
   await page.goto('/?seed=42&mode=reading&pool=n3');

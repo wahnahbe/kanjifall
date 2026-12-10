@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { DataLoadError, isListPool, loadPool, type PlayablePool, type PoolId } from './data/loader';
-import { fetchBestScore } from './data/bestClient';
+import { bestKey as bestKeyFor, fetchBestScore } from './data/bestClient';
 import { askDatabaseId } from './data/databaseId';
 import { drainOutbox } from './data/outbox';
 import { fetchOwed } from './data/owedClient';
@@ -164,7 +164,7 @@ export default function App() {
   // list so a replay starts with what the last run cleared already lit.
   const ownedIdsRef = useRef<Set<string>>(new Set());
   const recorderRef = useRef<RunRecorder | null>(null);
-  // The best score known for each mode and pool: what the server said when a
+  // The best score known for each mode, pool and starting pace: what the server said when a
   // fresh run began, raised by every run that ends here. The server's answer
   // alone is not enough: a run's score reaches it a moment after the run
   // ends, and "Play again" asks nothing at all.
@@ -204,17 +204,20 @@ export default function App() {
       pool: string,
       plan: EnginePlan | null,
       notice: string | null,
+      // The pace a fresh run already asked the server's best for
+      // (beginFromPool); a replay leaves it out and reads the setting here.
+      pace?: number,
     ) => {
       lastRunRef.current = { mode, cards, listVersion, pool };
       setPlanNotice(notice);
       setTierAdvance(null);
+      // The starting pace is read once per run - revenge rounds included
+      // (same player, same hands). Left out entirely at the normal pace.
+      const paceWaveOffset = pace ?? START_PACE_WAVE_OFFSET[getSettings().startPace];
       // A revenge round is its own short game and has no best.
-      const bestKey = pool === 'revenge' ? null : `${mode}|${pool}`;
+      const bestKey = pool === 'revenge' ? null : bestKeyFor(mode, pool, paceWaveOffset);
       setBestBefore(bestKey === null ? null : knownBestRef.current.get(bestKey) ?? null);
       setSlowestClears([]);
-      // The starting pace is read here, once per run - revenge rounds included
-      // (same player, same hands). Left out entirely at the normal pace.
-      const paceWaveOffset = START_PACE_WAVE_OFFSET[getSettings().startPace];
       const baseConfig = pool === 'revenge' ? REVENGE_CONFIG : undefined;
       const recorder = new RunRecorder({
         runId: crypto.randomUUID(), mode, pool, cards, listVersion, paceWaveOffset,
@@ -252,11 +255,15 @@ export default function App() {
     // recorded by a PRIOR run/replay chain must not leak into this one.
     introducedIdsRef.current = new Set();
     ownedIdsRef.current = new Set();
+    // Read once, before anything is awaited: the best asked for below and the
+    // run beginRun starts must be the same pace even if the setting changes
+    // while the pool loads.
+    const pace = START_PACE_WAVE_OFFSET[getSettings().startPace];
     try {
       const [{ cards, listVersion }, fetched, best, owed] = await Promise.all(
-        [loadPool(pool), fetchRunPlan(pool, mode), fetchBestScore(pool, mode), fetchOwed(mode)],
+        [loadPool(pool), fetchRunPlan(pool, mode), fetchBestScore(pool, mode, pace), fetchOwed(mode)],
       );
-      const bestKey = `${mode}|${pool}`;
+      const bestKey = bestKeyFor(mode, pool, pace);
       const known = knownBestRef.current.get(bestKey);
       if (best !== null && (known === undefined || best > known)) knownBestRef.current.set(bestKey, best);
       // A zero-card pool would loop wave-cleared forever in the engine, same
@@ -288,7 +295,7 @@ export default function App() {
         const skip = new Set([...clearedIdsRef.current, ...(plan?.newCardIds ?? [])]);
         setRevengePool((current) => restoreRevengePool(current, owed, cards, skip));
       }
-      beginRun(mode, cards, listVersion, pool, plan, notice);
+      beginRun(mode, cards, listVersion, pool, plan, notice, pace);
     } catch (error: unknown) {
       // The suffix belongs here, not in the renderer: it's asset-serving
       // guidance specific to a DataLoadError, and SetupScreen's load-error
