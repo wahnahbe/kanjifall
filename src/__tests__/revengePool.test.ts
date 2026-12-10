@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AirborneWord, Card, EnginePlan, GameEvent } from '../engine/types';
-import { unlockForRevenge, updateRevengePool, type RevengePoolEntry } from '../revengePool';
+import { restoreRevengePool, unlockForRevenge, updateRevengePool, type RevengePoolEntry } from '../revengePool';
 
 const card = (id: string): Card => ({
   id, kanji: '字', kana: ['かな'], gloss: 'g', pos: 'n', jlpt: 5, source: 'jlpt',
@@ -74,6 +74,54 @@ describe('updateRevengePool', () => {
     expect(updateRevengePool(pool, killed(card('zzz')))).toBe(pool);
     expect(updateRevengePool(pool, { type: 'waveCleared', wave: 1 })).toBe(pool);
     expect(updateRevengePool(pool, { type: 'gameOver', score: 0, wave: 1, ownedIds: [] })).toBe(pool);
+  });
+});
+
+describe('restoreRevengePool', () => {
+  const a = card('a');
+  const b = card('b');
+  const c = card('c');
+  const cards = [a, b, c];
+  const owed = (cardId: string, drops = 1, forgot = false) => ({ cardId, drops, forgot, lastDroppedAt: 0 });
+  const none: ReadonlySet<string> = new Set();
+
+  it('an empty pool takes the owed words in the server\'s order, with their drops and forgot', () => {
+    expect(restoreRevengePool([], [owed('b', 3, true), owed('a')], cards, none)).toEqual([
+      { card: b, drops: 3, forgot: true },
+      { card: a, drops: 1, forgot: false },
+    ]);
+  });
+
+  it('what the page already holds wins and stays in front; the restored follow', () => {
+    const pool: readonly RevengePoolEntry[] = [{ card: b, drops: 1, forgot: false }];
+    expect(restoreRevengePool(pool, [owed('c'), owed('b', 5, true), owed('a', 2)], cards, none)).toEqual([
+      { card: b, drops: 1, forgot: false },
+      { card: c, drops: 1, forgot: false },
+      { card: a, drops: 2, forgot: false },
+    ]);
+  });
+
+  it('an id that is not in this pool\'s cards is skipped', () => {
+    expect(ids(restoreRevengePool([], [owed('elsewhere'), owed('a')], cards, none))).toEqual(['a']);
+  });
+
+  it('an id in the skip set is not restored', () => {
+    expect(ids(restoreRevengePool([], [owed('a'), owed('b'), owed('c')], cards, new Set(['a', 'c'])))).toEqual(['b']);
+  });
+
+  it('an id the server names twice is restored once', () => {
+    expect(ids(restoreRevengePool([], [owed('a'), owed('a', 4)], cards, none))).toEqual(['a']);
+  });
+
+  it('with nothing to add, the same pool comes back', () => {
+    const pool: readonly RevengePoolEntry[] = [{ card: a, drops: 1, forgot: false }];
+    expect(restoreRevengePool(pool, [], cards, none)).toBe(pool);
+    expect(restoreRevengePool(pool, [owed('a', 9), owed('elsewhere'), owed('b')], cards, new Set(['b']))).toBe(pool);
+  });
+
+  it('restoring twice changes nothing the second time', () => {
+    const once = restoreRevengePool([], [owed('b'), owed('a')], cards, none);
+    expect(restoreRevengePool(once, [owed('b'), owed('a')], cards, none)).toBe(once);
   });
 });
 

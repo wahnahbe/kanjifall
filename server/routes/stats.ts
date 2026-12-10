@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { DbHandle } from '../db/connect';
+import { computeOwed } from '../owed';
 import { computePatterns } from '../patterns';
 import { computeOverview, computeWordStats } from '../stats';
 import { computeToday } from '../today';
@@ -12,6 +13,16 @@ export function statsRoutes(handle: DbHandle): Hono {
   app.get('/overview', (c) => c.json(computeOverview(handle, Date.now())));
 
   app.get('/today', (c) => c.json(computeToday(handle, Date.now())));
+
+  // The mode is required: a word is owed in the direction it was dropped in,
+  // and the two directions pooled would answer a question no run asks.
+  app.get('/owed', (c) => {
+    const mode = c.req.query('mode');
+    if (mode !== 'reading' && mode !== 'recall') {
+      return c.json({ error: 'mode query parameter must be reading or recall' }, 400);
+    }
+    return c.json(computeOwed(handle, mode, Date.now()));
+  });
 
   app.get('/patterns', (c) => c.json(computePatterns(handle, Date.now())));
 
