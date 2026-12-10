@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { playScale } from '../../design/scale';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import type { RevengePoolEntry } from '../../revengePool';
@@ -12,7 +12,7 @@ import { ResultsScreen } from './ResultsScreen';
 
 interface GameScreenProps {
   snapshot: EngineSnapshot;
-  hostRef: RefObject<HTMLDivElement | null>;
+  hostRef: Ref<HTMLDivElement>;
   introCards: Card[]; // this wave's newly introduced cards (waveStarting.newCards)
   planNotice: string | null;
   /** Forwarded straight to ResultsScreen (tiered spec §5.4). */

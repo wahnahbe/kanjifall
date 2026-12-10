@@ -35,6 +35,17 @@ export function isGameKey(e: GameKeyEvent): boolean {
   return e.key === 'Enter' || e.key === 'Escape' || e.key === 'Backspace' || /^[a-zA-Z-]$/.test(e.key);
 }
 
+/** How long after a wave resumes an Escape with nothing typed is swallowed
+ *  instead of pausing. Escape skips a word in the acquisition ceremony, and a
+ *  player hammering it presses once more than there are words; that stray
+ *  press lands just after the pause ends (at effects off the wave resumes in
+ *  the same frame as the last skip; otherwise the player keeps pressing
+ *  through the wave-start beat until they see play begin). 400ms covers one
+ *  more press of a fast repeat (100-250ms apart) plus the reaction time to
+ *  stop, and is still short enough that nothing has fallen far: a player who
+ *  does mean to pause this early only has to press again. */
+export const RESUME_ESCAPE_GRACE_MS = 400;
+
 function seedFromUrl(): number | null {
   const raw = new URLSearchParams(window.location.search).get('seed');
   const parsed = raw === null ? NaN : Number(raw);
@@ -52,7 +63,16 @@ export interface RunOptions {
 }
 
 export function useEngine() {
-  const hostRef = useRef<HTMLDivElement | null>(null);
+  // The .pixi-host element, as state so the run effect below follows it: the
+  // hook lives in App, which never unmounts, so the host leaving the DOM
+  // (GameScreen unmounting) is the only sign that the game screen is gone.
+  // The cleanup only clears its own element, so a host unmounting late (a
+  // screen still draining in ScreenTransition) cannot clear a newer one.
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const hostRef = useCallback((element: HTMLDivElement | null) => {
+    setHost(element);
+    return () => setHost((current) => (current === element ? null : current));
+  }, []);
   const engineRef = useRef<GameEngine | null>(null);
   const onRunEventRef = useRef<RunOptions['onEvent']>(undefined);
   const [runId, setRunId] = useState(0);
@@ -104,12 +124,14 @@ export function useEngine() {
 
   useEffect(() => {
     const engine = engineRef.current;
-    const host = hostRef.current;
     if (!engine || !host) return;
 
     let stage: PixiStage | null = null;
     let rafId = 0;
     let disposed = false;
+    // When the wave last left its intro pause (performance.now), for the
+    // Escape grace window. -Infinity: no wave has resumed yet.
+    let resumedAt = -Infinity;
     const headerDuck = createHeaderDuck(host);
     const trackPerfectWave = createPerfectWaveTracker();
 
@@ -119,6 +141,7 @@ export function useEngine() {
     };
 
     const onEvent = (event: GameEvent) => {
+      if (event.type === 'resumed') resumedAt = performance.now();
       if (event.type === 'wordKilled') stage?.playKill(event.word, event.combo);
       if (event.type === 'wordMissed') stage?.playMiss(event.word);
       if (event.type === 'waveCleared') stage?.playWaveClear();
@@ -167,6 +190,18 @@ export function useEngine() {
       if (!isGameKey(e)) return;
       // A held Escape must not pause and resume in a loop.
       if (e.key === 'Escape' && e.repeat) return;
+      // An Escape left over from skipping the ceremony must not pause the
+      // wave it just started (RESUME_ESCAPE_GRACE_MS). Only the pause is held
+      // back: with something typed, Escape still clears it. Asked of the
+      // engine, not the store, so the buffer is the one this key would act on.
+      if (
+        e.key === 'Escape'
+        && performance.now() - resumedAt < RESUME_ESCAPE_GRACE_MS
+        && engine.getSnapshot().bufferRomaji === ''
+      ) {
+        e.preventDefault();
+        return;
+      }
       e.preventDefault();
       engine.handleKey(e.key);
     };
@@ -220,7 +255,11 @@ export function useEngine() {
       headerDuck.release();
       stage?.destroy();
     };
-  }, [runId]);
+    // Keyed on the host as well as the run: a new run on the same host (play
+    // again, revenge) replaces the stage, and the host going away (leaving the
+    // game screen) tears the run down without waiting for the next one. The
+    // snapshot store is left as it is, so the last snapshot stays readable.
+  }, [runId, host]);
 
   return { snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave, heartBackWave, lastGain };
 }

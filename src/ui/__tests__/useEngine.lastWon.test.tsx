@@ -39,7 +39,7 @@ describe('useEngine lastWon', () => {
   it('is null until a kill, holds the killed card, and clears at the next wave pause', async () => {
     const host = document.createElement('div');
     const { result } = renderHook(() => useEngine());
-    (result.current.hostRef as { current: HTMLDivElement | null }).current = host;
+    act(() => { result.current.hostRef(host); });
 
     act(() => {
       result.current.start({ mode: 'reading', cards, seed: 1, config: FAST, plan: PLAN });
@@ -69,7 +69,7 @@ describe('useEngine lastWon', () => {
   it('a new run starts with nothing won (Review Focus 5)', async () => {
     const host = document.createElement('div');
     const { result } = renderHook(() => useEngine());
-    (result.current.hostRef as { current: HTMLDivElement | null }).current = host;
+    act(() => { result.current.hostRef(host); });
 
     // Two-word waves keep the wave open after one kill, so nothing clears lastWon.
     const config = { ...FAST, baseWaveSize: 2, maxWaveSize: 2 };
@@ -95,7 +95,7 @@ describe('useEngine lastWon', () => {
   it('a miss keeps the last word won; game over clears it', async () => {
     const host = document.createElement('div');
     const { result } = renderHook(() => useEngine());
-    (result.current.hostRef as { current: HTMLDivElement | null }).current = host;
+    act(() => { result.current.hostRef(host); });
 
     // Three-word wave (two new cards plus one repeat) so the kill leaves the
     // wave open and waveStarting cannot clear lastWon. Words spawn 600ms apart
