@@ -10,6 +10,9 @@ export const DATABASE_ID_HEADER = 'X-Kotoba-Db';
 
 export const gameModeSchema = z.union([z.literal('reading'), z.literal('recall')]);
 
+/** A starting pace as its wave offset: 0 is the normal pace. */
+export const paceWaveOffsetSchema = z.number().int().nonnegative();
+
 export const createRunSchema = z.object({
   id: z.uuid(),
   startedAt: z.number().int().positive(),
@@ -17,6 +20,10 @@ export const createRunSchema = z.object({
   pool: z.string().min(1), // n5|n4|n3|n2|mixed|revenge|list:<id>
   appVersion: z.string().min(1),
   listVersion: z.string().min(1),
+  /** The run's starting pace as a wave offset (START_PACE_WAVE_OFFSET).
+   *  Defaulted: a createRun queued in the outbox by a build from before the
+   *  field existed has none, and it was a normal-pace run. */
+  paceWaveOffset: paceWaveOffsetSchema.default(0),
 });
 
 export const attemptSchema = z.object({
@@ -67,8 +74,8 @@ export const finalizeRunSchema = z.object({
   accuracy: z.number().min(0).max(1),
 });
 
-/** GET /api/runs/best: the highest finished score for one mode and pool, or
- *  null when no such run has been finished. */
+/** GET /api/runs/best: the highest finished score for one mode, pool and
+ *  starting pace, or null when no such run has been finished. */
 export const bestScoreSchema = z.object({ best: z.number().int().nonnegative().nullable() });
 
 export const profileSchema = z.object({
@@ -77,7 +84,9 @@ export const profileSchema = z.object({
   dailyWordGoal: z.number().int().positive().max(500),
 });
 
-export type CreateRun = z.infer<typeof createRunSchema>;
+/** What a client sends (z.input): paceWaveOffset may be left out, and the
+ *  server then stores 0. */
+export type CreateRun = z.input<typeof createRunSchema>;
 export type AttemptEvent = z.infer<typeof attemptSchema>;
 export type WrongSubmitEvent = z.infer<typeof wrongSubmitSchema>;
 export type IntroductionEvent = z.infer<typeof introductionSchema>;

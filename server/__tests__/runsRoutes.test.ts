@@ -360,6 +360,48 @@ describe('PATCH /api/runs/:id', () => {
   });
 });
 
+describe('runs.pace_wave_offset', () => {
+  it('a fresh database has the column, NOT NULL and defaulting to 0 (migration 0007)', () => {
+    const t = makeTestDb();
+    cleanup = t.cleanup;
+    const columns = t.handle.sqlite.prepare(`PRAGMA table_info(runs)`).all() as {
+      name: string; type: string; notnull: number; dflt_value: string | null;
+    }[];
+    expect(columns.find((c) => c.name === 'pace_wave_offset')).toMatchObject({
+      type: 'INTEGER', notnull: 1, dflt_value: '0',
+    });
+    // A row written the way a pre-0007 build wrote it reads back as normal pace.
+    t.handle.sqlite
+      .prepare(`INSERT INTO runs (id, started_at, mode, pool, app_version, list_version) VALUES ('old', 1, 'reading', 'n5', '1', 'v1')`)
+      .run();
+    expect(t.handle.db.select().from(runs).where(eq(runs.id, 'old')).get()?.paceWaveOffset).toBe(0);
+  });
+
+  it('POST /api/runs stores the pace it is given, and 0 for an older body without one', async () => {
+    const t = makeTestDb();
+    cleanup = t.cleanup;
+    const app = buildApp(t.handle);
+    const old = makeCreateRunBody(); // what a createRun queued before the field existed looks like
+    expect(old).not.toHaveProperty('paceWaveOffset');
+    const fast = makeCreateRunBody({ paceWaveOffset: 4 });
+    expect((await app.request('/api/runs', jsonRequest(old))).status).toBe(201);
+    expect((await app.request('/api/runs', jsonRequest(fast))).status).toBe(201);
+    const stored = (id: string) => t.handle.db.select().from(runs).where(eq(runs.id, id)).get()?.paceWaveOffset;
+    expect(stored(old.id)).toBe(0);
+    expect(stored(fast.id)).toBe(4);
+  });
+
+  it('POST /api/runs rejects a pace that is not a non-negative integer', async () => {
+    const t = makeTestDb();
+    cleanup = t.cleanup;
+    const app = buildApp(t.handle);
+    for (const paceWaveOffset of [-4, 1.5, '4', null]) {
+      const res = await app.request('/api/runs', jsonRequest({ ...makeCreateRunBody(), paceWaveOffset }));
+      expect(res.status, `paceWaveOffset=${String(paceWaveOffset)}`).toBe(400);
+    }
+  });
+});
+
 describe('GET /api/runs/best', () => {
   const finalize = (score: number) => ({
     endedAt: Date.now(), score, wavesCleared: 1, durationMs: 1000, pausedMs: 0, maxCombo: 1, accuracy: 1,
@@ -408,6 +450,38 @@ describe('GET /api/runs/best', () => {
   it('the cutoff is the second the speed bonus landed, in milliseconds', () => {
     expect(RUNS.bestScoreSinceMs).toBe(1796866129 * 1000);
     expect(new Date(RUNS.bestScoreSinceMs).toISOString()).toBe('2026-12-10T01:28:49.000Z');
+  });
+
+  it('keeps a best per starting pace, and asks for the normal pace when none is named', async () => {
+    const t = makeTestDb();
+    cleanup = t.cleanup;
+    const app = buildApp(t.handle);
+    await finishedRun(app, {}, 300); // no paceWaveOffset: normal
+    await finishedRun(app, { paceWaveOffset: 0 }, 500);
+    await finishedRun(app, { paceWaveOffset: 4 }, 2000);
+    await finishedRun(app, { paceWaveOffset: 8 }, 9000);
+    await finishedRun(app, { paceWaveOffset: 8 }, 7000);
+    await finishedRun(app, { paceWaveOffset: 8, mode: 'recall' }, 12_000);
+
+    const best = async (query: string) => (await app.request(`/api/runs/best?${query}`)).json();
+    expect(await best('mode=reading&pool=n5')).toEqual({ best: 500 });
+    expect(await best('mode=reading&pool=n5&pace=0')).toEqual({ best: 500 });
+    expect(await best('mode=reading&pool=n5&pace=4')).toEqual({ best: 2000 });
+    expect(await best('mode=reading&pool=n5&pace=8')).toEqual({ best: 9000 });
+    expect(await best('mode=recall&pool=n5&pace=8')).toEqual({ best: 12_000 });
+    expect(await best('mode=recall&pool=n5')).toEqual({ best: null });
+    // A pace nobody has played is a valid question with no answer yet.
+    expect(await best('mode=reading&pool=n5&pace=12')).toEqual({ best: null });
+  });
+
+  it('rejects a pace that is not a non-negative integer', async () => {
+    const t = makeTestDb();
+    cleanup = t.cleanup;
+    const app = buildApp(t.handle);
+    for (const pace of ['-1', '1.5', 'fast', '', '%204', '1e1', '0x4', 'NaN']) {
+      const res = await app.request(`/api/runs/best?mode=reading&pool=n5&pace=${pace}`);
+      expect(res.status, `pace=${pace}`).toBe(400);
+    }
   });
 
   it('rejects a missing or unknown mode, and a missing pool', async () => {
