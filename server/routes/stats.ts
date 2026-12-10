@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { DbHandle } from '../db/connect';
 import { computePatterns } from '../patterns';
 import { computeOverview, computeWordStats } from '../stats';
+import { computeToday } from '../today';
 
 const DEFAULT_WORDS_LIMIT = 50;
 
@@ -9,6 +10,8 @@ export function statsRoutes(handle: DbHandle): Hono {
   const app = new Hono();
 
   app.get('/overview', (c) => c.json(computeOverview(handle, Date.now())));
+
+  app.get('/today', (c) => c.json(computeToday(handle, Date.now())));
 
   app.get('/patterns', (c) => c.json(computePatterns(handle, Date.now())));
 

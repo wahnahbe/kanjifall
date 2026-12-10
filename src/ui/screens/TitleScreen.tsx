@@ -1,6 +1,9 @@
+import { useEffect, useState } from 'react';
+import { fetchToday } from '../../data/todayClient';
 import { cssHex, PALETTE } from '../../design/palette';
 import { visualParams } from '../../design/visualParams';
 import { brushStrokeDataUri } from '../../render/brushStroke';
+import { todayLine } from '../../todayLine';
 import { useSettings } from '../useSettings';
 import { TitleGhosts } from './TitleGhosts';
 import { TITLE_FLOOR_URL } from './titleFloor';
@@ -27,6 +30,19 @@ interface TitleScreenProps {
 export function TitleScreen({ onStart, onStats, onSettings }: TitleScreenProps) {
   const { effects } = useSettings();
   const { flicker, bleed } = visualParams(effects);
+  // Today's new words and the streak, asked for each time the title is shown
+  // (so it is fresh after a run). Null until it is known, and for good when
+  // the server does not answer.
+  const [today, setToday] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchToday().then((fetched) => {
+      if (!cancelled && fetched !== null) setToday(todayLine(fetched));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   return (
     <div className="title-screen" data-testid="title" data-motion={bleed} data-flicker={flicker}>
       <div className="hud-stripe" />
@@ -42,6 +58,8 @@ export function TitleScreen({ onStart, onStats, onSettings }: TitleScreenProps) 
           <p className="title-jp" lang="ja">漢字落</p>
         </div>
         <p className="title-tagline">Type the reading. Press Enter. Don&apos;t let words hit the floor.</p>
+        {/* Always rendered, so the stage does not move when the line arrives. */}
+        <p className="title-today" data-testid="title-today" aria-live="polite">{today ?? '\u00a0'}</p>
         <p className="hint">Keyboard: a–z romaji · Enter submit · Backspace edit · Esc clear, then pause</p>
       </div>
       <div className="title-floor" style={{ backgroundImage: `url("${TITLE_FLOOR_URL}")` }} aria-hidden="true" />

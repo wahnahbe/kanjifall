@@ -52,6 +52,9 @@ an example sentence, and you type it once before it ever falls:
   turns the voice off and leaves the sound effects on.
 - **Custom lists** — paste a word list (e.g. exported from your SRS) and play
   it with the same ceremony + review treatment.
+- **Today, on the title screen** — how many of today's new words you have
+  met, and your streak of days played, with a nudge when today's play is
+  what keeps it.
 - **Local-first analytics** — everything lives in one SQLite file on your
   machine; nothing leaves it.
 - **Brushed ink lit as neon** — a sumi atmosphere behind the playfield,

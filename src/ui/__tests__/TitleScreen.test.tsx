@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetSettingsCache, updateSettings } from '../../data/settings';
 import { REST_TOP_PCT, TITLE_GHOST_LANES_PCT, TITLE_GHOST_WORDS } from '../screens/TitleGhosts';
 import { TitleScreen } from '../screens/TitleScreen';
@@ -84,3 +84,25 @@ describe('TitleScreen (second-pass spec §5.1)', () => {
     expect(screen.getByTestId('title-sign')).toHaveTextContent('漢字落');
   });
 });
+
+describe('TitleScreen: today', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answer = (body: unknown, ok = true) =>
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok, status: ok ? 200 : 503, json: () => Promise.resolve(body) }));
+
+  it('shows new words against the goal and the streak, from /api/stats/today', async () => {
+    answer({ newWords: 3, dailyWordGoal: 6, streakDays: 4, playedToday: false });
+    renderTitle();
+    await waitFor(() => expect(screen.getByTestId('title-today'))
+      .toHaveTextContent('3 of 6 new words today · 4-day streak: play today to keep it'));
+    expect(fetch).toHaveBeenCalledWith('/api/stats/today');
+  });
+
+  it('keeps its place and says nothing when the server does not answer', async () => {
+    answer(null, false);
+    renderTitle();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(screen.getByTestId('title-today').textContent).toBe('\u00a0');
+  });
+});
+

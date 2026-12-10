@@ -240,6 +240,9 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 .title-rule { width: 100%; height: 14px; background-repeat: no-repeat; background-size: 100% 100%; opacity: 0.9; }
 .title-jp { font-family: var(--font-display); font-size: var(--text-lg); letter-spacing: 0.42em; color: var(--color-ink); }
 .title-tagline { font-family: var(--font-ui); font-size: var(--text-base); color: var(--color-ink-dim); }
+/* Today's new words and the streak: the reason to start a run. Mono like
+   every count, in the accent. */
+.title-today { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-accent); }
 /* The sign flickers on like a tube at full (data-flicker=1) and bleeds in at
    reduced (0); at full the copy and controls then follow, staggered 80ms —
    at reduced they bleed together, no stagger (spec §6). Nothing animates at
