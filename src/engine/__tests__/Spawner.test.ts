@@ -98,9 +98,11 @@ describe('Spawner.pickLane', () => {
 
 describe('Spawner run-plan composition', () => {
   const allNew = pool.map((c) => c.id);
+  // Half the pool still to meet, the other half reviewable.
+  const halfNew = allNew.slice(0, 10);
 
   it('introduces at most the per-wave cap, ordered first in the wave', () => {
-    const s = makeWithPlan(planOf(allNew, 6, 2));
+    const s = makeWithPlan(planOf(halfNew, 6, 2));
     const wave = s.planWave(1);
     expect(wave.newCards).toHaveLength(2);
     // New cards lead the wave so they spawn before anything else.
@@ -108,13 +110,14 @@ describe('Spawner run-plan composition', () => {
   });
 
   it('wave 1 of a fresh run fills its remainder only from cards introduced this same wave, never from cards still un-introduced', () => {
-    // Budget (6) and cap (2) both exceed what a single wave needs, so this
-    // is not the budget-exhausted case: there is plenty of budget left, yet
-    // the wave's remainder must still be repeats of the 2 cards just
-    // introduced, not other never-met cards (spec §3.1/§3.2).
+    // Budget (6) exceeds what a single wave needs, so this is not the
+    // budget-exhausted case: there is plenty of budget left, yet the wave's
+    // remainder must still be repeats of the cards just introduced, not
+    // other never-met cards (spec §3.1/§3.2). With nothing reviewable the
+    // wave introduces one more than the cap (emptyPoolExtraIntros).
     const s = makeWithPlan(planOf(allNew, 6, 2));
     const wave = s.planWave(1);
-    expect(wave.newCards).toHaveLength(2);
+    expect(wave.newCards).toHaveLength(3);
     const introducedIds = new Set(wave.newCards.map((c) => c.id));
     for (const card of wave.cards) {
       expect(introducedIds.has(card.id)).toBe(true);
@@ -122,7 +125,7 @@ describe('Spawner run-plan composition', () => {
   });
 
   it('spends the run budget across waves and then stops introducing', () => {
-    const s = makeWithPlan(planOf(allNew, 3, 2));
+    const s = makeWithPlan(planOf(halfNew, 3, 2));
     expect(s.planWave(1).newCards).toHaveLength(2); // 2 of 3
     expect(s.planWave(2).newCards).toHaveLength(1); // budget exhausted
     expect(s.planWave(3).newCards).toHaveLength(0);
@@ -290,3 +293,52 @@ describe('REVENGE_CONFIG wave sizes', () => {
     expect(wave.cards.every((c) => c.id === only.id)).toBe(true);
   });
 });
+
+describe('a first wave that is not the same two words', () => {
+  const allNew = pool.map((c) => c.id);
+  const fallsOf = (cards: Card[]) => {
+    const falls = new Map<string, number>();
+    for (const card of cards) falls.set(card.id, (falls.get(card.id) ?? 0) + 1);
+    return [...falls.values()];
+  };
+
+  it('with nothing reviewable, wave 1 introduces one more than the cap and no word falls three times', () => {
+    const s = makeWithPlan(planOf(allNew, 6, 2));
+    const first = s.planWave(1);
+    expect(first.newCards).toHaveLength(3);
+    expect(first.cards).toHaveLength(5); // the full wave: 3 words, 2 of them twice
+    expect(Math.max(...fallsOf(first.cards))).toBe(2);
+    // The pool is no longer empty, so later waves keep to the cap, and the
+    // run's budget is what it was: 3 + 2 + 1.
+    expect(s.planWave(2).newCards).toHaveLength(2);
+    expect(s.planWave(3).newCards).toHaveLength(1);
+    expect(s.planWave(4).newCards).toHaveLength(0);
+  });
+
+  it('the extra introduction never exceeds the budget, and a zero cap stays zero', () => {
+    expect(makeWithPlan(planOf(allNew, 2, 2)).planWave(1).newCards).toHaveLength(2);
+    expect(makeWithPlan(planOf(allNew, 6, 0)).planWave(1).newCards).toHaveLength(0);
+  });
+
+  it('a pool too small to fill the wave gives a shorter wave, not a third fall', () => {
+    const two = pool.slice(0, 2).map((c) => ({ id: c.id, weight: 1 }));
+    const s = makeWithPlan(planOf([], 0, 0, two));
+    const wave = s.planWave(1); // size 5 over two words
+    expect(wave.cards).toHaveLength(4);
+    expect(fallsOf(wave.cards)).toEqual([2, 2]);
+  });
+
+  it('a pool that covers the wave draws exactly as it did without the limit', () => {
+    const limited = make(7).planWave(3).cards.map((c) => c.id);
+    const unlimited = new Spawner(pool, mulberry32(7), { ...DEFAULT_CONFIG, maxRepeatsPerWave: 0 }, planOf([], 0))
+      .planWave(3).cards.map((c) => c.id);
+    expect(limited).toEqual(unlimited);
+  });
+
+  it('a revenge round has no limit: one word fills its whole wave', () => {
+    const revenge = { ...DEFAULT_CONFIG, ...REVENGE_CONFIG };
+    const s = new Spawner(pool.slice(0, 1), mulberry32(1), revenge, planOf([], 0, 0, [{ id: 'c0', weight: 1 }]));
+    expect(s.planWave(1).cards).toHaveLength(10);
+  });
+});
+

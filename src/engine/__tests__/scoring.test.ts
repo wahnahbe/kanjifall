@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../types';
-import { comboMultiplier, pointsFor } from '../scoring';
+import { comboMultiplier, pointsFor, scoreKill } from '../scoring';
 
 const card = (reading: string): Card => ({
   id: 'x', kanji: '字', kana: [reading], gloss: 'g', pos: 'noun', jlpt: 5, source: 'jlpt',
@@ -27,3 +27,28 @@ describe('scoring', () => {
     expect(Number.isInteger(pointsFor(card('りょうり'), 3, 7))).toBe(true);
   });
 });
+
+describe('scoreKill: the speed bonus', () => {
+  const neko = card('ねこ');
+  const plain = pointsFor(neko, 3, 4);
+
+  it('adds half again at the very top, and reports that part', () => {
+    expect(scoreKill(neko, 3, 4, 0)).toEqual({ points: plain + Math.round(plain * 0.5), speedBonus: Math.round(plain * 0.5) });
+  });
+
+  it('falls away linearly and is gone from y = 0.6 down', () => {
+    expect(scoreKill(neko, 3, 4, 0.3).speedBonus).toBe(Math.round(plain * 0.25));
+    for (const y of [0.6, 0.8, 1, 1.2]) expect(scoreKill(neko, 3, 4, y)).toEqual({ points: plain, speedBonus: 0 });
+  });
+
+  it('never pays less for being faster', () => {
+    let last = Infinity;
+    for (let y = 0; y <= 1; y += 0.05) {
+      const { points } = scoreKill(neko, 1, 0, y);
+      expect(points).toBeLessThanOrEqual(last);
+      expect(Number.isInteger(points)).toBe(true);
+      last = points;
+    }
+  });
+});
+

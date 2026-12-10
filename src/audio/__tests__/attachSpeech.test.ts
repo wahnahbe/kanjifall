@@ -11,7 +11,7 @@ describe('attachSpeech (PRD R20)', () => {
   it('says a word when it is cleared and when it lands', () => {
     const player = fakePlayer();
     const listen = attachSpeech(player);
-    listen({ type: 'wordKilled', word: word('a'), msToKill: 400, points: 10, combo: 2, relit: false });
+    listen({ type: 'wordKilled', word: word('a'), msToKill: 400, points: 10, speedBonus: 0, combo: 2, relit: false });
     listen({ type: 'wordMissed', word: word('b'), lapse: true, light: 'lit' });
     listen({ type: 'wordMissed', word: word('c'), lapse: false, light: 'dark' });
     expect(player.speak.mock.calls.map(([c]) => c.id)).toEqual(['a', 'b', 'c']);

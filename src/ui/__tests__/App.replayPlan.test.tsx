@@ -110,7 +110,7 @@ function dropWord(startCall: number, c: Card): void {
 function clearWord(startCall: number, c: Card): void {
   const options = start.mock.calls[startCall]?.[0] as RunOptions;
   options.onEvent?.(
-    { type: 'wordKilled', word: airborne(c), msToKill: 500, points: 100, combo: 1, relit: false },
+    { type: 'wordKilled', word: airborne(c), msToKill: 500, points: 100, speedBonus: 0, combo: 1, relit: false },
     { words: [], snapshot: mockSnapshot },
   );
 }

@@ -348,7 +348,17 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   display: flex; align-items: flex-start; justify-content: space-between;
   padding: var(--space-4) var(--space-5) 0;
 }
-.hud-block { display: flex; align-items: stretch; }
+.hud-block { position: relative; display: flex; align-items: stretch; }
+/* What the last kill scored, under the score and out of flow, so nothing
+   moves when it arrives. Mono like every count. The speed part is the accent:
+   it is the part the player can do something about. */
+.hud-gain {
+  position: absolute; left: 0; top: calc(100% + var(--space-1)); white-space: nowrap;
+  font-family: var(--font-mono); font-size: calc(var(--text-xs) * var(--hud-scale));
+  color: var(--color-ink-faint); animation: hud-gain-in 180ms ease-out;
+}
+.hud-gain-speed { color: var(--color-accent); }
+@keyframes hud-gain-in { from { opacity: 0; transform: translateY(-4px); } }
 /* Combo starts and resets at 0 (every wave, every miss), so its block has no
    text most of the time. visibility: hidden (not display: none) keeps the
    box's height reserved so the pips row below doesn't jump when a combo
@@ -741,5 +751,5 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .combo-pop, .tier-seal, .hud-pip-back { animation: none; }
+  .combo-pop, .tier-seal, .hud-pip-back, .hud-gain { animation: none; }
 }

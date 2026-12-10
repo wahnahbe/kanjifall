@@ -17,9 +17,11 @@ interface HudProps {
   perfectWave?: number | null;
   /** That perfect wave also gave back a lost heart. */
   heartBack?: boolean;
+  /** What the last kill scored, and how much of it was for speed. */
+  lastGain?: { points: number; speedBonus: number } | null;
 }
 
-export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfectWave = null, heartBack = false }: HudProps) {
+export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfectWave = null, heartBack = false, lastGain = null }: HudProps) {
   // Spec §7: "Lives, score, combo, buffer" glow on their accents at `full`
   // only — flat at `reduced` and `off`. useSettings() (not a one-off
   // getSettings() read) so a live settings change repaints immediately,
@@ -74,6 +76,16 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
         <div className="hud-block">
           <span className="hud-tab">SCORE</span>
           <span className="hud-value hud-value-word" data-testid="score">{snapshot.score}</span>
+          {/* What the last kill was worth. It is state, so it renders at every
+              effects level; keyed by kill so each one fades in afresh. */}
+          {lastGain !== null && (
+            <span key={snapshot.kills} className="hud-gain" data-testid="score-gain">
+              +{lastGain.points}
+              {lastGain.speedBonus > 0 && (
+                <span className="hud-gain-speed" data-testid="score-gain-speed"> speed +{lastGain.speedBonus}</span>
+              )}
+            </span>
+          )}
         </div>
         <div className={waveClass}>
           <span className="hud-wave-jp">第{snapshot.wave}波</span>

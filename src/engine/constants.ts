@@ -35,6 +35,8 @@ export const DEFAULT_CONFIG: EngineConfig = {
   pauseOnWaveStart: false, // engine default keeps M1 behavior; the UI opts in
   maxWaves: 0, // 0 = endless; a positive value ends the run cleared after that wave
   perfectWaveHeartFrom: PERFECT_FIRST_WAVE,
+  maxRepeatsPerWave: 2,
+  emptyPoolExtraIntros: 1,
 };
 
 /**
@@ -48,4 +50,6 @@ export const REVENGE_CONFIG: Partial<EngineConfig> = {
   baseWaveSize: 10,
   waveSizeGrowth: 1.2,
   maxWaveSize: 15,
+  // A revenge round is the same few words over and over, on purpose.
+  maxRepeatsPerWave: 0,
 };
