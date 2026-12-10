@@ -7,7 +7,7 @@ import { cssHex, PALETTE } from '../design/palette';
 import { playScale, type PlayScale } from '../design/scale';
 import { FONT_STACK, UI_FONT_STACK } from '../design/typography';
 import { visualParams } from '../design/visualParams';
-import type { AirborneWord, GameMode } from '../engine/types';
+import type { AirborneWord, Card, GameMode } from '../engine/types';
 import { approachProgress, deadlineFlickerAlpha, DEADLINE_FLICKER_LIFE_MS, impactFrame, swellScaleX } from './approach';
 import { loadBrushTexture } from './brushStroke';
 import { buildFilters, filterKinds } from './filters';
@@ -89,6 +89,15 @@ const LAPSE_TAG_TRACKING_RATIO = 0.3;
 // bounding box (line-height included).
 const LAPSE_STACK_GAP_PX = 2;
 const MISS_REVEAL_LIFE_MS = 1600;
+// Kanji mode. The falling kanji is this many times the word size, and its
+// meaning sits under it at this fraction of the kanji's own size (about a
+// quarter of a word: a caption). The typed word shown at a kill stays as long
+// as a miss's reveal does, half of it at full strength, and this far inside
+// the stage's edge.
+const KANJI_GLYPH_SCALE = 1.5;
+const KANJI_CAPTION_RATIO = 0.26;
+const KANJI_ANSWER_LIFE_MS = MISS_REVEAL_LIFE_MS;
+const KANJI_ANSWER_EDGE_PX = 8;
 // Half the height a word's box is given by wordBoxes(), as a multiple of its
 // font size: a little over half, for the ascenders and the halo's core.
 const WORD_BOX_HALF_HEIGHT_RATIO = 0.6;
@@ -233,7 +242,10 @@ export class PixiStage {
       alive.add(word.instanceId);
       let sprite = this.sprites.get(word.instanceId);
       if (!sprite) {
-        sprite = new WordSprite(word, mode, this.scale.wordPx);
+        // A lone kanji is drawn large: it is the whole question, and one
+        // glyph at word size looks lost in a lane built for a word.
+        const wordPx = mode === 'kanji' ? Math.round(this.scale.wordPx * KANJI_GLYPH_SCALE) : this.scale.wordPx;
+        sprite = new WordSprite(word, mode, wordPx);
         // bleed 0 (effects off) means the word appears (spec §6 "Appear"),
         // not fades: it never begins a spawn and so stays at full alpha.
         if (this.params.bleed === 1) {
@@ -249,6 +261,12 @@ export class PixiStage {
       }
       sprite.setLocked(lockedIds.includes(word.instanceId));
       if (word.hintShown && word.card.kanji !== null) sprite.showHint(word.card.kanji);
+      // Kanji mode: the kanji's short meaning, from the moment it appears. It
+      // names the kanji without naming a word or giving a reading away, and
+      // tells look-alikes apart. State, so it shows at every effects level.
+      if (word.kanji !== undefined && word.kanji.meaning !== null) {
+        sprite.showHint(word.kanji.meaning, KANJI_CAPTION_RATIO);
+      }
       sprite.setPosition(word.x * this.app.screen.width, word.y * this.app.screen.height);
       const progress = approachProgress(word.y);
       sprite.setApproach(progress);
@@ -338,9 +356,12 @@ export class PixiStage {
    *  accent, unless this kill is a ×5 step and `×N!` already has the flash.
    *  Both are decoration: the copy needs a halo to light, the flash needs
    *  killFlash. */
-  playKill(word: AirborneWord, combo: number): void {
+  playKill(word: AirborneWord, combo: number, answer?: Card): void {
     const px = word.x * this.app.screen.width;
     const py = Math.min(word.y, 0.95) * this.app.screen.height;
+    // Kanji mode: the word that was typed, where its kanji was. State, so it
+    // is first and outside every effects gate below, like a miss's reveal.
+    if (answer !== undefined) this.spawnAnswer(word, answer);
     // The kill event fires from inside handleKey()/tick(), before the next
     // sync() has swept the dead word's sprite away, so its measured size is
     // normally still here. If it ever is not, fall back to the nominal size
@@ -692,11 +713,41 @@ export class PixiStage {
     });
   }
 
+  /** Kanji mode's kill reveal: the word the player typed (kanji, reading and
+   *  gloss, the lesson line of a miss) so they see what they connected to the
+   *  kanji. It sits just under where the kanji was, clear of a `×N!` flash at
+   *  the kill point, and is kept inside the stage: a lane near the edge would
+   *  cut a long line off. */
+  private spawnAnswer(word: AirborneWord, answer: Card): void {
+    const line = revealLayout(answer, 'plain', this.scale.wordPx).main;
+    const text = new Text({
+      text: line.text,
+      style: new TextStyle({ fontFamily: FONT_STACK, fontSize: line.fontSize, fill: PALETTE.ink }),
+      resolution: 2,
+    });
+    text.anchor.set(0.5);
+    const { width, height } = this.app.screen;
+    const half = text.width / 2 + KANJI_ANSWER_EDGE_PX;
+    const x = Math.min(Math.max(word.x * width, half), Math.max(half, width - half));
+    const y = Math.min(word.y * height + this.scale.wordPx * KANJI_GLYPH_SCALE * 0.75, 0.95 * height);
+    text.position.set(x, y);
+    this.app.stage.addChild(text);
+    this.fx.push({
+      view: text,
+      ageMs: 0,
+      lifeMs: KANJI_ANSWER_LIFE_MS,
+      update: (v, t) => {
+        v.alpha = t < 0.5 ? 1 : 1 - (t - 0.5) / 0.5;
+      },
+    });
+  }
+
   /** The text a word shows on the field: its gloss in recall mode, else its
    *  kanji (kana for a kana-only card). The same rule WordSprite's constructor
    *  applies, kept here so a lapse or relit glyph copy can be rebuilt from the
    *  event's word after the sprite is gone. */
   private displayFor(word: AirborneWord): string {
+    if (word.kanji !== undefined) return word.kanji.char;
     return this.mode === 'recall' ? word.card.gloss : word.card.kanji ?? word.card.kana[0];
   }
 

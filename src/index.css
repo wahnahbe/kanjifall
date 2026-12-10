@@ -604,6 +604,8 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-ink-faint);
 }
 .slowest td { padding: var(--space-1) var(--space-4); font-size: var(--text-base); color: var(--color-ink); }
+/* Kanji mode: the row is a kanji, and it leads the row a size up. */
+.missed td.row-kanji, .slowest td.row-kanji { font-family: var(--font-word); font-size: var(--text-lg); }
 .slowest td.time { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-faint); text-align: right; }
 .picker-row { display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: center; }
 /* A plain button sharing a row with taller pickers (Import… beside the

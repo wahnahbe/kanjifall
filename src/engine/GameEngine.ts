@@ -1,11 +1,14 @@
 import { DEFAULT_CONFIG, LANES, STEP_MS } from './constants';
 import { InputBuffer } from './InputBuffer';
-import { findExactMatches, findPrefixMatches, selectTarget } from './matcher';
+import { hasKanji, kanjiOf } from './kanji';
+import {
+  findExactMatches, findKanjiKill, findKanjiPrefixMatches, findPrefixMatches, kanjiAnswer, selectTarget,
+} from './matcher';
 import { mulberry32 } from './rng';
 import { scoreKill } from './scoring';
 import { Spawner, type WavePlan } from './Spawner';
 import type {
-  AirborneWord, Card, EngineConfig, EnginePlan, EngineSnapshot, GameEvent, GameMode, GameStatus,
+  AirborneWord, Card, EngineConfig, EnginePlan, EngineSnapshot, GameEvent, GameMode, GameStatus, KanjiAnswer, KanjiPart,
 } from './types';
 
 export interface EngineOptions {
@@ -14,7 +17,18 @@ export interface EngineOptions {
   seed: number;
   config?: Partial<EngineConfig>;
   plan?: EnginePlan;
+  /** Kanji mode: every card whose reading may clear a kanji. Defaults to
+   *  `cards`; a revenge round, whose `cards` are only the few a kanji was
+   *  dropped from, passes the pool those came from. */
+  answerCards?: Card[];
+  /** Kanji mode: the only kanji that may fall (a revenge round's owed ones).
+   *  Absent means any kanji of the cards drawn. */
+  kanjiOnly?: readonly string[];
 }
+
+/** The kanji picks get their own stream, so asking for one never shifts the
+ *  Spawner's draws: a seed plans the same waves whatever the mode. */
+const KANJI_PICK_SALT = 0x6b616e6a;
 
 export class GameEngine {
   private readonly config: EngineConfig;
@@ -59,6 +73,14 @@ export class GameEngine {
    *  same gloss. Empty in reading mode, where the kanji is unambiguous. */
   private readonly synonymKana = new Map<string, string[]>();
 
+  // Kanji mode. The answers of a kanji are worked out the first time it
+  // falls and kept: a common kanji is in a hundred words of the mixed pool.
+  private readonly answerCards: readonly Card[];
+  private readonly kanjiOnly: ReadonlySet<string> | null;
+  private readonly seenIds: ReadonlySet<string>;
+  private readonly kanjiRng: () => number;
+  private readonly answersByKanji = new Map<string, KanjiAnswer[]>();
+
   private lastNow: number | null = null;
   private accumulator = 0;
   private stepCount = 0;
@@ -82,7 +104,17 @@ export class GameEngine {
       runBudget: 0,
       perWaveNewCap: 0,
     };
-    this.spawner = new Spawner(pool, mulberry32(opts.seed), this.config, plan);
+    this.answerCards = opts.answerCards ?? opts.cards;
+    this.kanjiOnly = opts.kanjiOnly === undefined ? null : new Set(opts.kanjiOnly);
+    this.seenIds = new Set(plan.seenCards.map((s) => s.id));
+    this.kanjiRng = mulberry32(opts.seed ^ KANJI_PICK_SALT);
+    // Kanji mode draws its kanji from words the player has met, so it spawns
+    // only cards that have one to drop and introduces nothing: no new cards,
+    // no budget, and so no ceremony and no starved fallback onto unmet words.
+    const kanjiMode = this.mode === 'kanji';
+    const spawnPool = kanjiMode ? pool.filter((c) => this.fallingKanji(c).length > 0) : pool;
+    const spawnPlan: EnginePlan = kanjiMode ? { ...plan, newCardIds: [], runBudget: 0, perWaveNewCap: 0 } : plan;
+    this.spawner = new Spawner(spawnPool, mulberry32(opts.seed), this.config, spawnPlan);
     // Recall shows only the gloss, and many glosses belong to several cards
     // (122 of N5's 630). Every card of the pool counts, introduced or not: a
     // right answer is right whether or not the game has taught it yet.
@@ -103,8 +135,10 @@ export class GameEngine {
     // Owned cards fall lit from the first wave (lapse spec §5.1). Without a
     // plan nothing is owned, but kills still promote (§5.2): the light needs
     // no flag, only the map.
+    // Kanji mode has no light: what falls is a kanji, the card behind it is
+    // never on screen, and dropping the kanji is not forgetting that word.
     for (const s of plan.seenCards) {
-      if (s.owned === true) this.lightById.set(s.id, 'lit');
+      if (s.owned === true && !kanjiMode) this.lightById.set(s.id, 'lit');
     }
   }
 
@@ -288,6 +322,10 @@ export class GameEngine {
     };
     const altKana = this.synonymKana.get(card.id);
     if (altKana !== undefined) word.altKana = altKana;
+    if (this.mode === 'kanji') {
+      word.kanji = this.pickKanji(card);
+      word.answers = this.answersFor(word.kanji.char, card);
+    }
     if (this.comebacksPending > 0) this.comebacksPending -= 1;
     this.words.push(word);
     this.nextSpawnAt = this.timeMs + plan.spawnIntervalMs;
@@ -380,7 +418,8 @@ export class GameEngine {
   private submit(): void {
     const kana = this.buffer.commitKana();
     if (kana.length === 0) return;
-    const target = selectTarget(findExactMatches(kana, this.words));
+    const kanjiKill = this.mode === 'kanji' ? findKanjiKill(kana, this.words) : null;
+    const target = this.mode === 'kanji' ? kanjiKill?.word ?? null : selectTarget(findExactMatches(kana, this.words));
     if (target === null) {
       this.combo = 0;
       this.waveClean = false;
@@ -390,16 +429,54 @@ export class GameEngine {
       this.emit({ type: 'wrongSubmit', submittedKana: kana });
       return;
     }
-    this.killWord(target);
+    this.killWord(target, kanjiKill?.answer);
   }
 
-  private killWord(word: AirborneWord): void {
+  /** The kanji a card may drop: its own, less any a revenge round is not owed. */
+  private fallingKanji(card: Card): KanjiPart[] {
+    const parts = kanjiOf(card);
+    return this.kanjiOnly === null ? parts : parts.filter((p) => this.kanjiOnly!.has(p.char));
+  }
+
+  /** One of the card's kanji, by the seeded stream. A kanji already in the
+   *  air is passed over while the card has another: two of the same would be
+   *  one question asked twice. */
+  private pickKanji(card: Card): KanjiPart {
+    const parts = this.fallingKanji(card);
+    const airborne = new Set(this.words.map((w) => w.kanji?.char));
+    const fresh = parts.filter((p) => !airborne.has(p.char));
+    const from = fresh.length > 0 ? fresh : parts;
+    return from[Math.floor(this.kanjiRng() * from.length)];
+  }
+
+  /**
+   * Every card whose reading clears this kanji: all the pool's cards that
+   * contain it, met or not. A word the game has not taught yet is still a
+   * right answer when the player knows it (the same stance as recall's
+   * synonyms), and refusing it would cost a combo for being right. Met cards
+   * come first, and `source` (the card the kanji was drawn from) first of
+   * all, which is the order findKanjiKill breaks a shared reading by.
+   */
+  private answersFor(char: string, source: Card): KanjiAnswer[] {
+    let answers = this.answersByKanji.get(char);
+    if (answers === undefined) {
+      const cards = this.answerCards.filter((c) => hasKanji(c, char));
+      answers = [...cards.filter((c) => this.seenIds.has(c.id)), ...cards.filter((c) => !this.seenIds.has(c.id))]
+        .map(kanjiAnswer);
+      this.answersByKanji.set(char, answers);
+    }
+    const own = answers.find((a) => a.card.id === source.id) ?? kanjiAnswer(source);
+    return [own, ...answers.filter((a) => a !== own)];
+  }
+
+  /** `answer` is kanji mode's typed card; elsewhere the word's own card. */
+  private killWord(word: AirborneWord, answer?: Card): void {
     this.words = this.words.filter((w) => w.instanceId !== word.instanceId);
     const msToKill = this.timeMs - word.spawnedAt;
     // The wave bonus goes by the pace the word actually fell at, so a faster
     // start (paceWaveOffset) is paid for.
     const { points, speedBonus } = scoreKill(
-      word.card, this.wave + this.config.paceWaveOffset, this.combo, word.y,
+      answer ?? word.card, this.wave + this.config.paceWaveOffset, this.combo, word.y,
     );
     this.combo += 1;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
@@ -410,12 +487,17 @@ export class GameEngine {
     // Clearing a dark word is a relit kill; any kill leaves the card lit
     // (lapse spec §5.2).
     const relit = word.light === 'dark';
-    this.lightById.set(word.card.id, 'lit');
-    this.emit({ type: 'wordKilled', word, msToKill, points, speedBonus, combo: this.combo, relit });
+    if (this.mode !== 'kanji') this.lightById.set(word.card.id, 'lit');
+    this.emit({
+      type: 'wordKilled', word, msToKill, points, speedBonus, combo: this.combo, relit,
+      ...(answer === undefined ? {} : { answer }),
+    });
   }
 
   private refreshLocks(): void {
-    const locks = findPrefixMatches(this.buffer.kana, this.words);
+    const locks = this.mode === 'kanji'
+      ? findKanjiPrefixMatches(this.buffer.kana, this.words)
+      : findPrefixMatches(this.buffer.kana, this.words);
     this.lockedIds = locks.map((w) => w.instanceId);
     for (const w of locks) {
       if (w.firstKeyAt === null) {

@@ -168,9 +168,10 @@ export class WordSprite {
   private lockAgeMs = Number.POSITIVE_INFINITY;
 
   constructor(word: AirborneWord, mode: GameMode, wordPx: number) {
-    const display = mode === 'recall'
+    // Kanji mode shows the one kanji and never the card it came from.
+    const display = word.kanji?.char ?? (mode === 'recall'
       ? word.card.gloss
-      : word.card.kanji ?? word.card.kana[0];
+      : word.card.kanji ?? word.card.kana[0]);
     const resolution = Math.min(Math.max(window.devicePixelRatio, 1) * 2, 4);
     const params = visualParams(getSettings().effects);
     const { chromaticSplitPx, haloAlpha, glowAlpha, flicker, approachTintAlpha } = params;
@@ -270,12 +271,14 @@ export class WordSprite {
     this.view.addChild(this.text);
   }
 
-  /** Recall grace hint: the kanji form fades in below the gloss. Idempotent. */
-  showHint(kanji: string): void {
+  /** Recall grace hint: the kanji form fades in below the gloss. Idempotent.
+   *  Kanji mode puts a falling kanji's meaning here from the start, smaller
+   *  (`sizeRatio`): a caption under a large glyph, not a second word. */
+  showHint(kanji: string, sizeRatio: number = HINT_SIZE_RATIO): void {
     if (this.hintText !== null) return;
     this.hintText = new Text({
       text: kanji,
-      style: new TextStyle({ ...HINT_STYLE, fontSize: Math.round(this.wordPx * HINT_SIZE_RATIO) }),
+      style: new TextStyle({ ...HINT_STYLE, fontSize: Math.round(this.wordPx * sizeRatio) }),
       resolution: 2,
     });
     this.hintText.anchor.set(0.5);

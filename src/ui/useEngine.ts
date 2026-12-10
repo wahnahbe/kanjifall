@@ -59,6 +59,9 @@ export interface RunOptions {
   introduceWords?: boolean; // default true: pause each wave behind the intro overlay
   config?: Partial<EngineConfig>;
   plan?: EnginePlan;
+  /** Kanji mode: see EngineOptions. */
+  answerCards?: Card[];
+  kanjiOnly?: readonly string[];
   onEvent?: (event: GameEvent, view: { words: readonly AirborneWord[]; snapshot: EngineSnapshot }) => void;
 }
 
@@ -102,6 +105,8 @@ export function useEngine() {
       seed: opts.seed ?? seedFromUrl() ?? Date.now(),
       config: { pauseOnWaveStart: opts.introduceWords ?? true, ...opts.config },
       plan: opts.plan,
+      answerCards: opts.answerCards,
+      kanjiOnly: opts.kanjiOnly,
     });
     onRunEventRef.current = opts.onEvent;
     setIntroCards([]);
@@ -142,7 +147,7 @@ export function useEngine() {
 
     const onEvent = (event: GameEvent) => {
       if (event.type === 'resumed') resumedAt = performance.now();
-      if (event.type === 'wordKilled') stage?.playKill(event.word, event.combo);
+      if (event.type === 'wordKilled') stage?.playKill(event.word, event.combo, event.answer);
       if (event.type === 'wordMissed') stage?.playMiss(event.word);
       if (event.type === 'waveCleared') stage?.playWaveClear();
       // The run's last beat (ink-moments spec §5). A lost run's gameOver
@@ -153,7 +158,7 @@ export function useEngine() {
       if (event.type === 'heartRestored') setHeartBackWave(event.wave);
       if (event.type === 'waveStarting' || event.type === 'gameOver') setHeartBackWave(null);
       if (event.type === 'waveStarting') setIntroCards(event.newCards);
-      if (event.type === 'wordKilled') setLastWon(event.word.card);
+      if (event.type === 'wordKilled') setLastWon(event.answer ?? event.word.card);
       if (event.type === 'wordKilled') setLastGain({ points: event.points, speedBonus: event.speedBonus });
       if (event.type === 'waveStarting' || event.type === 'gameOver') setLastGain(null);
       if (event.type === 'waveStarting' || event.type === 'gameOver') setLastWon(null);
@@ -231,6 +236,7 @@ export function useEngine() {
         snapshot: () => ({
           ...engine.getSnapshot(),
           firstAirborneReading: engine.getWords()[0]?.card.kana[0] ?? null,
+          firstAirborneKanji: engine.getWords()[0]?.kanji?.char ?? null,
         }),
       };
     }

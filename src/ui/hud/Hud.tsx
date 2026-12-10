@@ -69,6 +69,11 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
     ['hud-flank', `hud-flank-${side}`, lastWon ? 'hud-flank-fresh' : '', lastWon && visualParams(effects).bleed === 1 ? 'hud-flank-bleed' : '']
       .filter(Boolean)
       .join(' ');
+  // Kanji mode: what fell was one kanji, so the word that cleared it is shown
+  // whole, written form and reading, where the other modes show the reading.
+  const wonReading = lastWon === null
+    ? ''
+    : snapshot.mode === 'kanji' && lastWon.kanji !== null ? `${lastWon.kanji} ${lastWon.kana[0]}` : lastWon.kana[0];
   return (
     <div className={glowFull ? 'hud hud-glow' : 'hud'}>
       <div className="hud-stripe" />
@@ -119,7 +124,7 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
         </div>
       </div>
       <div className="hud-band">
-        <span key={`r${snapshot.kills}`} className={flankClass('reading')} data-testid="flank-reading" lang="ja">{lastWon?.kana[0] ?? ''}</span>
+        <span key={`r${snapshot.kills}`} className={flankClass('reading')} data-testid="flank-reading" lang="ja">{wonReading}</span>
         <div className="hud-buffer" data-testid="kana-buffer">
           <span className="hud-buffer-tick">IN</span>
           <span className="hud-buffer-kana">{snapshot.bufferKana || ' '}</span>

@@ -10,6 +10,7 @@ import { RunRecorder } from './data/recorder';
 import { REVENGE_CONFIG, START_PACE_WAVE_OFFSET } from './engine/constants';
 import { getSettings } from './data/settings';
 import type { Card, EnginePlan, GameMode } from './engine/types';
+import { KANJI_NO_SERVER_NOTICE, kanjiAvailability } from './kanjiMode';
 import { noticeFor } from './planNotice';
 import { owedInMode, restoreRevengePool, unlockForRevenge, updateRevengePool, type RevengePoolEntry } from './revengePool';
 import { EMPTY_SLOW_CLEAR_LOG, updateSlowestClears, type SlowClearLog } from './slowestClears';
@@ -27,7 +28,7 @@ import { useEngine } from './ui/useEngine';
 
 type Screen = 'title' | 'setup' | 'game' | 'stats' | 'import' | 'settings';
 
-const VALID_MODES: GameMode[] = ['reading', 'recall'];
+const VALID_MODES: GameMode[] = ['reading', 'recall', 'kanji'];
 const VALID_POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed'];
 
 /** 'revenge' isn't a plannable pool (it bypasses planning entirely, spec
@@ -125,6 +126,16 @@ function replayPlan(
   };
 }
 
+/** What a kanji-mode run needs beyond its cards (see useEngine's RunOptions). */
+interface KanjiRun {
+  answers: Card[];
+  only?: string[];
+}
+
+function uniqueCards(cards: readonly Card[]): Card[] {
+  return [...new Map(cards.map((c) => [c.id, c])).values()];
+}
+
 export default function App() {
   const [screen, setScreen] = useState<Screen>('title');
   const [loading, setLoading] = useState(false);
@@ -134,8 +145,11 @@ export default function App() {
   // read once, at SetupScreen's next mount, and never itself drives a
   // re-render of App.
   const importedListRef = useRef<{ id: number; name: string } | null>(null);
+  // `kanji` is kanji mode's own: the cards whose readings are accepted (the
+  // whole pool the run was started over, which a revenge round's few `cards`
+  // are not) and, for a revenge round, the kanji it replays.
   const lastRunRef =
-    useRef<{ mode: GameMode; cards: Card[]; listVersion: string; pool: string } | null>(null);
+    useRef<{ mode: GameMode; cards: Card[]; listVersion: string; pool: string; kanji: KanjiRun } | null>(null);
   // The plan the CURRENT run was actually started with (fresh fetch only -
   // replays never overwrite this), so a replay can still name the original
   // run's genuinely-unmet cards even though it hands the engine zero budget.
@@ -194,7 +208,7 @@ export default function App() {
   // can be a moment behind (a run's kills reach it at the wave's end, or wait
   // in the outbox), and a word cleared here must not be restored as still
   // owed in the mode it was cleared in. A kill in the other mode says nothing.
-  const clearedIdsRef = useRef<Record<GameMode, Set<string>>>({ reading: new Set(), recall: new Set() });
+  const clearedIdsRef = useRef<Record<GameMode, Set<string>>>({ reading: new Set(), recall: new Set(), kanji: new Set() });
   const {
     snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave, heartBackWave, lastGain,
   } = useEngine();
@@ -213,8 +227,10 @@ export default function App() {
       // The pace a fresh run already asked the server's best for
       // (beginFromPool); a replay leaves it out and reads the setting here.
       pace?: number,
+      // Kanji mode only, and only when it differs from "answers are `cards`".
+      kanji: KanjiRun = { answers: cards },
     ) => {
-      lastRunRef.current = { mode, cards, listVersion, pool };
+      lastRunRef.current = { mode, cards, listVersion, pool, kanji };
       setRunMode(mode);
       setPlanNotice(notice);
       setTierAdvance(null);
@@ -234,6 +250,7 @@ export default function App() {
         mode,
         cards,
         plan: plan ?? undefined,
+        ...(mode === 'kanji' ? { answerCards: kanji.answers, kanjiOnly: kanji.only } : {}),
         // Revenge and its replays are capped; other runs stay endless (revenge cap, plan 2026-10-31).
         config: paceWaveOffset === 0 ? baseConfig : { ...baseConfig, paceWaveOffset },
         onEvent: (event, view) => {
@@ -292,9 +309,23 @@ export default function App() {
         return;
       }
       const plan = fetched === null ? null : toEnginePlan(fetched);
+      if (mode === 'kanji') {
+        // Too few kanji would be the same handful every wave, and none at all
+        // would loop wave-cleared forever. The chooser already says so and
+        // holds Begin; this is the same rule for a run started from the URL,
+        // which is sent to the chooser to read why.
+        const availability = kanjiAvailability(cards, plan);
+        if (!availability.available) {
+          setLoadError(availability.line);
+          setScreen('setup');
+          return;
+        }
+      }
       lastPlanRef.current = plan;
       lastTiersRef.current = fetched?.tiers ?? null;
-      const notice = noticeFor(fetched);
+      // Kanji mode introduces nothing, so the plan's news about new words is
+      // not its news; all it has to say is when the met words are not known.
+      const notice = mode === 'kanji' ? (fetched === null ? KANJI_NO_SERVER_NOTICE : null) : noticeFor(fetched);
       // What the server still holds as owed in this mode joins the pool, so a
       // reload does not forgive a dropped word. No answer, nothing changes.
       // A word the plan parks as new is left out: a revenge round keeps it
@@ -402,7 +433,9 @@ export default function App() {
         onIntroComplete={resume}
         onUnpause={unpause}
         onEndRun={endRun}
-        onRevenge={(missed) => lastRunRef.current
+        // Kanji mode lists kanji, and two owed kanji can share a word: `missed`
+        // is the listed cards once each (a default, to leave the call as it was).
+        onRevenge={(listed, missed = uniqueCards(listed)) => lastRunRef.current
           && beginRun(
             lastRunRef.current.mode,
             missed,
@@ -426,6 +459,17 @@ export default function App() {
               ownedIdsRef.current,
             ),
             REPLAY_NOTICE,
+            undefined,
+            // A kanji revenge round drops the owed kanji again, each out of
+            // the word it was dropped from, and takes any word of the pool
+            // just played for it (and the words themselves: the pool spans
+            // runs, so one may come from an earlier run's pool).
+            lastRunRef.current.mode === 'kanji'
+              ? {
+                  answers: uniqueCards([...lastRunRef.current.kanji.answers, ...missed]),
+                  only: owedInMode(revengePool, 'kanji').flatMap((e) => (e.kanji === undefined ? [] : [e.kanji])),
+                }
+              : undefined,
           )}
         onPlayAgain={() => lastRunRef.current
           && beginRun(
@@ -445,6 +489,8 @@ export default function App() {
               ownedIdsRef.current,
             ),
             REPLAY_NOTICE,
+            undefined,
+            lastRunRef.current.kanji,
           )}
         onTitle={() => setScreen('title')}
       />

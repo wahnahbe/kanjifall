@@ -16,6 +16,10 @@ export function statsRoutes(handle: DbHandle): Hono {
 
   // The mode is required: a word is owed in the direction it was dropped in,
   // and the two directions pooled would answer a question no run asks.
+  // Kanji mode is refused on purpose: what is owed there is a kanji, and
+  // attempts are kept by card (the clear of a kanji is recorded against the
+  // word typed, not the word it was dropped from), so this query would list
+  // words that were never the debt. The page keeps that debt for the sitting.
   app.get('/owed', (c) => {
     const mode = c.req.query('mode');
     if (mode !== 'reading' && mode !== 'recall') {

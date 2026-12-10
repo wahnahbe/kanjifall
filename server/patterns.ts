@@ -1,7 +1,8 @@
-import { asc } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import type { StatsPatterns } from '../src/shared/api';
 import type { DbHandle } from './db/connect';
-import { attempts, cards, wrongSubmits } from './db/schema';
+import { isKnowledgeEvidence } from './cardScoring';
+import { attempts, cards, runs, wrongSubmits } from './db/schema';
 import { STATS } from './statsConfig';
 
 type AttemptRow = typeof attempts.$inferSelect;
@@ -70,7 +71,9 @@ export function computeKanjiWeakness(
  *  either direction (§4.2). The gap is measured over the whole history, so
  *  an attempt early in the window still knows when its word was last seen;
  *  only attempts inside the window are counted. A word's first attempt ever
- *  has no gap and is in no bucket. */
+ *  has no gap and is in no bucket. Kanji-mode attempts are neither counted
+ *  nor a "last seen": this is a view of how well words are remembered, and
+ *  they are not evidence of that (cardScoring.isKnowledgeEvidence). */
 export function computeRetention(
   attemptsAsc: readonly AttemptRow[],
   sinceMs: number,
@@ -79,6 +82,7 @@ export function computeRetention(
   const buckets = [...edges.map(() => tally()), tally()];
   const lastSeen = new Map<string, number>();
   for (const a of attemptsAsc) {
+    if (!isKnowledgeEvidence(a)) continue;
     const last = lastSeen.get(a.cardId);
     lastSeen.set(a.cardId, a.createdAt);
     if (last === undefined || a.createdAt < sinceMs) continue;
@@ -194,7 +198,17 @@ export function computeWrongAnswers(
 
 /** The patterns tab's data (PRD R19). Reads attempts and wrong answers and
  *  writes nothing. Like the overview, it never looks past `nowMs` and never
- *  counts an attempt whose card is gone. */
+ *  counts an attempt whose card is gone.
+ *
+ *  Kanji-mode play is in the views of when the player plays well (minutes
+ *  into a session, hour of day, and the attempts total those are drawn
+ *  from) and in none of the others. Kanji weakness is about kanji read
+ *  inside words and stays reading-only: a kanji-mode attempt names a card,
+ *  not the kanji that fell. Retention leaves it out (computeRetention). And
+ *  a kanji run's wrong answers are left out of the wrong-answer kinds, which
+ *  are told apart by the words that were falling: there a kanji fell, and
+ *  the card recorded as airborne is one of many words the player could have
+ *  been typing. */
 export function computePatterns(handle: DbHandle, nowMs: number): StatsPatterns {
   const sinceMs = nowMs - STATS.patternsWindowDays * DAY_MS;
   const cardsById = new Map(handle.db.select().from(cards).all().map((c) => [c.id, c]));
@@ -203,8 +217,11 @@ export function computePatterns(handle: DbHandle, nowMs: number): StatsPatterns 
     .all()
     .filter((a) => a.createdAt <= nowMs && cardsById.has(a.cardId));
   const windowAttempts = attemptsAsc.filter((a) => a.createdAt >= sinceMs);
+  const kanjiRunIds = new Set(
+    handle.db.select({ id: runs.id }).from(runs).where(eq(runs.mode, 'kanji')).all().map((r) => r.id),
+  );
   const windowWrong = handle.db.select().from(wrongSubmits).all()
-    .filter((w) => w.createdAt >= sinceMs && w.createdAt <= nowMs);
+    .filter((w) => w.createdAt >= sinceMs && w.createdAt <= nowMs && !kanjiRunIds.has(w.runId));
   return {
     windowDays: STATS.patternsWindowDays,
     minSample: STATS.patternsMinSample,

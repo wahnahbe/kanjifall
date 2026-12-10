@@ -18,6 +18,11 @@ export interface RevengePoolEntry {
    *  not itself a lapse (the word fell dark), and the row must still say
    *  what it was. */
   forgot: boolean;
+  /** Kanji mode only: the kanji that was dropped. There the debt is to the
+   *  kanji and not to `card`, which is the word it was last dropped from: any
+   *  word containing the kanji settles it, and the same kanji dropped out of
+   *  another word is the same debt. */
+  kanji?: string;
 }
 
 /** What the results screen needs of an entry. It is handed one mode's
@@ -37,6 +42,11 @@ export type OwedRow = Omit<RevengePoolEntry, 'mode'>;
  * ANY run of that mode — a normal run, a revenge round, a lapse comeback
  * relight — settles that mode's entry and no other. The pool holds both
  * modes' entries in one list; owedInMode below picks one mode's.
+ *
+ * In kanji mode an entry is a kanji (the event's `word.kanji`), and `card`
+ * is the word it was last dropped from, the one the results table offers as
+ * an answer. Clearing that kanji with any word settles it. The lapse does
+ * not exist there, so `forgot` is never set.
  */
 export function updateRevengePool(
   pool: readonly RevengePoolEntry[],
@@ -45,10 +55,15 @@ export function updateRevengePool(
 ): readonly RevengePoolEntry[] {
   if (event.type !== 'wordMissed' && event.type !== 'wordKilled') return pool;
   const { card } = event.word;
-  const owed = pool.find((e) => e.mode === mode && e.card.id === card.id);
+  const kanji = event.word.kanji?.char;
+  const owed = pool.find((e) => e.mode === mode
+    && (kanji === undefined ? e.kanji === undefined && e.card.id === card.id : e.kanji === kanji));
   if (event.type === 'wordMissed') {
     return [
-      { card, mode, drops: (owed?.drops ?? 0) + 1, forgot: (owed?.forgot ?? false) || event.lapse },
+      {
+        card, mode, drops: (owed?.drops ?? 0) + 1, forgot: (owed?.forgot ?? false) || event.lapse,
+        ...(kanji === undefined ? {} : { kanji }),
+      },
       ...pool.filter((e) => e !== owed),
     ];
   }
