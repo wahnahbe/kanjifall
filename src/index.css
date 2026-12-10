@@ -209,13 +209,24 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
    <Atmosphere scene="title"> behind every screen is the ground, so the
    washes, shaft and ghost glyphs show through. */
 .title-screen { position: relative; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+/* The side padding and centred text only show once a line is wider than the
+   window (a phone, a narrow desktop window): a shrink-to-fit flex item that
+   wraps is as wide as the stage, so without them its lines start at the
+   window's left edge and touch it. On a wide window every child is narrower
+   than the stage and already centred as a box, so neither changes anything. */
 .title-stage {
   position: relative; z-index: 1; flex: 1; min-height: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3);
+  padding-inline: var(--space-4); text-align: center;
 }
+/* The sign's side padding and its word are fluid below ~560px so the whole
+   sign stays inside the window with room for its corner brackets: the word
+   is about 5.8em wide with its tracking (which is in em, so it shrinks with
+   the size), and 13vw + 2 x 6vw of padding comes to ~88vw. Both clamps reach
+   their full value by 560px, so the sign is the same from there up. */
 .title-sign {
   position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-2);
-  padding: var(--space-4) var(--space-6) var(--space-3);
+  padding: var(--space-4) clamp(var(--space-4), 6vw, var(--space-6)) var(--space-3);
   background: color-mix(in srgb, var(--color-system) 3%, transparent);
 }
 .title-sign::before {
@@ -230,7 +241,7 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 .title-corner-bl { left: -4px; bottom: -4px; border-left-width: 2px; border-bottom-width: 2px; }
 .title-corner-br { right: -4px; bottom: -4px; border-right-width: 2px; border-bottom-width: 2px; }
 .title-word {
-  font-family: var(--font-display); font-size: calc(var(--text-3xl) * 1.3); font-weight: 400; line-height: 1;
+  font-family: var(--font-display); font-size: min(calc(var(--text-3xl) * 1.3), 13vw); font-weight: 400; line-height: 1;
   color: var(--color-ink); letter-spacing: 0.1em;
 }
 /* The sign's rule: TitleScreen.tsx supplies background-image from
@@ -240,6 +251,9 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 .title-rule { width: 100%; height: 14px; background-repeat: no-repeat; background-size: 100% 100%; opacity: 0.9; }
 .title-jp { font-family: var(--font-display); font-size: var(--text-lg); letter-spacing: 0.42em; color: var(--color-ink); }
 .title-tagline { font-family: var(--font-ui); font-size: var(--text-base); color: var(--color-ink-dim); }
+/* When the tagline, the notice or the keyboard hint has to wrap, break it
+   into even lines instead of leaving one word on the last. */
+.title-tagline, .title-notice, .title-stage > .hint { text-wrap: balance; }
 /* Today's new words and the streak: the reason to start a run. Mono like
    every count, in the accent. */
 .title-today { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-accent); }
@@ -285,7 +299,17 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: var(--space-3);
   background: linear-gradient(to top, var(--color-underglow), transparent);
 }
-.title-band { height: 30%; flex: none; }
+/* The band's buttons tighten their side padding below 480px so the title's
+   three still sit on one row at 320px, and wrap (packed around the middle,
+   not spread over the band's height) if a label is ever too long for that.
+   The primary keeps its 4px for the torn edge. One row of full-padding
+   buttons, vertically centred, at every width from 480px up, as before. */
+.title-band {
+  height: 30%; flex: none; flex-wrap: wrap; align-content: center; padding-inline: var(--space-4);
+  --band-button-pad: clamp(var(--space-3), 5vw, var(--space-5));
+}
+.title-band > button { padding-inline: var(--band-button-pad); }
+.title-band > button.primary { padding-right: calc(var(--band-button-pad) + 4px); }
 /* Ghost words: outer lanes, 16% ink, dissolving into the floor at 70%. */
 .title-ghosts { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .title-ghost {
@@ -309,7 +333,9 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 /* `safe center`: when the picker rows outgrow a short window the stage
    scrolls from its top instead of clipping the heading above it. */
 .setup-screen .title-stage { gap: var(--space-4); overflow-y: auto; padding: var(--space-6) var(--space-4); justify-content: safe center; }
-.setup-heading { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 400; letter-spacing: 0.12em; color: var(--color-ink); }
+/* The heading is ~10.4em wide with its tracking; below 350px the 8vw cap
+   keeps it on one line. Full size from there up. */
+.setup-heading { font-family: var(--font-display); font-size: min(var(--text-xl), 8vw); font-weight: 400; letter-spacing: 0.12em; color: var(--color-ink); }
 .setup-screen .title-stage > * { animation: screen-bleed var(--duration-bleed) var(--ease-ink) both; }
 .setup-screen[data-flicker='1'] .title-stage > :nth-child(2) { animation-delay: 80ms; }
 .setup-screen[data-flicker='1'] .title-stage > :nth-child(3) { animation-delay: 160ms; }
@@ -575,6 +601,23 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   box-shadow: inset 3px 0 0 var(--color-system);
 }
 .picker.selected::before, .picker.selected:hover::before { background-color: var(--color-system); }
+/* --- Settings ---------------------------------------------------------
+   The one calm screen long enough to outgrow a phone: it scrolls from its
+   top (`safe center`, as the run chooser's stage does) instead of clipping
+   its heading, and keeps its copy off the window's edges. */
+.settings-screen { justify-content: safe center; overflow-y: auto; padding: var(--space-6) var(--space-4); }
+.settings-screen .hint { max-width: 34rem; text-align: center; text-wrap: balance; }
+/* A picker with its label and hint: one control, so they sit closer to
+   each other than to the settings around them. The label is plain UI text,
+   like the checkbox and slider labels beside it. */
+.setting-group { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); max-width: 100%; }
+/* A three-way choice stays on one row at every width: the row is as wide as
+   three default pickers (8.5rem each) where there is room, and its options
+   share it equally where there is not, rather than wrapping two and one.
+   The tighter side padding is what lets "Reduced" fit a third of 320px; the
+   labels are centred, so it shows nowhere else. */
+.setting-choices { flex-wrap: nowrap; width: min(100%, calc(8.5rem * 3 + var(--space-3) * 2)); }
+.setting-choices > .picker { flex: 1 1 0; min-width: 0; padding-inline: var(--space-2); }
 /* Same §9.3 pin as .missed td above — these render at the inherited
    --text-base too. */
 .load-error { font-size: var(--text-base); color: var(--color-danger); }

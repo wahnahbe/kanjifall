@@ -41,6 +41,26 @@ describe('SettingsScreen (juice-pass spec §3.2)', () => {
     expect(off).toHaveAttribute('aria-checked', 'false');
   });
 
+  it('both pickers are named by a visible label, described by their hint, and show capitalised option names', () => {
+    render(<SettingsScreen onBack={() => {}} />);
+    const effects = screen.getByRole('radiogroup', { name: 'Effects' });
+    const pace = screen.getByRole('radiogroup', { name: 'Starting pace' });
+    // The name comes from text on the screen, not from an aria-label only a
+    // screen reader gets.
+    for (const group of [effects, pace]) {
+      expect(group).not.toHaveAttribute('aria-label');
+      const label = document.getElementById(group.getAttribute('aria-labelledby')!);
+      expect(label).toBeVisible();
+    }
+    expect(effects).toHaveAccessibleDescription(/reduced .*off /i);
+    expect(effects).toContainElement(screen.getByTestId('effects-reduced'));
+    expect(pace).toHaveAccessibleDescription(screen.getByTestId('pace-hint').textContent!);
+    // Stored values stay lowercase (the test ids); only the names shown change.
+    const shown = (prefix: string, values: string[]) => values.map((v) => screen.getByTestId(`${prefix}-${v}`).textContent);
+    expect(shown('effects', ['full', 'reduced', 'off'])).toEqual(['Full', 'Reduced', 'Off']);
+    expect(shown('pace', ['normal', 'fast', 'faster'])).toEqual(['Normal', 'Fast', 'Faster']);
+  });
+
   it('starting pace: a three-way radio picker that writes through, with a hint saying what it does', async () => {
     render(<SettingsScreen onBack={() => {}} />);
     const group = screen.getByRole('radiogroup', { name: 'Starting pace' });
@@ -63,7 +83,8 @@ describe('SettingsScreen (juice-pass spec §3.2)', () => {
 
     await userEvent.click(fast);
     expect(getSettings().startPace).toBe('fast');
-    expect(screen.getByTestId('pace-hint')).toHaveTextContent(/starting pace/i);
+    // The label names the picker now; the hint says what it does.
+    expect(screen.getByTestId('pace-hint')).toHaveTextContent(/how fast words fall/i);
   });
 
   it('Speak words writes through, and is disabled while sound is off (PRD R20)', async () => {
