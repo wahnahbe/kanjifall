@@ -545,6 +545,17 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-ink-faint);
 }
 .missed td.drops { padding-left: 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-accent); }
+/* The words this run that were cleared, but slowly (src/slowestClears.ts):
+   the missed table's layout in plain ink, because these were not misses and
+   vermillion is for misses. The time is mono in faint ink, like every other
+   count; the caption is a mono caps label like the HUD's. */
+.slowest { border-collapse: collapse; }
+.slowest caption {
+  padding-bottom: var(--space-1); font-family: var(--font-mono); font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-ink-faint);
+}
+.slowest td { padding: var(--space-1) var(--space-4); font-size: var(--text-base); color: var(--color-ink); }
+.slowest td.time { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-faint); text-align: right; }
 .picker-row { display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: center; }
 /* A plain button sharing a row with taller pickers (Import… beside the
    two-line list pickers) keeps its own height: stretched, its 2.5:1 brush
