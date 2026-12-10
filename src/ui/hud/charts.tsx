@@ -1,5 +1,5 @@
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { tokenColor } from '../../design/palette';
+import { activeTheme, cssHex, PALETTE, tokenColor } from '../../design/palette';
 import type { StatsOverview } from '../../shared/api';
 
 type LevelStat = StatsOverview['levels'][number];
@@ -43,10 +43,10 @@ export function LevelBars({ levels }: { levels: LevelStat[] }) {
 /** Recharts renders an effectively-empty SVG under jsdom (no layout engine, no text measurement) —
  *  tests assert the `trend-chart` wrapper's presence only, never chart internals (see task brief). */
 export function TrendChart({ trend }: { trend: TrendPoint[] }) {
-  const axisColor = tokenColor('--color-ink-faint', '#737d97');
-  const ground = tokenColor('--color-ground-lift', '#0a0d16');
-  const line = tokenColor('--color-line', 'rgba(0, 229, 255, 0.32)');
-  const ink = tokenColor('--color-ink', '#f6f1e6');
+  const axisColor = tokenColor('--color-ink-faint', cssHex(PALETTE.inkFaint));
+  const ground = tokenColor('--color-ground-lift', cssHex(PALETTE.groundLift));
+  const line = tokenColor('--color-line', activeTheme().surfaces.line);
+  const ink = tokenColor('--color-ink', cssHex(PALETTE.ink));
   const radiusSm = tokenColor('--radius-sm', '2px');
   return (
     <div className="trend-chart" data-testid="trend-chart">
@@ -64,7 +64,7 @@ export function TrendChart({ trend }: { trend: TrendPoint[] }) {
               accuracy is dashed, so the difference survives grayscale/colour-blind viewing too. */}
           <Line
             yAxisId="words" type="monotone" dataKey="words"
-            stroke={tokenColor('--color-system', '#00e5ff')} dot={false} strokeWidth={2}
+            stroke={tokenColor('--color-system', cssHex(PALETTE.system))} dot={false} strokeWidth={2}
           />
           <Line
             yAxisId="accuracy" type="monotone" dataKey="accuracy"

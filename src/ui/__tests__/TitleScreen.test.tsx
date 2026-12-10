@@ -72,7 +72,18 @@ describe('TitleScreen (second-pass spec §5.1)', () => {
     const block = /@keyframes sign-on\s*\{([\s\S]*?)\n\}/.exec(css);
     expect(block).not.toBeNull();
     // 0%, 25%, 50% and the 75%/100% rest are the three steps over 520ms (130ms each).
-    expect(block![1].match(/brightness\(/g)?.length).toBeLessThanOrEqual(4);
+    // Each step's filter is a theme's token now (brightness at night, opacity
+    // on paper), so the steps are counted as filter declarations: three that
+    // are tokens, and the rest, which is no filter at all in any theme.
+    expect(block![1].match(/filter:/g)).toHaveLength(4);
+    expect(block![1].match(/filter: var\(--flicker-(off|over|dip)\)/g)).toHaveLength(3);
+    expect(block![1]).toMatch(/75%, 100% \{ filter: brightness\(1\); \}/);
+    // And every theme's steps are single events of one kind: a brightness or
+    // an opacity, never both, so no theme adds a step.
+    const tokens = readFileSync(join(process.cwd(), 'src/ui/tokens.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const steps = [...tokens.matchAll(/--flicker-[a-z]+:\s*([^;]+);/g)].map((m) => m[1].trim());
+    expect(steps.length).toBeGreaterThanOrEqual(4);
+    for (const step of steps) expect(step).toMatch(/^(brightness|opacity)\([\d.]+\)$/);
   });
 
   it('caps the sign word by the window width, so the sign fits a phone', () => {

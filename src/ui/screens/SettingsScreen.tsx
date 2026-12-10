@@ -1,5 +1,6 @@
 import { VOICE_CREDIT } from '../../audio/speech';
 import { updateSettings, type Settings } from '../../data/settings';
+import { THEME_IDS, THEMES } from '../../design/themes';
 import { useSettings } from '../useSettings';
 
 // What the pickers show. The stored values (and the test ids built from
@@ -90,6 +91,26 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
         />{' '}
         CRT
       </label>
+      <div className="setting-group">
+        <p id="theme-label">Theme</p>
+        <p className="hint" id="theme-hint" data-testid="theme-hint">
+          The colours of the whole game. Night is ink lit as neon. Paper is dark ink on warm paper. Sumi is a warmer dark with jade light.
+        </p>
+        <div className="picker-row setting-choices" role="radiogroup" aria-labelledby="theme-label" aria-describedby="theme-hint">
+          {THEME_IDS.map((theme) => (
+            <button
+              key={theme}
+              data-testid={`theme-${theme}`}
+              className={settings.theme === theme ? 'picker selected' : 'picker'}
+              role="radio"
+              aria-checked={settings.theme === theme}
+              onClick={() => updateSettings({ theme })}
+            >
+              {THEMES[theme].label}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="setting-group">
         <p id="pace-label">Starting pace</p>
         <p className="hint" id="pace-hint" data-testid="pace-hint">

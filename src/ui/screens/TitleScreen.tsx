@@ -7,17 +7,28 @@ import { todayLine } from '../../todayLine';
 import { probablyNoKeyboard } from '../noKeyboard';
 import { useSettings } from '../useSettings';
 import { TitleGhosts } from './TitleGhosts';
-import { TITLE_FLOOR_URL } from './titleFloor';
+import { titleFloorUrl } from './titleFloor';
 
 // The sign's stroke: seed 7 as before (TitleScreen's own seed), now at the
 // sign's full width. The floor horizon is shared with the run chooser
-// (titleFloor.ts). Computed once at module scope: brushStrokeDataUri is a
-// pure, synchronous string generator (no texture decode). Applied as a
+// (titleFloor.ts). brushStrokeDataUri is a pure, synchronous string
+// generator (no texture decode). Applied as a
 // quoted url() value — the generator only percent-encodes < > # ", so the
 // SVG's own attribute spaces stay literal and would end an unquoted CSS
 // url() token.
 const SIGN_RULE_SEED = 7;
-const signRuleUrl = brushStrokeDataUri(cssHex(PALETTE.system), SIGN_RULE_SEED, { width: 480, height: 14, displacementScale: 5 });
+// One string per system colour, like titleFloorUrl(): the colour is inside
+// the SVG, and the system colour is the active theme's.
+const signRuleUrls = new Map<string, string>();
+function signRuleUrl(): string {
+  const colour = cssHex(PALETTE.system);
+  let url = signRuleUrls.get(colour);
+  if (url === undefined) {
+    url = brushStrokeDataUri(colour, SIGN_RULE_SEED, { width: 480, height: 14, displacementScale: 5 });
+    signRuleUrls.set(colour, url);
+  }
+  return url;
+}
 
 interface TitleScreenProps {
   onStart: () => void;
@@ -58,7 +69,7 @@ export function TitleScreen({ onStart, onStats, onSettings }: TitleScreenProps) 
           <span className="title-corner title-corner-bl" aria-hidden="true" />
           <span className="title-corner title-corner-br" aria-hidden="true" />
           <h1 className="title-word">KanjiFall</h1>
-          <div className="title-rule" style={{ backgroundImage: `url("${signRuleUrl}")` }} />
+          <div className="title-rule" style={{ backgroundImage: `url("${signRuleUrl()}")` }} />
           <p className="title-jp" lang="ja">漢字落</p>
         </div>
         <p className="title-tagline">Type the reading. Press Enter. Don&apos;t let words hit the floor.</p>
@@ -74,7 +85,7 @@ export function TitleScreen({ onStart, onStats, onSettings }: TitleScreenProps) 
         <p className="title-today" data-testid="title-today" aria-live="polite">{today ?? '\u00a0'}</p>
         <p className="hint">Keyboard: a–z romaji · Enter submit · Backspace edit · Esc clear, then pause</p>
       </div>
-      <div className="title-floor" style={{ backgroundImage: `url("${TITLE_FLOOR_URL}")` }} aria-hidden="true" />
+      <div className="title-floor" style={{ backgroundImage: `url("${titleFloorUrl()}")` }} aria-hidden="true" />
       <div className="machine-band title-band">
         <button className="primary" data-testid="start-button" onClick={onStart}>Start</button>
         <button data-testid="stats-button" onClick={onStats}>Stats</button>
