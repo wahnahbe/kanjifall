@@ -170,7 +170,7 @@ export default function App() {
   // results screen; never reset — a word dropped two runs ago is still owed
   // until some run clears it. Page reload is the only reset.
   const [revengePool, setRevengePool] = useState<readonly RevengePoolEntry[]>([]);
-  const { snapshot, hostRef, start, resume, introCards, lastWon, perfectWave } = useEngine();
+  const { snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave } = useEngine();
 
   // The sole place planNotice is set, for fresh starts and both replay paths
   // alike - so it's always recomputed for what's actually happening now and
@@ -330,6 +330,8 @@ export default function App() {
           recorderRef.current?.recordIntroduction(cardId);
         }}
         onIntroComplete={resume}
+        onUnpause={unpause}
+        onEndRun={endRun}
         onRevenge={(missed) => lastRunRef.current
           && beginRun(
             lastRunRef.current.mode,

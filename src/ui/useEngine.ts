@@ -89,6 +89,12 @@ export function useEngine() {
   const resume = useCallback(() => {
     engineRef.current?.resume();
   }, []);
+  const unpause = useCallback(() => {
+    engineRef.current?.unpause();
+  }, []);
+  const endRun = useCallback(() => {
+    engineRef.current?.end();
+  }, []);
 
   useEffect(() => {
     const engine = engineRef.current;
@@ -138,14 +144,29 @@ export function useEngine() {
       // earlier card, would end the pause before every new card had its
       // ceremony). The ceremony calls resume() itself via onComplete once
       // it's actually done, so the engine only needs keys while 'playing'.
+      if (snapshotRef.current.status === 'paused') {
+        // Escape pauses and Escape resumes. Enter is left to the overlay's
+        // focused button, so it cannot also reach the run as a submit.
+        if (e.key === 'Escape' && !e.repeat) {
+          e.preventDefault();
+          engine.unpause();
+        }
+        return;
+      }
       if (snapshotRef.current.status !== 'playing') return;
       if (!isGameKey(e)) return;
+      // A held Escape must not pause and resume in a loop.
+      if (e.key === 'Escape' && e.repeat) return;
       e.preventDefault();
       engine.handleKey(e.key);
     };
 
-    // No visibility handler needed: rAF stops in background tabs and the
-    // 100ms clamp in tick() absorbs the gap on return.
+    // Looking away pauses the run: rAF stops in a hidden tab, but a window
+    // that merely lost focus keeps falling with no keys reaching it.
+    const onAway = () => engine.pause();
+    const onVisibility = () => {
+      if (document.hidden) engine.pause();
+    };
     const loop = (now: number) => {
       engine.tick(now);
       if (stage !== null) {
@@ -158,6 +179,8 @@ export function useEngine() {
 
     const unsubscribe = engine.subscribe(onEvent);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('blur', onAway);
+    document.addEventListener('visibilitychange', onVisibility);
     if (import.meta.env.DEV) {
       window.__kotoba = {
         snapshot: () => ({
@@ -182,10 +205,12 @@ export function useEngine() {
       cancelAnimationFrame(rafId);
       unsubscribe();
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', onAway);
+      document.removeEventListener('visibilitychange', onVisibility);
       headerDuck.release();
       stage?.destroy();
     };
   }, [runId]);
 
-  return { snapshot, hostRef, start, resume, introCards, lastWon, perfectWave };
+  return { snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave };
 }

@@ -781,3 +781,93 @@ describe('wave cap (revenge round)', () => {
     expect(events.filter((e) => e.type === 'waveCleared' && e.wave === 2)).toHaveLength(0);
   });
 });
+
+describe('recall synonyms', () => {
+  const blues: Card[] = [
+    { id: 'ao', kanji: '青', kana: ['あお'], gloss: 'blue', pos: 'noun', jlpt: 5, source: 'jlpt' },
+    { id: 'aoi', kanji: '青い', kana: ['あおい'], gloss: 'blue', pos: 'adj', jlpt: 5, source: 'jlpt' },
+  ];
+  // Only 青 may spawn; 青い is in the pool but locked.
+  const plan: EnginePlan = {
+    newCardIds: [], seenCards: [{ id: 'ao', weight: 1 }], runBudget: 0, perWaveNewCap: 0,
+  };
+  const make = (mode: 'reading' | 'recall') => {
+    const engine = new GameEngine({ cards: blues, mode, seed: 1, config, plan });
+    const events: GameEvent[] = [];
+    engine.subscribe((e) => events.push(e));
+    engine.start();
+    advance(engine, 20);
+    return { engine, events };
+  };
+
+  it("recall accepts another card's reading for the same gloss", () => {
+    const { engine, events } = make('recall');
+    typeWord(engine, 'aoi');
+    const killed = events.find((e) => e.type === 'wordKilled');
+    expect(killed && killed.type === 'wordKilled' && killed.word.card.id).toBe('ao');
+    expect(engine.getSnapshot().wrongSubmits).toBe(0);
+  });
+
+  it('reading mode does not: the kanji names one word', () => {
+    const { engine, events } = make('reading');
+    typeWord(engine, 'aoi');
+    expect(events.some((e) => e.type === 'wordKilled')).toBe(false);
+    expect(engine.getSnapshot().wrongSubmits).toBe(1);
+  });
+});
+
+describe('pause and ending a run early', () => {
+  it('Escape on an empty buffer pauses, and nothing moves until unpause', () => {
+    const { engine, events } = makeEngine();
+    const t = advance(engine, 500);
+    const y = engine.getWords()[0].y;
+    engine.handleKey('Escape');
+    expect(engine.getSnapshot().status).toBe('paused');
+    expect(events.at(-1)).toEqual({ type: 'paused' });
+    const later = advance(engine, 60_000, t);
+    engine.handleKey('n'); // keys are not taken while paused
+    expect(engine.getWords()[0].y).toBe(y);
+    expect(engine.getSnapshot().bufferRomaji).toBe('');
+    expect(engine.getSnapshot().lives).toBe(3);
+    engine.unpause();
+    expect(engine.getSnapshot().status).toBe('playing');
+    // The hour away is not played back: one step, not a burst.
+    advance(engine, 32, later + 3_600_000);
+    const moved = engine.getWords()[0].y - y;
+    expect(moved).toBeGreaterThan(0);
+    expect(moved).toBeLessThanOrEqual((0.1 * STEP_MS * 3) / 1000);
+  });
+
+  it('Escape with something typed only clears it', () => {
+    const { engine } = makeEngine();
+    advance(engine, 20);
+    engine.handleKey('n');
+    engine.handleKey('Escape');
+    expect(engine.getSnapshot().status).toBe('playing');
+    expect(engine.getSnapshot().bufferRomaji).toBe('');
+  });
+
+  it('pause() does nothing outside play, unpause() nothing outside a pause', () => {
+    const engine = new GameEngine({ cards, mode: 'reading', seed: 1, config: { ...config, pauseOnWaveStart: true } });
+    engine.start();
+    engine.pause();
+    expect(engine.getSnapshot().status).toBe('waveIntro');
+    engine.unpause();
+    expect(engine.getSnapshot().status).toBe('waveIntro');
+  });
+
+  it('end() finishes the run uncleared, with airborne words not counted as misses', () => {
+    const { engine, events } = makeEngine();
+    advance(engine, 500);
+    engine.pause();
+    engine.end();
+    const snap = engine.getSnapshot();
+    expect(snap.status).toBe('gameOver');
+    expect(snap.cleared).toBe(false);
+    expect(snap.missed).toEqual([]);
+    expect(snap.lives).toBe(3);
+    expect(events.filter((e) => e.type === 'gameOver')).toHaveLength(1);
+    engine.end(); // already over
+    expect(events.filter((e) => e.type === 'gameOver')).toHaveLength(1);
+  });
+});

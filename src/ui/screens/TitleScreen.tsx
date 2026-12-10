@@ -42,11 +42,11 @@ export function TitleScreen({ onStart, onStats, onSettings }: TitleScreenProps) 
           <p className="title-jp" lang="ja">漢字落</p>
         </div>
         <p className="title-tagline">Type the reading. Press Enter. Don&apos;t let words hit the floor.</p>
-        <p className="hint">Keyboard: a–z romaji · Enter submit · Backspace edit · Esc clear</p>
+        <p className="hint">Keyboard: a–z romaji · Enter submit · Backspace edit · Esc clear, then pause</p>
       </div>
       <div className="title-floor" style={{ backgroundImage: `url("${TITLE_FLOOR_URL}")` }} aria-hidden="true" />
       <div className="machine-band title-band">
-        <button className="primary" data-testid="start-button" onClick={onStart}>Start — Reading mode (N5)</button>
+        <button className="primary" data-testid="start-button" onClick={onStart}>Start</button>
         <button data-testid="stats-button" onClick={onStats}>Stats</button>
         <button data-testid="settings-button" onClick={onSettings}>Settings</button>
       </div>
