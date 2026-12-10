@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { sfx } from '../../audio/sfx';
+import { dailyResultLine, type DailyResult } from '../../daily';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import type { OwedRow } from '../../revengePool';
 import { formatClearTime, pickSlowestClears, type SlowestClear } from '../../slowestClears';
@@ -44,6 +45,15 @@ interface ResultsScreenProps {
    *  leaves something to look at. Unlike `revengePool` this is one run's
    *  own: a slow clear two runs ago is not this run's news. */
   slowestClears?: readonly SlowestClear[];
+  /** Set when the run was a daily challenge (src/daily.ts); null or absent
+   *  for every other run. A daily's results are about today: the heading
+   *  says whether the challenge was completed, `bestBefore` is TODAY's best
+   *  before this try, and "Play again" is "Try again" (the same day's run
+   *  once more). No Revenge round is offered: it would leave the challenge
+   *  for a different game with no way back but the title. The words dropped
+   *  are still listed and still owed, and the next normal run in the same
+   *  mode offers them. */
+  daily?: DailyResult | null;
   onRevenge: (pool: Card[]) => void;
   onPlayAgain: () => void;
   onTitle: () => void;
@@ -52,7 +62,7 @@ interface ResultsScreenProps {
 const NO_CLEARS: readonly SlowestClear[] = [];
 
 export function ResultsScreen({
-  snapshot, revengePool, tierAdvance, bestBefore = null, slowestClears = NO_CLEARS, onRevenge, onPlayAgain, onTitle,
+  snapshot, revengePool, tierAdvance, bestBefore = null, slowestClears = NO_CLEARS, daily = null, onRevenge, onPlayAgain, onTitle,
 }: ResultsScreenProps) {
   const missed = revengePool;
   // A word still owed is in the table above already, and a miss says more
@@ -61,6 +71,8 @@ export function ResultsScreen({
   // Accuracy stays this run's own numbers: the pool spans runs.
   const attempts = snapshot.kills + snapshot.missed.length + snapshot.wrongSubmits;
   const accuracy = attempts === 0 ? 0 : Math.round((snapshot.kills / attempts) * 100);
+
+  const dailyLine = daily === null ? null : dailyResultLine(daily, snapshot.score, bestBefore);
 
   const settings = useSettings();
   const playedRef = useRef(false);
@@ -76,13 +88,18 @@ export function ResultsScreen({
 
   return (
     <div className="overlay results" data-testid="results">
-      {/* Revenge is the only capped run today, so `cleared` means a revenge clear; a second capped mode would need to key this copy on the pool instead. */}
-      <h2>{snapshot.cleared ? 'Revenge complete' : 'Run over'}</h2>
+      {/* Two runs are capped, so `cleared` alone does not say which was cleared: a daily says so through `daily`, and any other clear is a revenge round's. */}
+      {daily !== null
+        ? <h2 data-testid="daily-heading">{snapshot.cleared ? 'Daily challenge complete' : 'Daily challenge over'}</h2>
+        : <h2>{snapshot.cleared ? 'Revenge complete' : 'Run over'}</h2>}
       <p>
         <span data-testid="final-score">{snapshot.score}</span> pts · Wave {snapshot.wave}{snapshot.maxWaves > 0 ? ` / ${snapshot.maxWaves}` : ''} ·{' '}
         <span data-testid="accuracy">{accuracy}%</span> accuracy
       </p>
-      {bestBefore !== null && (
+      {dailyLine !== null && (
+        <p className={dailyLine.isNewBest ? 'best-score best-score-new' : 'best-score'} data-testid="daily-result">{dailyLine.text}</p>
+      )}
+      {dailyLine === null && bestBefore !== null && (
         snapshot.score > bestBefore
           ? <p className="best-score best-score-new" data-testid="best-score">New best · was {bestBefore}</p>
           : <p className="best-score" data-testid="best-score">Best {bestBefore}</p>
@@ -142,7 +159,11 @@ export function ResultsScreen({
       )}
       </div>
       )}
+      {daily !== null && missed.length > 0 && (
+        <p className="hint" data-testid="daily-owed">These words stay owed. A Revenge round is offered after a normal run in this mode.</p>
+      )}
       <div className="results-buttons">
+        {daily === null && (
         <button
           data-testid="revenge-button"
           disabled={missed.length === 0}
@@ -150,12 +171,13 @@ export function ResultsScreen({
         >
           Revenge round ({missed.length})
         </button>
+        )}
         {/* .primary and the keyboard default must agree (fix wave M6) — a
             primary that moves depending on state (was: revenge round when
             words were missed, the common case) is worse than one that
             doesn't, so autoFocus now always targets the visually-primary
             action instead of tracking `missed.length`. */}
-        <button className="primary" autoFocus onClick={onPlayAgain}>Play again</button>
+        <button className="primary" autoFocus data-testid="play-again-button" onClick={onPlayAgain}>{daily === null ? 'Play again' : 'Try again'}</button>
         <button onClick={onTitle}>Title</button>
       </div>
     </div>

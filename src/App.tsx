@@ -2,11 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { DataLoadError, isListPool, loadPool, type PlayablePool, type PoolId } from './data/loader';
 import { bestKey as bestKeyFor, fetchBestScore } from './data/bestClient';
+import { fetchDaily } from './data/dailyClient';
 import { askDatabaseId } from './data/databaseId';
 import { drainOutbox } from './data/outbox';
 import { fetchOwed } from './data/owedClient';
 import { fetchRunPlan, toEnginePlan } from './data/planClient';
 import { RunRecorder } from './data/recorder';
+import {
+  DAILY_CONFIG, DAILY_DATA_MISMATCH, DAILY_NOTICE, DAILY_OFFLINE, dailyCards, dailyLine, dailyPlan, type DailyResult,
+} from './daily';
 import { REVENGE_CONFIG, START_PACE_WAVE_OFFSET } from './engine/constants';
 import { getSettings } from './data/settings';
 import type { Card, EnginePlan, GameMode } from './engine/types';
@@ -14,6 +18,7 @@ import { noticeFor } from './planNotice';
 import { owedInMode, restoreRevengePool, unlockForRevenge, updateRevengePool, type RevengePoolEntry } from './revengePool';
 import { EMPTY_SLOW_CLEAR_LOG, updateSlowestClears, type SlowClearLog } from './slowestClears';
 import type { TierProgress } from './shared/api';
+import { dailyDateOf, dailySeed } from './shared/daily';
 import { tierAdvanceLine } from './tierAdvance';
 import { Atmosphere, type AtmosphereScene } from './ui/Atmosphere';
 import { ScreenTransition } from './ui/ScreenTransition';
@@ -171,6 +176,22 @@ export default function App() {
   const knownBestRef = useRef(new Map<string, number>());
   // The score this run has to beat, fixed when it starts; null = none to show.
   const [bestBefore, setBestBefore] = useState<number | null>(null);
+  // Finished tries of each day's daily challenge, by pool key: what the server
+  // said when the challenge was fetched, raised by every try that ends here
+  // (the same reasoning as knownBestRef: the server hears of a try a moment
+  // after it ends).
+  const dailyTriesRef = useRef(new Map<string, number>());
+  // Set while the run on screen is a daily challenge: the results screen is a
+  // different screen for one (src/daily.ts). Null for every other run.
+  const [dailyResult, setDailyResult] = useState<DailyResult | null>(null);
+  // The title's Daily entry: a challenge being fetched, and why the last one
+  // asked for could not start.
+  const [dailyLoading, setDailyLoading] = useState(false);
+  const [dailyError, setDailyError] = useState<string | null>(null);
+  // True while a challenge is being fetched. A ref beside the state: "Try
+  // again" on the results screen has no disabled state to stop a second
+  // press, and two fetches would start two runs.
+  const dailyBusyRef = useRef(false);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
   // The plain results-screen line for this run, or null (tiered spec §5.4).
   // Reset alongside planNotice so a replay never shows a stale prior run's
@@ -218,14 +239,19 @@ export default function App() {
       setRunMode(mode);
       setPlanNotice(notice);
       setTierAdvance(null);
+      // A daily challenge is the same run for the whole day (src/daily.ts):
+      // its seed comes from its date, and its pace is always the normal one.
+      const dailyDate = dailyDateOf(pool);
       // The starting pace is read once per run - revenge rounds included
       // (same player, same hands). Left out entirely at the normal pace.
-      const paceWaveOffset = pace ?? START_PACE_WAVE_OFFSET[getSettings().startPace];
+      const paceWaveOffset = dailyDate !== null ? 0 : pace ?? START_PACE_WAVE_OFFSET[getSettings().startPace];
+      const dailyTry = dailyDate === null ? null : { tryNumber: (dailyTriesRef.current.get(pool) ?? 0) + 1 };
+      setDailyResult(dailyTry);
       // A revenge round is its own short game and has no best.
       const bestKey = pool === 'revenge' ? null : bestKeyFor(mode, pool, paceWaveOffset);
       setBestBefore(bestKey === null ? null : knownBestRef.current.get(bestKey) ?? null);
       setSlowClearLog(EMPTY_SLOW_CLEAR_LOG);
-      const baseConfig = pool === 'revenge' ? REVENGE_CONFIG : undefined;
+      const baseConfig = dailyDate !== null ? DAILY_CONFIG : pool === 'revenge' ? REVENGE_CONFIG : undefined;
       const recorder = new RunRecorder({
         runId: crypto.randomUUID(), mode, pool, cards, listVersion, paceWaveOffset,
       });
@@ -234,11 +260,14 @@ export default function App() {
         mode,
         cards,
         plan: plan ?? undefined,
+        seed: dailyDate === null ? undefined : dailySeed(dailyDate),
         // Revenge and its replays are capped; other runs stay endless (revenge cap, plan 2026-10-31).
         config: paceWaveOffset === 0 ? baseConfig : { ...baseConfig, paceWaveOffset },
         onEvent: (event, view) => {
           if (event.type === 'gameOver') {
             ownedIdsRef.current = new Set(event.ownedIds);
+            // A daily that reached its end is a try, cleared or not.
+            if (dailyTry !== null) dailyTriesRef.current.set(pool, dailyTry.tryNumber);
             if (bestKey !== null) {
               const known = knownBestRef.current.get(bestKey);
               if (known === undefined || event.score > known) knownBestRef.current.set(bestKey, event.score);
@@ -321,6 +350,70 @@ export default function App() {
     }
   }, [beginRun]);
 
+  // The daily challenge: today's fixed run, from the server (which words are
+  // today's is its to say). Asked for afresh on every start, "Try again"
+  // included, so a try begun after midnight is the new day's and the best and
+  // the try count are the server's latest.
+  const beginDaily = useCallback(async () => {
+    if (dailyBusyRef.current) return;
+    dailyBusyRef.current = true;
+    setDailyLoading(true);
+    setDailyError(null);
+    // Why the challenge could not start: said on the title, where the entry is.
+    const refuse = (message: string): void => {
+      setDailyError(message);
+      setScreen('title');
+    };
+    try {
+      const daily = await fetchDaily();
+      if (daily === null) {
+        // "Try again" with the server gone: the page still holds the run it
+        // just played, and replaying that is the same challenge (the recorder
+        // queues it like any run). With nothing held there is nothing to play.
+        const last = lastRunRef.current;
+        if (last !== null && dailyDateOf(last.pool) !== null && lastPlanRef.current !== null) {
+          beginRun(last.mode, last.cards, last.listVersion, last.pool, lastPlanRef.current, DAILY_NOTICE);
+        } else {
+          refuse(DAILY_OFFLINE);
+        }
+        return;
+      }
+      if (!daily.available) {
+        refuse(dailyLine(daily));
+        return;
+      }
+      // Every level file: the day's words are whatever the player has met.
+      const { cards: loaded, listVersion } = await loadPool('mixed');
+      const cards = dailyCards(daily, loaded);
+      if (cards === null) {
+        refuse(DAILY_DATA_MISMATCH);
+        return;
+      }
+      const bestKey = bestKeyFor(daily.mode, daily.pool, 0);
+      const known = knownBestRef.current.get(bestKey);
+      if (daily.best !== null && (known === undefined || daily.best > known)) knownBestRef.current.set(bestKey, daily.best);
+      dailyTriesRef.current.set(daily.pool, Math.max(daily.tries, dailyTriesRef.current.get(daily.pool) ?? 0));
+      // A fresh run, as in beginFromPool: nothing of an earlier chain leaks in.
+      introducedIdsRef.current = new Set();
+      ownedIdsRef.current = new Set();
+      const plan = dailyPlan(daily);
+      lastPlanRef.current = plan;
+      lastTiersRef.current = null;
+      beginRun(daily.mode, cards, listVersion, daily.pool, plan, DAILY_NOTICE);
+    } catch (error: unknown) {
+      refuse(error instanceof DataLoadError ? `${error.message}. Is the app serving /data/? Try again.` : 'unexpected load failure');
+    } finally {
+      dailyBusyRef.current = false;
+      setDailyLoading(false);
+    }
+  }, [beginRun]);
+
+  // The reason a daily could not start is about that one press: it is gone
+  // once the player has moved on from the title.
+  useEffect(() => {
+    if (screen !== 'title') setDailyError(null);
+  }, [screen]);
+
   // Once a run ends, compare the tier snapshot it started with (lastTiersRef)
   // against a fresh re-fetch to see whether THIS run pushed a level's active
   // tier forward (tiered spec §5.4 — plain results-screen line only; the
@@ -395,6 +488,7 @@ export default function App() {
         planNotice={planNotice}
         tierAdvance={tierAdvance}
         revengePool={owedInMode(revengePool, runMode)}
+        daily={dailyResult}
         onIntroduced={(cardId) => {
           introducedIdsRef.current.add(cardId);
           recorderRef.current?.recordIntroduction(cardId);
@@ -428,7 +522,7 @@ export default function App() {
             REPLAY_NOTICE,
           )}
         onPlayAgain={() => lastRunRef.current
-          && beginRun(
+          && (dailyDateOf(lastRunRef.current.pool) !== null ? void beginDaily() : beginRun(
             lastRunRef.current.mode,
             lastRunRef.current.cards,
             lastRunRef.current.listVersion,
@@ -445,7 +539,7 @@ export default function App() {
               ownedIdsRef.current,
             ),
             REPLAY_NOTICE,
-          )}
+          ))}
         onTitle={() => setScreen('title')}
       />
     );
@@ -475,7 +569,16 @@ export default function App() {
   } else if (screen === 'settings') {
     content = <SettingsScreen onBack={() => setScreen('title')} />;
   } else {
-    content = <TitleScreen onStart={() => setScreen('setup')} onStats={() => setScreen('stats')} onSettings={() => setScreen('settings')} />;
+    content = (
+      <TitleScreen
+        onStart={() => setScreen('setup')}
+        onStats={() => setScreen('stats')}
+        onSettings={() => setScreen('settings')}
+        onDaily={() => void beginDaily()}
+        dailyLoading={dailyLoading}
+        dailyError={dailyError}
+      />
+    );
   }
 
   return (

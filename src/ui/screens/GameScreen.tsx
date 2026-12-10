@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { playScale } from '../../design/scale';
+import type { DailyResult } from '../../daily';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import type { RevengePoolEntry } from '../../revengePool';
 import type { SlowestClear } from '../../slowestClears';
@@ -31,6 +32,8 @@ interface GameScreenProps {
   bestBefore?: number | null;
   /** Forwarded straight to ResultsScreen: this run's slowest clear per card. */
   slowestClears?: readonly SlowestClear[];
+  /** Forwarded straight to ResultsScreen: set when the run is a daily challenge. */
+  daily?: DailyResult | null;
   onIntroduced: (cardId: string) => void;
   onIntroComplete: () => void;
   /** Leave the pause (Escape does the same). */
@@ -43,7 +46,7 @@ interface GameScreenProps {
 }
 
 export function GameScreen({
-  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, perfectWave, heartBackWave = null, lastGain = null, bestBefore = null, slowestClears, onIntroduced, onIntroComplete,
+  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, perfectWave, heartBackWave = null, lastGain = null, bestBefore = null, slowestClears, daily = null, onIntroduced, onIntroComplete,
   onUnpause, onEndRun, onRevenge, onPlayAgain, onTitle,
 }: GameScreenProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -125,6 +128,7 @@ export function GameScreen({
           tierAdvance={tierAdvance}
           bestBefore={bestBefore}
           slowestClears={slowestClears}
+          daily={daily}
           onRevenge={onRevenge}
           onPlayAgain={onPlayAgain}
           onTitle={onTitle}

@@ -257,6 +257,13 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 /* Today's new words and the streak: the reason to start a run. Mono like
    every count, in the accent. */
 .title-today { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-accent); }
+/* The daily challenge's line, under today's. Fainter than it until today's
+   challenge is waiting to be played: then it takes the accent, and so does
+   the Daily button's label, which is the sign that a new day's is there. The
+   words say the same thing, so nothing is lost where colour is. */
+.title-daily { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-faint); text-wrap: balance; text-align: center; max-width: min(40rem, calc(100% - var(--space-6))); }
+.title-daily[data-waiting] { color: var(--color-accent); }
+.title-band > button[data-waiting]:not(:disabled) { color: var(--color-accent); }
 /* Only on a device that probably has no keyboard (noKeyboard.ts), so it
    reserves no room on a desktop. In the ink between the accent's rules, like
    the IME warning; narrow enough to wrap on a phone. It does not bleed in
@@ -284,6 +291,7 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 .title-screen[data-flicker='1'] .title-band > button:nth-child(1) { animation-delay: calc(var(--sign-delay, 0ms) + 680ms); }
 .title-screen[data-flicker='1'] .title-band > button:nth-child(2) { animation-delay: calc(var(--sign-delay, 0ms) + 760ms); }
 .title-screen[data-flicker='1'] .title-band > button:nth-child(3) { animation-delay: calc(var(--sign-delay, 0ms) + 840ms); }
+.title-screen[data-flicker='1'] .title-band > button:nth-child(4) { animation-delay: calc(var(--sign-delay, 0ms) + 920ms); }
 .title-screen[data-motion='0'] * { animation: none !important; }
 @keyframes sign-on {
   0% { filter: var(--flicker-off); } 25% { filter: var(--flicker-over); } 50% { filter: var(--flicker-dip); } 75%, 100% { filter: brightness(1); }
