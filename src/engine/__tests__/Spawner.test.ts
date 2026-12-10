@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG, LANES, REVENGE_CONFIG } from '../constants';
+import { DEFAULT_CONFIG, LANES, REVENGE_CONFIG, START_PACE_WAVE_OFFSET } from '../constants';
 import { mulberry32 } from '../rng';
 import { Spawner } from '../Spawner';
 import type { Card, EnginePlan, SeenCardRef } from '../types';
@@ -342,3 +342,80 @@ describe('a first wave that is not the same two words', () => {
   });
 });
 
+
+describe('paceWaveOffset: a faster starting pace', () => {
+  const paced = (paceWaveOffset: number, seed = 42) =>
+    new Spawner(pool, mulberry32(seed), { ...DEFAULT_CONFIG, paceWaveOffset }, planOf([], 0));
+
+  it('wave N at offset K falls and spawns at wave N+K\'s pace', () => {
+    for (const offset of [4, 8]) {
+      for (const wave of [1, 2, 6]) {
+        const shifted = paced(offset).planWave(wave);
+        const plain = make().planWave(wave + offset);
+        expect(shifted.fallSpeed).toBe(plain.fallSpeed);
+        expect(shifted.spawnIntervalMs).toBe(plain.spawnIntervalMs);
+      }
+    }
+  });
+
+  it('leaves the wave size, and the cards drawn for a seed, exactly as they were', () => {
+    const plain = make(7);
+    const shifted = paced(8, 7);
+    for (const wave of [1, 2, 3, 12]) {
+      const a = plain.planWave(wave);
+      const b = shifted.planWave(wave);
+      expect(b.cards.map((c) => c.id)).toEqual(a.cards.map((c) => c.id));
+      expect(b.fallSpeed).toBeGreaterThanOrEqual(a.fallSpeed);
+    }
+    expect(paced(8).planWave(1).cards).toHaveLength(DEFAULT_CONFIG.baseWaveSize);
+  });
+
+  it('leaves introductions on the real wave number', () => {
+    const plan = planOf(['c0', 'c1', 'c2', 'c3'], 4);
+    const plain = makeWithPlan(plan, 3);
+    const shifted = new Spawner(pool, mulberry32(3), { ...DEFAULT_CONFIG, paceWaveOffset: 4 }, plan);
+    for (const wave of [1, 2, 3]) {
+      expect(shifted.planWave(wave).newCards.map((c) => c.id))
+        .toEqual(plain.planWave(wave).newCards.map((c) => c.id));
+    }
+  });
+
+  it('the caps still hold', () => {
+    const late = paced(8).planWave(200);
+    expect(late.fallSpeed).toBe(DEFAULT_CONFIG.maxFallSpeed);
+    expect(late.spawnIntervalMs).toBe(DEFAULT_CONFIG.minSpawnIntervalMs);
+    const huge = paced(1000).planWave(1);
+    expect(huge.fallSpeed).toBe(DEFAULT_CONFIG.maxFallSpeed);
+    expect(huge.spawnIntervalMs).toBe(DEFAULT_CONFIG.minSpawnIntervalMs);
+  });
+
+  it('offset 0 is the old behaviour: the old formulas, value for value, and the same draws', () => {
+    expect(DEFAULT_CONFIG.paceWaveOffset).toBe(0);
+    const c = DEFAULT_CONFIG;
+    const s = make(11);
+    const zero = paced(0, 11);
+    for (let wave = 1; wave <= 30; wave++) {
+      const plan = s.planWave(wave);
+      expect(plan.fallSpeed).toBe(Math.min(c.baseFallSpeed * (1 + c.fallSpeedGrowth * (wave - 1)), c.maxFallSpeed));
+      expect(plan.spawnIntervalMs).toBe(
+        Math.max(Math.round(c.baseSpawnIntervalMs * c.spawnIntervalDecay ** (wave - 1)), c.minSpawnIntervalMs),
+      );
+      expect(zero.planWave(wave)).toEqual(plan);
+    }
+    // Pinned, so a change to the wave-1 pace is a decision and not an accident.
+    expect(make().planWave(1)).toMatchObject({ fallSpeed: 0.07, spawnIntervalMs: 3200 });
+  });
+
+  it('the three starting paces: wave 1 takes about 14.3 s, 9.7 s and 7.3 s top to floor', () => {
+    expect(START_PACE_WAVE_OFFSET).toEqual({ normal: 0, fast: 4, faster: 8 });
+    const wave1 = (offset: number) => paced(offset).planWave(1);
+    expect(1 / wave1(START_PACE_WAVE_OFFSET.normal).fallSpeed).toBeCloseTo(14.29, 2);
+    expect(1 / wave1(START_PACE_WAVE_OFFSET.fast).fallSpeed).toBeCloseTo(9.65, 2);
+    expect(1 / wave1(START_PACE_WAVE_OFFSET.faster).fallSpeed).toBeCloseTo(7.29, 2);
+    expect(wave1(START_PACE_WAVE_OFFSET.fast).spawnIntervalMs).toBe(2498);
+    expect(wave1(START_PACE_WAVE_OFFSET.faster).spawnIntervalMs).toBe(1951);
+    // Even the fastest start leaves room to speed up before the caps.
+    expect(wave1(START_PACE_WAVE_OFFSET.faster).fallSpeed).toBeLessThan(DEFAULT_CONFIG.maxFallSpeed);
+    expect(wave1(START_PACE_WAVE_OFFSET.faster).spawnIntervalMs).toBeGreaterThan(DEFAULT_CONFIG.minSpawnIntervalMs);
+  });
+});

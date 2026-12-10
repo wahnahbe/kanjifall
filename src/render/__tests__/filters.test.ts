@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Settings } from '../../data/settings';
 import { filterKinds } from '../filters';
 
-const base: Settings = { sound: true, volume: 0.6, voice: true, effects: 'full', crt: false };
+const base: Settings = {
+  sound: true, volume: 0.6, voice: true, effects: 'full', crt: false, startPace: 'normal',
+};
 
 describe('filterKinds (juice-pass spec §5.2)', () => {
   it('full → bloom; full+crt → both; reduced+crt → crt only; off → none', () => {

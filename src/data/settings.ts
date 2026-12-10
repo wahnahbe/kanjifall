@@ -11,6 +11,9 @@ export const settingsSchema = z.object({
   voice: z.boolean().default(true),
   effects: z.union([z.literal('full'), z.literal('reduced'), z.literal('off')]),
   crt: z.boolean(),
+  /** How fast a run starts (engine/constants.ts START_PACE_WAVE_OFFSET).
+   *  Read when a run starts. Defaulted, like `voice`, for older stored settings. */
+  startPace: z.enum(['normal', 'fast', 'faster']).default('normal'),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -27,6 +30,7 @@ export function defaultSettings(): Settings {
     voice: true,
     effects: prefersReducedMotion() ? 'reduced' : 'full',
     crt: false,
+    startPace: 'normal',
   };
 }
 

@@ -396,7 +396,11 @@ export class GameEngine {
   private killWord(word: AirborneWord): void {
     this.words = this.words.filter((w) => w.instanceId !== word.instanceId);
     const msToKill = this.timeMs - word.spawnedAt;
-    const { points, speedBonus } = scoreKill(word.card, this.wave, this.combo, word.y);
+    // The wave bonus goes by the pace the word actually fell at, so a faster
+    // start (paceWaveOffset) is paid for.
+    const { points, speedBonus } = scoreKill(
+      word.card, this.wave + this.config.paceWaveOffset, this.combo, word.y,
+    );
     this.combo += 1;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
     this.kills += 1;

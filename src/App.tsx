@@ -6,7 +6,8 @@ import { askDatabaseId } from './data/databaseId';
 import { drainOutbox } from './data/outbox';
 import { fetchRunPlan, toEnginePlan } from './data/planClient';
 import { RunRecorder } from './data/recorder';
-import { REVENGE_CONFIG } from './engine/constants';
+import { REVENGE_CONFIG, START_PACE_WAVE_OFFSET } from './engine/constants';
+import { getSettings } from './data/settings';
 import type { Card, EnginePlan, GameMode } from './engine/types';
 import { noticeFor } from './planNotice';
 import { unlockForRevenge, updateRevengePool, type RevengePoolEntry } from './revengePool';
@@ -200,14 +201,20 @@ export default function App() {
       // A revenge round is its own short game and has no best.
       const bestKey = pool === 'revenge' ? null : `${mode}|${pool}`;
       setBestBefore(bestKey === null ? null : knownBestRef.current.get(bestKey) ?? null);
-      const recorder = new RunRecorder({ runId: crypto.randomUUID(), mode, pool, cards, listVersion });
+      // The starting pace is read here, once per run - revenge rounds included
+      // (same player, same hands). Left out entirely at the normal pace.
+      const paceWaveOffset = START_PACE_WAVE_OFFSET[getSettings().startPace];
+      const baseConfig = pool === 'revenge' ? REVENGE_CONFIG : undefined;
+      const recorder = new RunRecorder({
+        runId: crypto.randomUUID(), mode, pool, cards, listVersion, paceWaveOffset,
+      });
       recorderRef.current = recorder;
       start({
         mode,
         cards,
         plan: plan ?? undefined,
         // Revenge and its replays are capped; other runs stay endless (revenge cap, plan 2026-10-31).
-        config: pool === 'revenge' ? REVENGE_CONFIG : undefined,
+        config: paceWaveOffset === 0 ? baseConfig : { ...baseConfig, paceWaveOffset },
         onEvent: (event, view) => {
           if (event.type === 'gameOver') {
             ownedIdsRef.current = new Set(event.ownedIds);

@@ -10,7 +10,9 @@ export function comboMultiplier(combo: number): number {
   return 1 + Math.min(combo, COMBO_CAP) * COMBO_STEP;
 }
 
-/** Points for killing `card` during `wave` with `combo` prior consecutive kills. */
+/** Points for killing `card` during `wave` with `combo` prior consecutive kills.
+ *  `wave` is the wave whose pace the word fell at: the engine adds the run's
+ *  `paceWaveOffset` to the wave number, so a faster start earns its bonus. */
 export function pointsFor(card: Card, wave: number, combo: number): number {
   const base = BASE_POINTS + POINTS_PER_KANA * card.kana[0].length;
   const waveBonus = base * WAVE_BONUS_RATE * (wave - 1);
