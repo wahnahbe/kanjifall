@@ -1,11 +1,7 @@
 import { toRomaji } from 'wanakana';
 import type { Page } from '@playwright/test';
 
-/**
- * Shared by first-wave.spec.ts, focus-loss.spec.ts and synonyms.spec.ts.
- * game.spec.ts and import.spec.ts keep their own older copies of the same
- * ideas; these differ in two ways that the newer specs need.
- */
+/** Shared by every spec: how a test gets through a ceremony and types words. */
 
 /**
  * The keys that type `reading` into the game's romaji buffer. wanakana writes
@@ -24,10 +20,10 @@ export function engineSnapshot(page: Page) {
 
 /**
  * From a run's start to 'playing', typing through whatever ceremony shows.
- * It does not assume there is one: the daily budget of new words is shared by
- * every spec in the run (server/plan.ts, computeBudget), and with none left a
- * wave starts with no ceremony and passes through 'waveIntro' too briefly to
- * be seen. Returns the readings it was shown, in order.
+ * It does not assume there is one: a wave with nothing new to teach (a pool
+ * already met, a replay, or the day's budget of new words spent - see
+ * budget.setup.ts) starts with no ceremony and passes through 'waveIntro' too
+ * briefly to be seen. Returns the readings it was shown, in order.
  */
 export async function clearCeremony(page: Page): Promise<string[]> {
   const shown: string[] = [];
@@ -65,4 +61,24 @@ export async function nextAirborneReading(page: Page, wave: number): Promise<str
 export async function typeAndSubmit(page: Page, reading: string): Promise<void> {
   await page.keyboard.type(keysFor(reading), { delay: 30 });
   await page.keyboard.press('Enter');
+}
+
+/**
+ * Kills every remaining word of the wave in progress, one at a time as each
+ * appears, until that wave ends. A single kill never fires the engine's
+ * 'waveCleared', and that event (or 'gameOver') is what makes RunRecorder
+ * send its buffered attempts and introductions (src/data/recorder.ts), so a
+ * test that wants to see its words in the database plays the wave out.
+ *
+ * It watches the wave number, not the status: a wave with no ceremony passes
+ * through 'waveIntro' too briefly to be seen, and a loop waiting for it can
+ * play on through wave after wave until the test times out.
+ */
+export async function clearRestOfWave(page: Page): Promise<void> {
+  const wave = (await engineSnapshot(page)).wave;
+  for (;;) {
+    const reading = await nextAirborneReading(page, wave);
+    if (reading === null) return;
+    await typeAndSubmit(page, reading);
+  }
 }

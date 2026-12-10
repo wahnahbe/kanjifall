@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { toRomaji } from 'wanakana';
+import { expect, test } from '@playwright/test';
+import { clearCeremony, clearRestOfWave, nextAirborneReading, typeAndSubmit } from './helpers';
 
 /** Shape of GET /api/plan?pool=list:<id> that this spec cares about (server/plan.ts). */
 interface ListPlanResponse {
@@ -7,90 +7,24 @@ interface ListPlanResponse {
   seenCards: { id: string }[];
 }
 
-/**
- * Types through the ceremony card(s) showing at wave start — same shape as
- * game.spec.ts's clearCeremony. This list's only reading-reachable member is
- * 犬 (a bundled N5 card; the list's other member, ぺけぺけ, is a kana-only
- * custom card that server/plan.ts's computeListRunPlan excludes entirely
- * under mode=reading — spec §5.4), so the ceremony can show at most one
- * card. It can also show none: global-setup.ts wipes the e2e DB once before
- * the whole `npm run e2e` run, and Playwright schedules different spec
- * files onto different workers by default, so a concurrently-running
- * game.spec.ts test could in principle already have introduced this same
- * built-in card. Looping (rather than assuming exactly one) covers both
- * cases for free.
- */
-async function clearCeremony(page: Page): Promise<void> {
-  await page.waitForFunction(() => window.__kotoba?.snapshot().status === 'waveIntro');
-  while (await page.getByTestId('ceremony').isVisible().catch(() => false)) {
-    const reading = await page.getByTestId('ceremony-reading').textContent();
-    if (reading === null) break;
-    await page.keyboard.type(toRomaji(reading), { delay: 20 });
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(50);
-  }
-  await page.waitForFunction(() => window.__kotoba?.snapshot().status === 'playing');
-}
-
-/** See game.spec.ts's identically-named helper: waits for either an
- *  airborne word to type against, or the wave/run moving past 'playing'. */
-async function waitForAirborneOrWaveEnd(page: Page): Promise<void> {
-  await page.waitForFunction(() => {
-    const snap = window.__kotoba?.snapshot();
-    return !!snap && (snap.status !== 'playing' || !!snap.firstAirborneReading);
-  });
-}
-
-/** Types the current oldest airborne word's reading and submits it. Caller
- *  must already know one is available (see waitForAirborneOrWaveEnd). */
-async function killFirstAirborneWord(page: Page): Promise<void> {
-  const reading = await page.evaluate(() => window.__kotoba!.snapshot().firstAirborneReading!);
-  await page.keyboard.type(toRomaji(reading), { delay: 30 });
-  await page.keyboard.press('Enter');
-}
-
-/**
- * Kills every remaining word of the wave in progress, one at a time, until
- * that wave ends — needed here for the same root cause game.spec.ts's
- * identically-purposed helper exists for: RunRecorder (src/data/recorder.ts)
- * only flushes buffered attempts/introductions on the engine's
- * 'waveCleared' or 'gameOver' event, never on an individual kill. This
- * list's only reading-reachable card is 犬, so once it's introduced,
- * Spawner fills the *entire* wave with repeats of it (drawSeen's
- * refill-on-exhaustion, src/engine/Spawner.ts) — one kill leaves several
- * more instances of the same word still queued, and 'waveCleared' does not
- * fire until every one of them is gone. Skipping this step is exactly what
- * makes the persistence poll below stall.
+/*
+ * Two things about this list shape how the test plays it (helpers.ts):
  *
- * Unlike game.spec.ts's version, this cannot key off `status !== 'playing'`
- * to detect the wave ending: this list never has a second card to
- * introduce, so every wave *after* this one starts with zero ceremony
- * cards, and AcquisitionCeremony resolves a zero-card ceremony in the same
- * render it mounts in (`cards.length === 0` → `onComplete` fires
- * immediately) — the 'waveIntro' pause between waves is too brief for
- * polling to reliably observe. A status-keyed loop can silently sail past
- * several such wave boundaries without ever catching one, chasing
- * Spawner's ever-growing `waveSizeGrowth` wave size toward the test
- * timeout (confirmed while writing this: it ran 8 kills across at least
- * two silently-crossed wave boundaries in 23s with `status` never once
- * observed outside 'playing'). `wave` doesn't have that problem —
- * GameEngine.beginWave sets it synchronously and it only ever increases —
- * so comparing against the wave number in effect when this function was
- * called is a reliable way to detect that *this* wave specifically has
- * ended, regardless of how briefly any single 'waveIntro' pause lasts.
+ * Its only reading-reachable member is 犬 (a bundled N5 card; the other
+ * member, ぺけぺけ, is a kana-only custom card that server/plan.ts's
+ * computeListRunPlan excludes entirely under mode=reading — spec §5.4), so
+ * the ceremony shows at most one card. It can also show none: every spec
+ * shares one database per `npm run e2e`, and a game.spec.ts test running at
+ * the same time could already have introduced that same built-in card.
+ * clearCeremony takes either.
+ *
+ * Once 犬 is introduced, Spawner fills the *entire* wave with repeats of it
+ * (drawSeen's refill-on-exhaustion, src/engine/Spawner.ts), so one kill
+ * leaves several more of the same word queued, and nothing reaches the
+ * database until every one is gone. And since the list never has a second
+ * card to introduce, every later wave starts with no ceremony at all, which
+ * is the case clearRestOfWave watches the wave number for.
  */
-async function clearRestOfWave(page: Page): Promise<void> {
-  const startWave = await page.evaluate(() => window.__kotoba!.snapshot().wave);
-  for (;;) {
-    await page.waitForFunction((wave) => {
-      const snap = window.__kotoba?.snapshot();
-      return !!snap && (snap.wave > wave || snap.status === 'gameOver' || !!snap.firstAirborneReading);
-    }, startWave);
-    const snap = await page.evaluate(() => window.__kotoba!.snapshot());
-    if (snap.wave > startWave || snap.status === 'gameOver') return;
-    await killFirstAirborneWord(page);
-  }
-}
 
 /** Import a two-line list through the real UI — one bare word that resolves
  *  against the bundled data, one full-line custom that cannot — then play it
@@ -149,8 +83,9 @@ test('import a list and play it: ceremony, kill, persistence', async ({ page }) 
 
   // Kill the airborne word: proves the client-side attempt lands immediately
   // (score updates without waiting on any network round trip).
-  await waitForAirborneOrWaveEnd(page);
-  await killFirstAirborneWord(page);
+  const reading = await nextAirborneReading(page, 1);
+  expect(reading).not.toBeNull();
+  await typeAndSubmit(page, reading!);
   await expect(page.getByTestId('score')).not.toHaveText('0');
 
   // Clear the rest of wave 1 so 'waveCleared' fires and RunRecorder actually
