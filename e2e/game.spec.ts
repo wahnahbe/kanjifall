@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { clearCeremony, clearRestOfWave, nextAirborneReading, typeAndSubmit } from './helpers';
+import { clearCeremony, clearRestOfWave, nextAirborneReading, pauseWithEscape, typeAndSubmit } from './helpers';
 
 interface StatsOverviewResponse {
   trend: { date: string; words: number; accuracy: number }[];
@@ -94,8 +94,7 @@ test('pause: Esc holds the run, Esc resumes it, End run goes to the results', as
   await clearCeremony(page);
   expect(await nextAirborneReading(page, 1)).not.toBeNull(); // a word is falling
 
-  await page.keyboard.press('Escape'); // nothing typed: pause
-  await expect(page.getByTestId('pause')).toBeVisible();
+  await pauseWithEscape(page); // nothing typed: pause
   await expect(page.getByTestId('resume-button')).toBeFocused();
   // The words are out of sight and the clock is stopped.
   await expect(page.locator('.pixi-host canvas')).toBeHidden();
@@ -133,7 +132,7 @@ test('best score: none on a first run, then the score to beat, from memory and f
   // Recall on N4: no other spec plays it, so its best starts empty.
   const url = '/?seed=42&mode=recall&pool=n4';
   const endRun = async (): Promise<void> => {
-    await page.keyboard.press('Escape');
+    await pauseWithEscape(page);
     await page.getByTestId('end-run-button').click();
     await expect(page.getByTestId('results')).toBeVisible();
   };

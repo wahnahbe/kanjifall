@@ -52,9 +52,11 @@ an example sentence, and you type it once before it ever falls:
   turns the voice off and leaves the sound effects on.
 - **Words you still owe** — a word you dropped and have not cleared since
   stays on the results screen and in the Revenge round, across runs and,
-  for the last seven days, across reloads.
-- **Slowest clears** — after a run, the results list the words that took
-  you longest (four seconds or more): the ones you half-know.
+  for the last seven days, across reloads. A debt belongs to the mode it
+  was dropped in: clearing a word in Recall does not settle it in Reading.
+- **Slowest clears** — after a run, the results list the words you spent
+  longest on (four seconds or more, not counting time spent on other
+  words first): the ones you half-know.
 - **Custom lists** — paste a word list (e.g. exported from your SRS) and play
   it with the same ceremony + review treatment.
 - **Today, on the title screen** — how many of today's new words you have
@@ -106,13 +108,14 @@ e2e run, or a dev server launched from a Claude Code preview — and
 Type `a–z` romaji — it converts to kana as you type. **Enter** submits,
 **Backspace** edits, **Esc** clears the buffer; with nothing typed, **Esc**
 pauses (the run also pauses when the window loses focus, and the pause screen
-can end the run). Each word that reaches the
+can end the run; for a moment after a wave starts, **Esc** is ignored so a
+stray press from skipping the ceremony does not pause it). Each word that reaches the
 floor costs a heart; three gone ends the run. A word cleared high on the
 screen scores up to half again, down to no bonus by the time it is 60% of the
 way down. A perfect wave (from wave 2:
 no word landed, no wrong answer) gives one lost heart back, and the results
-screen shows your best score for that mode and word pool (counting runs since
-the speed bonus was added on 9 December 2026). During a ceremony, type the
+screen shows your best score for that mode, word pool and starting pace
+(counting runs since the speed bonus was added on 9 December 2026). During a ceremony, type the
 displayed reading once (or **Esc** to skip — a skipped word still counts as
 introduced).
 

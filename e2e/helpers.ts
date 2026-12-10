@@ -1,5 +1,5 @@
 import { toRomaji } from 'wanakana';
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 /** Shared by every spec: how a test gets through a ceremony and types words. */
 
@@ -81,4 +81,16 @@ export async function clearRestOfWave(page: Page): Promise<void> {
     if (reading === null) return;
     await typeAndSubmit(page, reading);
   }
+}
+
+/** Pauses a run in play with Escape and waits for the pause screen. One press
+ *  is not always enough: for a moment after a wave starts, an Escape with
+ *  nothing typed is ignored on purpose (RESUME_ESCAPE_GRACE_MS in
+ *  src/ui/useEngine.ts), so a press that lands there is made again. The
+ *  status is read first, because a second Escape once paused would resume. */
+export async function pauseWithEscape(page: Page): Promise<void> {
+  await expect(async () => {
+    if ((await engineSnapshot(page)).status !== 'paused') await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pause')).toBeVisible({ timeout: 300 });
+  }).toPass({ timeout: 10_000 });
 }
