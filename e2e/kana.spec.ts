@@ -86,3 +86,25 @@ test('romaji help on Always: under the reading in the ceremony and the flank, ne
   await expect(page.getByTestId('flank-reading')).toHaveText(reading!);
   await expect(page.getByTestId('flank-romaji')).toHaveText(toRomaji(reading!));
 });
+
+/**
+ * Kana phase 2 (docs/superpowers/specs/2026-12-12-kana-phase-2-design.md
+ * §2): the Katakana pool is open from the start. No other spec plays it, so
+ * this is a new player's plan: the ア row, then a falling katakana.
+ */
+test('a Katakana kana run teaches the ア row and clears a falling katakana', async ({ page }) => {
+  const KATAKANA_A_ROW = ['ア', 'イ', 'ウ', 'エ', 'オ'];
+  await page.goto('/?seed=11&mode=kana&pool=katakana');
+  await expect(page.getByTestId('ceremony')).toBeVisible();
+  await expect(page.locator('.ceremony-word')).toHaveText(new RegExp(`^[${KATAKANA_A_ROW.join('')}]$`));
+  const shown = await clearCeremony(page);
+  for (const romaji of shown) expect(['a', 'i', 'u', 'e', 'o']).toContain(romaji);
+
+  const snap = await engineSnapshot(page);
+  expect(snap.mode).toBe('kana');
+  const kana = await nextAirborneReading(page, snap.wave);
+  expect(KATAKANA_A_ROW).toContain(kana);
+  await typeAndSubmit(page, kana!);
+  await expect(page.getByTestId('flank-reading')).toHaveText(kana!);
+  await expect(page.getByTestId('flank-gloss')).toHaveText(toRomaji(kana!));
+});

@@ -12,6 +12,7 @@ vi.mock('../../audio/speech', () => ({
 const words: Card[] = [
   { id: 'w-kasa', kanji: '傘', kana: ['かさ'], gloss: 'umbrella', pos: 'n', jlpt: 5, source: 'jlpt' },
   { id: 'w-ai', kanji: '愛', kana: ['あい'], gloss: 'love', pos: 'n', jlpt: 5, source: 'jlpt' },
+  { id: 'w-camera', kanji: null, kana: ['カメラ'], gloss: 'camera', pos: 'n', jlpt: 5, source: 'jlpt' },
 ];
 vi.mock('../../data/loader', () => ({ loadPool: vi.fn(async () => ({ cards: words, listVersion: 'v' })) }));
 
@@ -95,3 +96,28 @@ describe('romaji help in a word ceremony (kana phase 1 design §6.2)', () => {
     resetSettingsCache();
   });
 });
+
+/** Kana phase 2 design §2, §3.1, §5. */
+describe('katakana and kana words in the ceremony', () => {
+  const kata = (id: string) => KANA_CARDS.katakana.find((c) => c.id === id)!;
+
+  it("gives a katakana a loanword for its example, in katakana", async () => {
+    render(<AcquisitionCeremony cards={[kata('kana-k-ka')]} onIntroduced={vi.fn()} onComplete={vi.fn()} />);
+    const example = await screen.findByTestId('ceremony-example');
+    expect(example).toHaveTextContent('カメラ');
+    expect(example).toHaveTextContent('kamera');
+  });
+
+  it('introduces a kana word by the word ceremony, written as it is, typed in romaji', async () => {
+    const onIntroduced = vi.fn();
+    render(<AcquisitionCeremony cards={[words[2]]} onIntroduced={onIntroduced} onComplete={vi.fn()} />);
+    const view = screen.getByTestId('ceremony');
+    expect(view.querySelector('.ceremony-label')).toHaveTextContent('New word');
+    expect(view).toHaveTextContent('カメラ');
+    expect(view).not.toHaveTextContent('かめら');
+    expect(screen.queryByTestId('ceremony-example')).toBeNull();
+    await userEvent.keyboard('kamera{Enter}');
+    expect(onIntroduced).toHaveBeenCalledWith('w-camera');
+  });
+});
+

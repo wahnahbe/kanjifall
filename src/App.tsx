@@ -36,10 +36,10 @@ import { refreshKanaSolid } from './romajiHelp';
 type Screen = 'title' | 'setup' | 'game' | 'stats' | 'import' | 'settings';
 
 const VALID_MODES: GameMode[] = ['reading', 'recall', 'listening', 'kanji', 'kana'];
-const VALID_POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed', 'hiragana'];
+const VALID_POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed', 'hiragana', 'katakana'];
 
 /** 'revenge' isn't a plannable pool (it bypasses planning entirely, spec
- *  §5.5); JLPT pools, the Hiragana pool and list pools all are. */
+ *  §5.5); JLPT pools, the kana pools and list pools all are. */
 function isPlannablePool(pool: string): pool is PlayablePool {
   return (VALID_POOLS as readonly string[]).includes(pool) || isListPool(pool);
 }

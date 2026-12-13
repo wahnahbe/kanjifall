@@ -45,10 +45,16 @@ function isGameMode(mode: string): mode is GameMode {
  *
  * They remain attempts for everything that counts play instead of knowledge:
  * the day's trend and streak, the title's "played today", and the patterns
- * by minute and hour.
+ * by minute and hour. The same holds for a JLPT word cleared in kana mode
+ * (kana phase 2 design §3.3), which kana mode's own plan reads apart.
  */
-export function isKnowledgeEvidence(a: Pick<AttemptRow, 'mode'>): boolean {
-  return a.mode !== 'kanji';
+export function isKnowledgeEvidence(a: Pick<AttemptRow, 'mode' | 'cardId'>): boolean {
+  if (a.mode === 'kanji') return false;
+  // A word cleared in kana mode was read in kana, and once the kana are known
+  // that says nothing of knowing the word (kana phase 2 design §3.3). A kana's
+  // own cards (ids `kana-…`) are what kana mode is evidence of.
+  if (a.mode === 'kana' && !a.cardId.startsWith('kana-')) return false;
+  return true;
 }
 
 /** Single pass over attempts (already ordered ascending by createdAt) into per-card buckets, each
@@ -56,13 +62,17 @@ export function isKnowledgeEvidence(a: Pick<AttemptRow, 'mode'>): boolean {
  *  card-level (leech/lastSeenAt) computations that pool both directions. Attempts that are not
  *  evidence of knowing the card (isKnowledgeEvidence) are in no bucket, so a card with only those
  *  has no group at all. */
-export function groupByCard(attemptsAsc: readonly AttemptRow[]): Map<string, CardAttemptGroup> {
+export function groupByCard(
+  attemptsAsc: readonly AttemptRow[],
+  keep: (a: AttemptRow) => boolean = isKnowledgeEvidence,
+): Map<string, CardAttemptGroup> {
   const map = new Map<string, CardAttemptGroup>();
   for (const a of attemptsAsc) {
-    if (!isKnowledgeEvidence(a)) continue;
+    if (!keep(a)) continue;
     let group = map.get(a.cardId);
     if (!group) {
-      // `kanji` is always empty: its attempts are dropped just above.
+      // `kanji` is always empty under the default `keep`: its attempts are
+      // dropped just above.
       group = { all: [], reading: [], recall: [], listening: [], kanji: [], kana: [] };
       map.set(a.cardId, group);
     }

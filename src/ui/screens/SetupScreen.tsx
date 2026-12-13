@@ -35,8 +35,9 @@ const MODES: { id: GameMode; label: string; blurb: string }[] = [
   { id: 'kana', label: 'Kana', blurb: 'A kana falls — type how it sounds' },
 ];
 const POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed'];
-/** Kana mode's pools. Katakana joins in kana phase 2. */
-const KANA_POOLS: PoolId[] = ['hiragana'];
+/** Kana mode's pools, Hiragana first: both open from the start (kana phase 2
+ *  design §2). */
+const KANA_POOLS: PoolId[] = ['hiragana', 'katakana'];
 
 export function SetupScreen(
   { loading, error, onBegin, onBack, onImport, initialListSelection, initialMode = 'reading' }: SetupScreenProps,

@@ -339,6 +339,12 @@ describe('ResultsScreen: slowest clears', () => {
     expect(screen.queryByText('Slowest clears')).toBeNull();
   });
 
+  it('shows a loanword in katakana, as written (kana PRD R10)', () => {
+    results([{ card: named('camera', { kanji: null, kana: ['カメラ'], gloss: 'camera' }), ms: 5000 }]);
+    expect(rows()[0]).toHaveTextContent('カメラ');
+    expect(rows()[0]).not.toHaveTextContent('かめら');
+  });
+
   it('lists at most three, slowest first, under a plain heading', () => {
     results([
       { card: named('a', { gloss: 'four-one' }), ms: 4100 },

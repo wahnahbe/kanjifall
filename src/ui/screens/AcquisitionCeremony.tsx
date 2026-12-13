@@ -4,7 +4,7 @@ import { speech, SPEECH_WAIT_MS } from '../../audio/speech';
 import { loadPool } from '../../data/loader';
 import { InputBuffer } from '../../engine/InputBuffer';
 import { chooseKanaExample } from '../../kanaExample';
-import { romajiFor, useKanaSolid } from '../../romajiHelp';
+import { romajiFor, scriptsRead, useKanaSolid } from '../../romajiHelp';
 import { useSettings } from '../useSettings';
 import { kanaGlyph } from '../../shared/kana';
 import { matchesReading } from '../../engine/matcher';
@@ -36,8 +36,9 @@ export function AcquisitionCeremony({ cards, onIntroduced, onComplete, metIds = 
   const [rejected, setRejected] = useState(false);
   const card = cards[index];
 
-  // A kana's ceremony shows an example word from N5 (kana phase 1 design §5).
-  // The words are loaded once, from the loader's cache, and only when a kana
+  // A kana's ceremony shows an example word, from N5 first (kana phase 1
+  // design §5, phase 2 §2). The words are loaded once, from the loader's
+  // cache (every level: N5 has too few katakana words), and only when a kana
   // is being introduced; until they arrive, or if they cannot be had, the
   // kana is introduced without an example.
   const teachesKana = cards.some((c) => c.source === 'kana');
@@ -45,7 +46,7 @@ export function AcquisitionCeremony({ cards, onIntroduced, onComplete, metIds = 
   useEffect(() => {
     if (!teachesKana) return undefined;
     let cancelled = false;
-    loadPool('n5').then(
+    loadPool('mixed').then(
       ({ cards: words }) => {
         if (!cancelled) setExampleWords(words);
       },
@@ -66,9 +67,10 @@ export function AcquisitionCeremony({ cards, onIntroduced, onComplete, metIds = 
   }, [cards, metIds]);
   // Romaji help under a word's reading (kana phase 1 design §6.2). A kana's
   // reading line is its romaji already.
-  const { romajiHelp } = useSettings();
+  const settings = useSettings();
+  const { romajiHelp } = settings;
   const solidKana = useKanaSolid();
-  const romaji = card !== undefined && card.source !== 'kana' ? romajiFor(card.kana[0], romajiHelp, solidKana) : null;
+  const romaji = card !== undefined && card.source !== 'kana' ? romajiFor(card.kana[0], romajiHelp, solidKana, scriptsRead(settings)) : null;
   const example = card !== undefined && card.source === 'kana' && exampleWords !== null
     ? chooseKanaExample(card.kana[0], exampleWords, metGlyphs)
     : null;

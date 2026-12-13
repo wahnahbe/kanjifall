@@ -4,6 +4,7 @@ import { attempts } from '../db/schema';
 import { isKnownPool, computeRunPlan } from '../plan';
 import { PLAN } from '../planConfig';
 import { makeTestDb } from '../testDb';
+import { KANA_CARDS, kanaUnits } from '../../src/shared/kana';
 
 /** Kana phase 1 design §3 and §4: a kana pool's plan, and a kana's solid. */
 
@@ -174,5 +175,118 @@ describe('the hiragana plan', () => {
     const { t } = setup();
     const plan = computeRunPlan(t.handle, 'mixed', NOW, 'recall');
     expect(plan.newCardIds.some((id) => id.startsWith('kana-'))).toBe(false);
+  });
+});
+
+describe('kana words (kana phase 2 design §3)', () => {
+  const BASE_H = KANA_CARDS.hiragana.filter((c) => (c.tier ?? 0) <= PLAN.kanaBaseRows).map((c) => c.id);
+  const BASE_K = KANA_CARDS.katakana.filter((c) => (c.tier ?? 0) <= PLAN.kanaBaseRows).map((c) => c.id);
+
+  function words() {
+    const s = setup();
+    s.setGoal(1_000);
+    const idOf = (reading: string): string => {
+      const row = s.t.handle.sqlite
+        .prepare(`SELECT id FROM cards WHERE source = 'jlpt' AND kanji IS NULL AND json_extract(kana, '$[0]') = ?`)
+        .get(reading) as { id: string } | undefined;
+      if (row === undefined) throw new Error(`no kana word ${reading}`);
+      return row.id;
+    };
+    const readingOf = (id: string): string => {
+      const row = s.t.handle.sqlite.prepare('SELECT kana FROM cards WHERE id = ?').get(id) as { kana: string };
+      return (JSON.parse(row.kana) as string[])[0];
+    };
+    const masterAll = (ids: readonly string[]) => {
+      for (const id of ids) {
+        s.introduce(id);
+        s.clears(id, 900, 900, 900);
+      }
+    };
+    let clock = NOW - 5 * HOUR;
+    const attemptIn = (cardId: string, mode: string, outcome: 'kill' | 'miss') => {
+      clock += 60_000;
+      s.t.handle.sqlite
+        .prepare(
+          `INSERT INTO attempts (run_id, card_id, mode, outcome, ms_to_first_key, ms_to_kill, ms_on_word,
+             backspace_count, hint_shown, was_targeted, airborne_count, speed_level, created_at)
+           VALUES ('run-1', ?, ?, ?, 100, ?, 900, 0, 0, 1, 1, 1, ?)`,
+        )
+        .run(cardId, mode, outcome, outcome === 'kill' ? 1_000 : null, clock);
+    };
+    const plan = (pool = 'hiragana') => computeRunPlan(s.t.handle, pool, NOW);
+    return { ...s, idOf, readingOf, masterAll, attemptIn, plan };
+  }
+
+  it('offers no word before the base rows are solid', () => {
+    const { masterAll, plan } = words();
+    masterAll(BASE_H.slice(0, 40)); // eight rows: も, や… not all solid
+    const p = plan();
+    expect(p.newCardIds.every((id) => id.startsWith('kana-'))).toBe(true);
+    expect(p.seenCards.every((c) => c.id.startsWith('kana-'))).toBe(true);
+  });
+
+  it('offers at most four, written in the script alone, whose every kana is met, the easiest level first', () => {
+    const { masterAll, plan, readingOf, t } = words();
+    masterAll(BASE_H);
+    const p = plan();
+    const offered = p.newCardIds.filter((id) => !id.startsWith('kana-'));
+    expect(offered).toHaveLength(PLAN.kanaWordsOffered);
+    // Row 11 (が…) is now the active row, and its kana are new too.
+    expect(p.newCardIds.filter((id) => id.startsWith('kana-h-')).length).toBeGreaterThan(0);
+    const met = new Set(KANA_CARDS.hiragana.filter((c) => BASE_H.includes(c.id)).map((c) => c.kana[0]));
+    for (const id of offered) {
+      const reading = readingOf(id);
+      expect(reading).toMatch(/^[ぁ-ゖー]+$/);
+      expect(kanaUnits(reading).every((u) => met.has(u))).toBe(true);
+      const jlpt = (t.handle.sqlite.prepare('SELECT jlpt FROM cards WHERE id = ?').get(id) as { jlpt: number }).jlpt;
+      expect(jlpt).toBe(5);
+    }
+  });
+
+  it('keeps a word with an unmet kana locked, even once introduced elsewhere', () => {
+    const { masterAll, plan, idOf, introduce } = words();
+    masterAll(BASE_H);
+    const tooSoon = idOf('ちょっと'); // ちょ is a later row, not met
+    introduce(tooSoon);
+    const p = plan();
+    expect(p.newCardIds).not.toContain(tooSoon);
+    expect(p.seenCards.map((c) => c.id)).not.toContain(tooSoon);
+  });
+
+  it('reviews a word introduced in Recall as seen, weighted by its kana-mode attempts only', () => {
+    const { masterAll, plan, idOf, introduce, attemptIn } = words();
+    masterAll(BASE_H);
+    const kore = idOf('これ');
+    introduce(kore);
+    for (let i = 0; i < 6; i++) attemptIn(kore, 'recall', 'kill'); // strong in Recall
+    const seen = plan().seenCards.find((c) => c.id === kore);
+    expect(seen).toBeDefined();
+    // Never attempted in kana mode: the maximum weight, and not owned.
+    expect(seen?.weight).toBeCloseTo(PLAN.reviewWeightFloor + PLAN.reviewWeaknessWeight + PLAN.reviewStalenessWeight);
+    expect(seen?.owned).toBe(false);
+    attemptIn(kore, 'kana', 'kill');
+    const after = plan().seenCards.find((c) => c.id === kore);
+    expect(after?.owned).toBe(true);
+    expect(after!.weight).toBeLessThan(seen!.weight);
+  });
+
+  it("gives Katakana its loanwords once its base rows are solid, and hiragana's words stay with Hiragana", () => {
+    const { masterAll, plan, readingOf } = words();
+    masterAll(BASE_K);
+    const offered = plan('katakana').newCardIds.filter((id) => !id.startsWith('kana-'));
+    expect(offered.length).toBeGreaterThan(0);
+    for (const id of offered) expect(readingOf(id)).toMatch(/^[ァ-ヺー]+$/);
+    expect(plan('hiragana').newCardIds.some((id) => !id.startsWith('kana-'))).toBe(false);
+  });
+
+  it("does not move a JLPT word's tier gate: a kana-mode clear is not evidence of the word", () => {
+    const { masterAll, plan, idOf, introduce, attemptIn } = words();
+    masterAll(BASE_H);
+    const kore = idOf('これ');
+    introduce(kore);
+    for (let i = 0; i < 8; i++) attemptIn(kore, 'kana', 'kill');
+    const n5 = plan('n5').tiers[0];
+    const fresh = words();
+    expect(n5.solid).toBe(fresh.plan('n5').tiers[0].solid);
   });
 });
