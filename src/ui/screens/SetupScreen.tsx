@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { KanaScript } from '../../shared/kana';
 import { isKanaPool, isListPool, loadPool, POOL_LABELS, type PlayablePool, type PoolId } from '../../data/loader';
 import { fetchLists } from '../../data/listsClient';
 import { fetchRunPlan } from '../../data/planClient';
@@ -25,6 +26,8 @@ interface SetupScreenProps {
   initialListSelection: { id: number; name: string } | null;
   /** The mode to open on; reading when left out. */
   initialMode?: GameMode;
+  /** Starts the selected kana pool's placement wave (kana phase 3 design §3). */
+  onPlacement?: (script: KanaScript) => void;
 }
 
 const MODES: { id: GameMode; label: string; blurb: string }[] = [
@@ -40,7 +43,7 @@ const POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed'];
 const KANA_POOLS: PoolId[] = ['hiragana', 'katakana'];
 
 export function SetupScreen(
-  { loading, error, onBegin, onBack, onImport, initialListSelection, initialMode = 'reading' }: SetupScreenProps,
+  { loading, error, onBegin, onBack, onImport, initialListSelection, initialMode = 'reading', onPlacement }: SetupScreenProps,
 ) {
   // The chooser carries the title's motion gate (second-pass spec §5.2, §6):
   // both numbers come from visualParams, never from effects === 'off'.
@@ -150,6 +153,15 @@ export function SetupScreen(
           </button>
         ))}
       </div>
+      {/* Placement, for a player who reads the script already: any time, as
+          often as they like (kana phase 3 design §3). */}
+      {kanaMode && isKanaPool(pool) && onPlacement !== undefined && (
+        <div className="picker-row">
+          <button className="picker" data-testid="placement-button" disabled={loading} onClick={() => onPlacement(pool)}>
+            Already read {POOL_LABELS[pool]}? Prove it in one wave
+          </button>
+        </div>
+      )}
       {!kanaMode && listRow !== null && (
         <div className="picker-row" data-testid="list-row">
           {listRow.map((l) => (

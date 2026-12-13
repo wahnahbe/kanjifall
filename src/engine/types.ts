@@ -124,6 +124,10 @@ export interface EngineSnapshot {
   mode: GameMode;
   score: number;
   lives: number;
+  /** True in a run with no hearts (config `lives: 0`, a placement wave, kana
+   *  phase 3 design §2.5): nothing is lost when a word lands, and the HUD
+   *  shows no pips. Absent for every other run. */
+  noLives?: true;
   wave: number;
   combo: number;
   maxCombo: number;
@@ -139,6 +143,8 @@ export interface EngineSnapshot {
 }
 
 export interface EngineConfig {
+  /** Hearts at the start. 0 = none: a landed word costs nothing and never
+   *  ends the run (kana phase 3 design §2.5). */
   lives: number;
   baseWaveSize: number; // words in wave 1
   waveSizeGrowth: number; // +words per wave

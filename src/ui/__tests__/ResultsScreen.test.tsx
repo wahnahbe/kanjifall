@@ -494,3 +494,14 @@ describe('ResultsScreen: a long list scrolls, and the buttons stay put', () => {
     expect(lists).toMatch(/overflow-y:\s*auto/);
   });
 });
+
+describe('ResultsScreen: a placement wave (kana phase 3 design §2.5)', () => {
+  it('prints its line plainly, with no seal', () => {
+    render(<ResultsScreen snapshot={snap({ missed: [] })} revengePool={[]} tierAdvance={null}
+      placementLine="Nothing placed this time — the rows start from あ." onRevenge={noop} onPlayAgain={noop} onTitle={noop} />);
+    expect(screen.getByTestId('placement-line')).toHaveTextContent('Nothing placed this time — the rows start from あ.');
+    expect(screen.queryByTestId('tier-celebration')).toBeNull();
+    expect(sfx.tierFanfare).not.toHaveBeenCalled();
+  });
+});
+

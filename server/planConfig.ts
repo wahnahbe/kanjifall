@@ -19,6 +19,8 @@ export const PLAN = {
    *  (attempts.ms_on_word). Kana only; words keep the accuracy rule alone
    *  (kana PRD R17, kana phase 1 design §4). 1.5 s is the PRD's starting
    *  point, to be checked against real play (design §4.3). */
+  // Kept equal to src/shared/kana.ts's KANA_SPEED_BAR_MS by a test: this
+  // file is also built for scripts, which cannot import from src/.
   kanaSolidMs: 1_500,
   kanaSolidClears: 3,
   /** Kana words (kana PRD R8, kana phase 2 design §3.1) start once a kana

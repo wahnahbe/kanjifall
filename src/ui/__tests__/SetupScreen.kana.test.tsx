@@ -85,3 +85,33 @@ describe('the run chooser in kana mode', () => {
     expect(onBegin).toHaveBeenCalledWith('kana', 'hiragana');
   });
 });
+
+/** Kana phase 3 design §3. */
+describe('the Placement button', () => {
+  const renderWithPlacement = (onPlacement: (script: string) => void) =>
+    render(
+      <SetupScreen
+        loading={false} error={null} onBegin={() => {}} onBack={() => {}} onImport={() => {}}
+        initialListSelection={null} initialMode="kana" onPlacement={onPlacement}
+      />,
+    );
+
+  it("offers the selected kana pool's placement wave, any time", () => {
+    const onPlacement = vi.fn();
+    renderWithPlacement(onPlacement);
+    expect(screen.getByTestId('placement-button')).toHaveTextContent('Already read Hiragana? Prove it in one wave');
+    fireEvent.click(screen.getByTestId('placement-button'));
+    expect(onPlacement).toHaveBeenLastCalledWith('hiragana');
+    fireEvent.click(screen.getByTestId('pool-katakana'));
+    expect(screen.getByTestId('placement-button')).toHaveTextContent('Already read Katakana?');
+    fireEvent.click(screen.getByTestId('placement-button'));
+    expect(onPlacement).toHaveBeenLastCalledWith('katakana');
+  });
+
+  it('is not offered outside kana mode', () => {
+    renderWithPlacement(vi.fn());
+    fireEvent.click(screen.getByTestId('mode-reading'));
+    expect(screen.queryByTestId('placement-button')).toBeNull();
+  });
+});
+

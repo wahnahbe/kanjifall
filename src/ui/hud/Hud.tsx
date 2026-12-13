@@ -123,7 +123,7 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
               {snapshot.combo > 0 ? `×${snapshot.combo}` : ''}
             </span>
           </div>
-          <div className="hud-pips" data-testid="lives">
+          {!snapshot.noLives && <div className="hud-pips" data-testid="lives">
             {pipStates(snapshot.lives).map((state, i) => (
               <span
                 key={i}
@@ -132,7 +132,7 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
             ))}
             {/* Ink for the pip that came back: decoration, under the pip. */}
             {perfect && heartBack && <HeartBackTick key={perfectWave} pip={snapshot.lives - 1} />}
-          </div>
+          </div>}
         </div>
       </div>
       <div className="hud-band">

@@ -1,4 +1,5 @@
 import { LANES } from './constants';
+import { LOOKALIKE_ODDS } from '../shared/kanaLookalikes';
 import type { Card, EngineConfig, EnginePlan } from './types';
 
 export interface WavePlan {
@@ -40,9 +41,18 @@ export class Spawner {
   private seenPool: WeightedCard[];
   private budgetRemaining: number;
   private readonly perWaveNewCap: number;
+  /** Kana mode's look-alikes by card id (kana phase 3 design §4), or none. */
+  private readonly lookalikes: ReadonlyMap<string, readonly string[]>;
 
-  constructor(pool: Card[], rng: () => number, config: EngineConfig, plan: EnginePlan) {
+  constructor(
+    pool: Card[],
+    rng: () => number,
+    config: EngineConfig,
+    plan: EnginePlan,
+    lookalikes: ReadonlyMap<string, readonly string[]> = new Map(),
+  ) {
     this.rng = rng;
+    this.lookalikes = lookalikes;
     this.config = config;
     const newIds = new Set(plan.newCardIds);
     this.newPool = pool.filter((c) => newIds.has(c.id));
@@ -100,15 +110,13 @@ export class Spawner {
       ...newCards.map((card) => ({ card, weight: JUST_INTRODUCED_WEIGHT })),
     ];
 
-    const cards = [
-      ...comebacks,
-      ...newCards,
-      ...this.drawSeen(
-        size - comebacks.length - newCards.length,
-        new Set(comebacks.map((card) => card.id)),
-        introducedIds,
-      ),
-    ];
+    const review = this.drawSeen(
+      size - comebacks.length - newCards.length,
+      new Set(comebacks.map((card) => card.id)),
+      introducedIds,
+    );
+    if (this.lookalikes.size > 0) this.pullLookalikes(review, [...comebacks, ...newCards]);
+    const cards = [...comebacks, ...newCards, ...review];
 
     // Pace alone runs ahead by the starting-pace offset; size and
     // introductions above went by the real wave number.
@@ -179,6 +187,41 @@ export class Spawner {
       candidates = candidates.filter((_, i) => i !== picked);
     }
     return drawn;
+  }
+
+  /**
+   * Look-alike kana in one wave (kana PRD R9, phase 3 design §4.2): for each
+   * kana of the review draw with a met look-alike missing from the wave, at
+   * LOOKALIKE_ODDS, that look-alike takes the place of another review draw.
+   * Only review draws are replaced, so comebacks and introductions stay; nor
+   * is a card replaced that already has a look-alike in the wave, nor the
+   * kana that pulled one in. The wave's size is unchanged, and the rng is
+   * touched only when a look-alike could be pulled, so a run with none draws
+   * as it did. In place, on `review`.
+   */
+  private pullLookalikes(review: Card[], fixed: readonly Card[]): void {
+    const met = new Map(this.seenPool.map((entry) => [entry.card.id, entry.card]));
+    const inWave = (): Set<string> => new Set([...fixed, ...review].map((card) => card.id));
+    const paired = new Set<number>();
+    for (let i = 0; i < review.length; i++) {
+      const partners = this.lookalikes.get(review[i].id);
+      if (partners === undefined) continue;
+      const present = inWave();
+      const missing = partners.filter((id) => met.has(id) && !present.has(id));
+      if (missing.length === 0) continue;
+      if (this.rng() >= LOOKALIKE_ODDS) continue;
+      const replaceable = review
+        .map((card, j) => ({ card, j }))
+        .filter(({ card, j }) =>
+          j !== i && !paired.has(j)
+          && !(this.lookalikes.get(card.id) ?? []).some((id) => present.has(id)));
+      if (replaceable.length === 0) continue;
+      const partner = met.get(missing[Math.floor(this.rng() * missing.length)])!;
+      const { j } = replaceable[Math.floor(this.rng() * replaceable.length)];
+      review[j] = partner;
+      paired.add(i);
+      paired.add(j);
+    }
   }
 
   /** Cumulative-weight walk over the injected seeded RNG (§5.3). */

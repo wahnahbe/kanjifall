@@ -35,6 +35,10 @@ interface ResultsScreenProps {
    *  stamped beside the line (ink-moments spec §3), which replaced the juice
    *  pass's banner pop and confetti dots. */
   tierAdvance: string | null;
+  /** A placement wave's line (kana phase 3 design §2.5): what it placed and
+   *  where the rows stand. Plain, with no seal or fanfare: placing nothing is
+   *  not a celebration. Absent for every other run. */
+  placementLine?: string | null;
   /** The best score for this mode and pool before this run, or null when
    *  there is none to show: no earlier run, the server did not answer, or a
    *  revenge round (its own short game, with no best). */
@@ -63,7 +67,7 @@ interface ResultsScreenProps {
 const NO_CLEARS: readonly SlowestClear[] = [];
 
 export function ResultsScreen({
-  snapshot, revengePool, tierAdvance, bestBefore = null, slowestClears = NO_CLEARS, daily = null, onRevenge, onPlayAgain, onTitle,
+  snapshot, revengePool, tierAdvance, placementLine = null, bestBefore = null, slowestClears = NO_CLEARS, daily = null, onRevenge, onPlayAgain, onTitle,
 }: ResultsScreenProps) {
   const missed = revengePool;
   // A word still owed is in the table above already, and a miss says more
@@ -109,6 +113,7 @@ export function ResultsScreen({
           ? <p className="best-score best-score-new" data-testid="best-score">New best · was {bestBefore}<NewBestUnderline /></p>
           : <p className="best-score" data-testid="best-score">Best {bestBefore}</p>
       )}
+      {placementLine !== null && <p className="tier-advance" data-testid="placement-line">{placementLine}</p>}
       {tierAdvance !== null && settings.effects !== 'off' && (
         <div className="tier-celebration" data-testid="tier-celebration">
           <TierSeal />

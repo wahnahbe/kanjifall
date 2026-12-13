@@ -155,6 +155,13 @@ export class RunRecorder {
     return null;
   }
 
+  /** Settles once every batch flushed so far has been sent, or queued in the
+   *  outbox: what a placement run's results wait for before asking the
+   *  server what it placed (kana phase 3 design §2.5). Never rejects. */
+  settled(): Promise<void> {
+    return this.pipeline.then(() => undefined, () => undefined);
+  }
+
   /** Flushes buffered rows as one batch. Buffer clears optimistically either way. */
   private flush(): void {
     if (

@@ -18,6 +18,8 @@ interface GameScreenProps {
   planNotice: string | null;
   /** Forwarded straight to ResultsScreen (tiered spec §5.4). */
   tierAdvance: string | null;
+  /** Forwarded straight to ResultsScreen: a placement wave's line. */
+  placementLine?: string | null;
   /** Forwarded straight to ResultsScreen: the session-wide revenge pool. */
   revengePool: readonly RevengePoolEntry[];
   /** Forwarded straight to Hud: the last word won, shown in the buffer flanks. */
@@ -48,7 +50,7 @@ interface GameScreenProps {
 }
 
 export function GameScreen({
-  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, perfectWave, heartBackWave = null, lastGain = null, bestBefore = null, slowestClears, daily = null, onIntroduced, metIds, onIntroComplete,
+  snapshot, hostRef, introCards, planNotice, tierAdvance, placementLine = null, revengePool, lastWon, perfectWave, heartBackWave = null, lastGain = null, bestBefore = null, slowestClears, daily = null, onIntroduced, metIds, onIntroComplete,
   onUnpause, onEndRun, onRevenge, onPlayAgain, onTitle,
 }: GameScreenProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -134,6 +136,7 @@ export function GameScreen({
           snapshot={snapshot}
           revengePool={revengePool}
           tierAdvance={tierAdvance}
+          placementLine={placementLine}
           bestBefore={bestBefore}
           slowestClears={slowestClears}
           daily={daily}

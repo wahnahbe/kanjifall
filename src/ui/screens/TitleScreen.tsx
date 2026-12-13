@@ -3,7 +3,7 @@ import { DAILY_OFFLINE, dailyIsWaiting, dailyLine } from '../../daily';
 import { fetchDaily } from '../../data/dailyClient';
 import { getSettings, updateSettings } from '../../data/settings';
 import { fetchToday } from '../../data/todayClient';
-import { kanaAnswerStartsRun, settingsForKanaAnswer, shouldAskKana, type KanaAnswer, type KatakanaAnswer } from '../../kanaQuestion';
+import { kanaAnswerStarts, settingsForKanaAnswer, shouldAskKana, type KanaAnswer, type KatakanaAnswer } from '../../kanaQuestion';
 import { refreshKanaSolid, romajiDefault } from '../../romajiHelp';
 import { KanaQuestion } from './KanaQuestion';
 import { cssHex, PALETTE } from '../../design/palette';
@@ -51,13 +51,15 @@ interface TitleScreenProps {
   /** Start a Hiragana run in kana mode: the first-run question's No (kana
    *  phase 1 design §7.2). */
   onKanaStart?: () => void;
+  /** A little to the kana question: a Hiragana placement wave (kana phase 3 design §3). */
+  onKanaPlacement?: () => void;
 }
 
 /** Second-pass spec §5.1: the title is an arcade screen — hazard stripe,
  *  ghost words falling in the outer lanes, a neon sign that flickers on,
  *  the floor raised to a horizon, the controls in the machine band. */
 export function TitleScreen({
-  onStart, onStats, onSettings, onDaily, dailyLoading = false, dailyError = null, onKanaStart,
+  onStart, onStats, onSettings, onDaily, dailyLoading = false, dailyError = null, onKanaStart, onKanaPlacement,
 }: TitleScreenProps) {
   const { effects } = useSettings();
   const { flicker, bleed } = visualParams(effects);
@@ -93,9 +95,11 @@ export function TitleScreen({
     (answer: KanaAnswer, katakana?: KatakanaAnswer) => {
       updateSettings(settingsForKanaAnswer(answer, katakana));
       setAskKana(false);
-      if (kanaAnswerStartsRun(answer)) onKanaStart?.();
+      const starts = kanaAnswerStarts(answer);
+      if (starts === 'kana') onKanaStart?.();
+      else if (starts === 'placement') onKanaPlacement?.();
     },
-    [onKanaStart],
+    [onKanaStart, onKanaPlacement],
   );
   // Today's daily challenge: 'unknown' until the server has answered, null
   // when it does not. Asked for when the title is shown and again whenever

@@ -27,8 +27,11 @@ export function settingsForKanaAnswer(
   return { kanaAnswer: answer, katakanaAnswer: katakana ?? 'yes', romajiHelp: katakana === 'no' ? 'auto' : 'off' };
 }
 
-/** No and A little start a Hiragana run in kana mode; A little does the same
- *  as No until placement exists (kana phase 3). */
-export function kanaAnswerStartsRun(answer: KanaAnswer): boolean {
-  return answer !== 'yes';
+/** What an answer starts (kana phase 1 design §7.2, phase 3 §3): No a
+ *  Hiragana run in kana mode, A little a Hiragana placement wave, Yes
+ *  nothing (the title as it is). */
+export function kanaAnswerStarts(answer: KanaAnswer): 'kana' | 'placement' | null {
+  if (answer === 'no') return 'kana';
+  if (answer === 'little') return 'placement';
+  return null;
 }

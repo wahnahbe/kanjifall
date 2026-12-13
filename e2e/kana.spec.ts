@@ -108,3 +108,41 @@ test('a Katakana kana run teaches the ア row and clears a falling katakana', as
   await expect(page.getByTestId('flank-reading')).toHaveText(kana!);
   await expect(page.getByTestId('flank-gloss')).toHaveText(toRomaji(kana!));
 });
+
+/**
+ * Kana phase 3 (docs/superpowers/specs/2026-12-12-kana-phase-3-design.md
+ * §2): the placement wave. It clears a few kana fast and ends the run; the
+ * server then holds them placed: solid for romaji help, and met in the plan.
+ * It clears none of the あ row (nor ぢ, づ, を, whose romaji first clears
+ * another kana), so the new player's test above still opens on the あ row
+ * whichever runs first.
+ */
+test('a placement wave places the kana cleared fast, and the results say so', async ({ page, request }) => {
+  const SKIP = new Set([...HIRAGANA_A_ROW, 'ぢ', 'づ', 'を']);
+  await page.goto('/?seed=5&mode=kana&pool=placement:hiragana');
+  await page.waitForFunction(() => window.__kotoba?.snapshot().status === 'playing');
+  await expect(page.getByTestId('ceremony')).toHaveCount(0); // nothing is taught
+  await expect(page.getByTestId('lives')).toHaveCount(0); // no hearts
+
+  const placed: string[] = [];
+  while (placed.length < 4) {
+    const handle = await page.waitForFunction((skip) => {
+      const readings = window.__kotoba?.snapshot().airborneReadings ?? [];
+      return readings.find((r) => !skip.includes(r)) ?? false;
+    }, [...SKIP], { timeout: 20_000 });
+    const kana = (await handle.jsonValue()) as string;
+    await typeAndSubmit(page, kana);
+    placed.push(kana);
+    SKIP.add(kana);
+  }
+
+  await pauseWithEscape(page);
+  await page.getByTestId('end-run-button').click();
+  await expect(page.getByTestId('results')).toBeVisible();
+  await expect(page.getByTestId('placement-line')).toHaveText(/^Placed \d+ of 104 hiragana/);
+  await expect(page.getByTestId('placement-line')).toContainText('the rows start from あ'); // no あ-row kana placed
+  await expect(page.getByTestId('best-score')).toHaveCount(0);
+
+  const solid = (await (await request.get('/api/kana/solid')).json()) as { solid: string[] };
+  for (const kana of placed) expect(solid.solid).toContain(kana);
+});
