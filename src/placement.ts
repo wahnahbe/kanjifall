@@ -1,3 +1,4 @@
+import { DEFAULT_CONFIG } from './engine/constants';
 import type { Card, EngineConfig, EnginePlan, GameEvent } from './engine/types';
 import type { TierProgress } from './shared/api';
 import { KANA_CARDS, KANA_SPEED_BAR_MS, type KanaScript } from './shared/kana';
@@ -30,8 +31,10 @@ export function placementCards(script: KanaScript): Card[] {
 
 /**
  * The engine overrides (§2.1): one wave the size of the script, each kana
- * once, no hearts. A kana every 0.9 s, at most five in the air, about seven
- * seconds to fall: a fluent reader is done in about 100 s.
+ * once, no hearts. A kana every 0.9 s, at most five in the air, falling at a
+ * normal run's wave-1 speed (about 14 s top to floor): a fluent reader is done
+ * in about 100 s. The fall does not make placing easier: the speed bar is
+ * what places a kana, and it counts time on the kana, not how far it fell.
  */
 export function placementConfig(size: number): Partial<EngineConfig> {
   return {
@@ -42,9 +45,9 @@ export function placementConfig(size: number): Partial<EngineConfig> {
     maxWaveSize: size,
     maxRepeatsPerWave: 1,
     maxAirborne: 5,
-    baseFallSpeed: 0.14,
+    baseFallSpeed: DEFAULT_CONFIG.baseFallSpeed,
     fallSpeedGrowth: 0,
-    maxFallSpeed: 0.14,
+    maxFallSpeed: DEFAULT_CONFIG.baseFallSpeed,
     baseSpawnIntervalMs: 900,
     spawnIntervalDecay: 1,
     minSpawnIntervalMs: 900,

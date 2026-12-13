@@ -31,7 +31,7 @@ A run in kana mode, one wave long, over every kana of the script in the pool: 10
 - **Pace:**
   - A new kana appears every 0.9 s.
   - At most five are in the air at once.
-  - Each one falls for about seven seconds.
+  - Each one falls for about 14 seconds, a normal run's wave-1 speed (`DEFAULT_CONFIG.baseFallSpeed`). It was seven at first, which felt rushed; the speed bar, not the fall, decides what is placed.
   - A fluent reader finishes in about 100 seconds, inside the PRD's two minutes.
 - **No ceremonies and no new words.** Nothing is taught during placement.
 - **Esc pauses as usual.** Ending the run keeps what was placed so far.
