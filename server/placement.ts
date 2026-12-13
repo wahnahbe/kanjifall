@@ -61,6 +61,7 @@ export function isSolidWithPlacement(cardId: string, group: CardAttemptGroup | u
   if (group !== undefined && isKanaSolid(group)) return true;
   const at = placement.placedAt.get(cardId);
   if (at === undefined) return false;
-  const since = (group?.all ?? []).filter((a) => a.createdAt > at && !placement.runIds.has(a.runId));
+  // Kana-mode attempts only, as isKanaSolid (kana phase 5 design §2.5).
+  const since = (group?.kana ?? []).filter((a) => a.createdAt > at && !placement.runIds.has(a.runId));
   return since.every((a) => a.outcome === 'kill' && a.msOnWord !== null && a.msOnWord < PLAN.kanaSolidMs);
 }

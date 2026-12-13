@@ -9,6 +9,9 @@ import type { Card } from '../engine/types';
 export const KANA_LOOKALIKE_GROUPS: readonly (readonly string[])[] = [
   ['シ', 'ツ'], ['ソ', 'ン'], ['ノ', 'メ'], ['ク', 'ケ', 'タ'], ['ウ', 'ワ', 'フ'],
   ['ぬ', 'め'], ['ね', 'れ', 'わ'], ['る', 'ろ'], ['さ', 'ち'], ['き', 'さ'], ['は', 'ほ'],
+  // Across the scripts (kana PRD R18, kana phase 5 design §3.3). A pool holds
+  // one script, so these pair only in Both scripts.
+  ['へ', 'ヘ'], ['り', 'リ'], ['か', 'カ'], ['き', 'キ'], ['せ', 'セ'], ['も', 'モ'], ['や', 'ヤ'],
 ];
 
 /** The chance a drawn kana pulls a met look-alike into its wave (§4.2). */

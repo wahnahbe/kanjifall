@@ -844,6 +844,19 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   line-height: 1.1; animation: ceremony-arrive 320ms ease-out;
 }
 .ceremony-reading { font-family: var(--font-word); font-size: var(--text-lg); color: var(--color-system); }
+/* A kana's stroke picture beside its glyph, and its memory hook under the
+   romaji in the dim hint colour (kana phase 5 design §4.2, §5.2). The
+   picture is a mask filled with the ink colour, so it follows the theme. */
+.ceremony-glyph { display: flex; align-items: center; justify-content: center; gap: var(--space-5); }
+.ceremony-strokes {
+  width: 7rem; height: 7rem; flex: none; background-color: var(--color-ink);
+  -webkit-mask: var(--strokes) center / contain no-repeat;
+  mask: var(--strokes) center / contain no-repeat;
+}
+.ceremony-hook {
+  font-family: var(--font-ui); font-size: var(--text-sm); color: var(--color-ink-dim);
+  max-width: 28rem; text-align: center;
+}
 .ceremony-gloss { font-family: var(--font-ui); font-size: var(--text-base); color: var(--color-ink); }
 .ceremony-parts { color: var(--color-ink-dim); font-size: var(--text-sm); }
 .ceremony-sentence { margin-top: var(--space-2); text-align: center; max-width: 32rem; }

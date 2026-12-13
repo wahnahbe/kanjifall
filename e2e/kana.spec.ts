@@ -36,6 +36,10 @@ test.describe('a new player', () => {
     await expect(page.getByTestId('ceremony')).toBeVisible();
     await expect(page.locator('.ceremony-word')).toHaveText(new RegExp(`^[${HIRAGANA_A_ROW.join('')}]$`));
     await expect(page.getByTestId('ceremony-example')).toBeVisible();
+    // Its memory hook, and its stroke picture beside it, served and loaded
+    // (kana phase 5 design §4.2, §5.2).
+    await expect(page.getByTestId('ceremony-hook')).not.toBeEmpty();
+    await expect(page.getByRole('img', { name: /^Stroke order for [あいうえお]: [23] strokes$/ })).toBeVisible();
     const shown = await clearCeremony(page);
     expect(shown.length).toBeGreaterThan(0);
     for (const romaji of shown) expect(['a', 'i', 'u', 'e', 'o']).toContain(romaji);

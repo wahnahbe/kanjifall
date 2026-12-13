@@ -31,8 +31,13 @@ const KANA_POOLS: Record<string, { script: KanaScript; idPrefix: string }> = {
  *  itself stays total, returning an empty plan for an unknown pool — and for
  *  a well-formed list pool whose id doesn't exist. */
 export function isKnownPool(pool: string): boolean {
-  return Object.hasOwn(POOL_LEVELS, pool) || Object.hasOwn(KANA_POOLS, pool) || LIST_POOL_RE.test(pool);
+  return Object.hasOwn(POOL_LEVELS, pool) || Object.hasOwn(KANA_POOLS, pool) || pool === KANA_MIX_POOL
+    || LIST_POOL_RE.test(pool);
 }
+
+/** Both scripts' base kana together, for review (kana PRD R18, kana phase 5
+ *  design §3). */
+export const KANA_MIX_POOL = 'kana-mix';
 
 interface PoolCardRow {
   id: string;
@@ -230,7 +235,14 @@ export function computeRunPlan(
   if (LIST_POOL_RE.test(pool)) {
     return computeListRunPlan(handle, Number(pool.slice('list:'.length)), nowMs, mode);
   }
+  if (pool === KANA_MIX_POOL) {
+    const base = [...KANA_CARDS.hiragana, ...KANA_CARDS.katakana].filter((card) => (card.tier ?? Infinity) <= PLAN.kanaBaseRows);
+    return computeKanaReviewPlan(handle, base.map((card) => card.id), 'kana', nowMs);
+  }
   const kanaPool = Object.hasOwn(KANA_POOLS, pool) ? KANA_POOLS[pool] : undefined;
+  if (kanaPool !== undefined && mode === 'listening') {
+    return computeKanaReviewPlan(handle, KANA_CARDS[kanaPool.script].map((card) => card.id), 'listening', nowMs);
+  }
   if (kanaPool !== undefined) return computeKanaRunPlan(handle, kanaPool.script, kanaPool.idPrefix, nowMs);
 
   const levels = POOL_LEVELS[pool];
@@ -276,6 +288,37 @@ function computeKanaRunPlan(handle: DbHandle, script: KanaScript, idPrefix: stri
     newCardIds: [...plan.newCardIds, ...words.newCardIds],
     seenCards: [...plan.seenCards, ...words.seenCards],
   };
+}
+
+/**
+ * A review of kana already met (kana phase 5 design §2.4, §3.4): listening
+ * on a kana pool, and the Both scripts pool. Every met kana of `cardIds`
+ * (introduced or placed) is seen, weighted by its attempts in `mode` alone;
+ * nothing is new, so no ceremony and no budget, and the rest are locked.
+ */
+function computeKanaReviewPlan(
+  handle: DbHandle,
+  cardIds: readonly string[],
+  mode: 'listening' | 'kana',
+  nowMs: number,
+): RunPlan {
+  const placement = loadPlacement(handle, nowMs);
+  const met = new Set(
+    (handle.sqlite.prepare('SELECT card_id AS id FROM introductions').all() as { id: string }[]).map((r) => r.id),
+  );
+  for (const id of placement.placedAt.keys()) met.add(id);
+  const rows = handle.db
+    .select()
+    .from(attempts)
+    .where(eq(attempts.mode, mode))
+    .orderBy(asc(attempts.createdAt))
+    .all()
+    .filter((a) => a.createdAt <= nowMs);
+  const grouped = groupByCard(withoutPlacementMisses(rows, placement), () => true);
+  const seenCards = cardIds
+    .filter((id) => met.has(id))
+    .map((id) => ({ id, weight: cardWeight(grouped.get(id), nowMs), owned: isOwned(grouped.get(id)) }));
+  return { newCardIds: [], seenCards, runBudget: 0, tiers: [] };
 }
 
 /**

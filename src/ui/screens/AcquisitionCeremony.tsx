@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { sfx } from '../../audio/sfx';
 import { speech, SPEECH_WAIT_MS } from '../../audio/speech';
 import { loadPool } from '../../data/loader';
@@ -7,6 +7,8 @@ import { chooseKanaExample } from '../../kanaExample';
 import { romajiFor, scriptsRead, useKanaSolid } from '../../romajiHelp';
 import { useSettings } from '../useSettings';
 import { kanaGlyph } from '../../shared/kana';
+import { kanaHook } from '../../shared/kanaHooks';
+import { KANA_STROKE_COUNTS } from '../../shared/kanaStrokes';
 import { matchesReading } from '../../engine/matcher';
 import type { Card } from '../../engine/types';
 import { InkEnso } from '../InkEnso';
@@ -21,6 +23,37 @@ interface AcquisitionCeremonyProps {
 }
 
 const NOTHING_MET: ReadonlySet<string> = new Set();
+
+/** Where the stroke pictures are served from (public/strokes/). */
+export const STROKES_DIR = '/strokes';
+
+/**
+ * A kana's stroke picture (kana phase 5 design §5.2): its address once the
+ * picture has loaded, otherwise null. A card with no picture, a picture still
+ * loading and a picture that fails to load all give null, so a missing
+ * picture is simply left out.
+ */
+function useStrokePicture(cardId: string | undefined): string | null {
+  const url = cardId !== undefined && Object.hasOwn(KANA_STROKE_COUNTS, cardId) ? `${STROKES_DIR}/${cardId}.png` : null;
+  const [loaded, setLoaded] = useState<string | null>(null);
+  useEffect(() => {
+    if (url === null) return undefined;
+    let live = true;
+    const image = new Image();
+    image.onload = () => {
+      if (live) setLoaded(url);
+    };
+    image.src = url;
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  return loaded === url ? url : null;
+}
+
+function strokeLabel(glyph: string, strokes: number): string {
+  return `Stroke order for ${glyph}: ${strokes} ${strokes === 1 ? 'stroke' : 'strokes'}`;
+}
 
 /**
  * The moment a word becomes yours (spec §3.1): one new word at a time, with
@@ -74,6 +107,9 @@ export function AcquisitionCeremony({ cards, onIntroduced, onComplete, metIds = 
   const example = card !== undefined && card.source === 'kana' && exampleWords !== null
     ? chooseKanaExample(card.kana[0], exampleWords, metGlyphs)
     : null;
+  // A kana's memory hook and stroke picture (kana phase 5 design §4.2, §5.2).
+  const hook = card !== undefined && card.source === 'kana' ? kanaHook(card.id) : null;
+  const strokePicture = useStrokePicture(card?.source === 'kana' ? card.id : undefined);
 
   const done = cards.length === 0 || index >= cards.length;
   const completedRef = useRef(false);
@@ -157,10 +193,24 @@ export function AcquisitionCeremony({ cards, onIntroduced, onComplete, metIds = 
       <p className="ceremony-label">{card.source === 'kana' ? 'New kana' : 'New word'}</p>
       {/* A kana is its own reading: the glyph, then its romaji where a word's
           reading goes, and no meaning line (kana phase 1 design §5). */}
-      <p className="ceremony-word" lang="ja">{card.source === 'kana' ? card.kana[0] : card.kanji ?? card.kana[0]}</p>
+      <div className="ceremony-glyph">
+        <p className="ceremony-word" lang="ja">{card.source === 'kana' ? card.kana[0] : card.kanji ?? card.kana[0]}</p>
+        {/* Beside a kana, its stroke order: one picture, filled with the
+            theme's ink through a mask (kana phase 5 design §5.2). */}
+        {strokePicture !== null && (
+          <div
+            className="ceremony-strokes"
+            role="img"
+            aria-label={strokeLabel(card.kana[0], KANA_STROKE_COUNTS[card.id])}
+            data-testid="ceremony-strokes"
+            style={{ '--strokes': `url("${strokePicture}")` } as CSSProperties}
+          />
+        )}
+      </div>
       <p className="ceremony-reading" data-testid="ceremony-reading">
         {card.source === 'kana' ? card.gloss : card.kana[0]}
       </p>
+      {hook !== null && <p className="ceremony-hook" data-testid="ceremony-hook">{hook}</p>}
       {romaji !== null && <p className="ceremony-romaji" data-testid="ceremony-romaji">{romaji}</p>}
       {card.source !== 'kana' && <p className="ceremony-gloss">{card.gloss}</p>}
       {example !== null && (
