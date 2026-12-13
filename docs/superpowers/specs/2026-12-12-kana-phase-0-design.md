@@ -1,7 +1,7 @@
 # Kana, Phase 0: Data, Typing, Clips and Time on the Word — Design Spec
 
 **Date:** 2026-12-12
-**Status:** Draft. Not started. §10 lists the two things the owner checks before the branch is built.
+**Status:** Draft, ready to build. Not started. Both things in §10 are settled: the clips sound fine (§4.3), and the extended katakana keep their typing in the gloss (§2.3).
 **Branch:** `kana-phase-0` (not cut).
 **Scope:** The ground the kana mode stands on, with nothing a player can see: the 220 kana cards and their tiers (PRD R1), proof that every way of typing a kana reaches it (R3), one voice clip per kana sound (R5), and a new measure on every attempt, the time spent on the word (the column R17 needs). No new mode, pool, screen or setting.
 **Builds on:** `2026-12-12-kana-prd.md` (R1, R3, R5, R17), `2026-12-05-ink-voice-design.md` (the voice, the build, the manifest), `2026-07-27-tiered-vocabulary-design.md` (tiers and the gate), and `src/slowestClears.ts` (the time-on-the-word measure, which this phase moves into the engine). §8 lists what it amends.
@@ -62,7 +62,9 @@ Where Hepburn does not type the kana:
 | ディ | di | ぢ | `dhi` | `di (type dhi)` |
 | ウォ | wo | を | `who` | `wo (type who)` |
 
-ぢ, づ and を keep a plain gloss because typing their Hepburn still clears them, by sound (§3.2). Typing the Hepburn for ティ, ディ and ウォ produces a different kana, so their gloss says what to type.
+ぢ, づ and を keep a plain gloss because typing their Hepburn still clears them, by sound (§3.2). Typing the Hepburn for ティ, ディ and ウォ produces a different kana, so their gloss says what to type. **Decided by the owner, 2026-12-12:** `ti (type thi)`, `di (type dhi)` and `wo (type who)`, everywhere the gloss appears, flanks included. A plain `ti` was rejected: `ti` types チ, so a player would have no way to clear ティ until the ceremony explained it in phase 2.
+
+These three are not the other script's version of a basic kana; that is the case only for pairs like ち and チ, which share a spelling (`chi`), a gloss and a clip. ティ, ディ and ウォ are katakana-only sounds for loanwords (パーティー), written with a small kana, and their Hepburn spelling is already taken by ち, ぢ and を.
 
 **A sound** is what a clip says, named by the Hepburn of the sound: `ka`, `ji`, `o`, `ti`. Kana that sound alike share one: ぢ and じ are both `ji`, づ and ず are both `zu`, を and お are both `o`, and か and カ are both `ka`. `kanaSound(card)` in `src/shared/kana.ts` gives it.
 
@@ -173,13 +175,28 @@ The JLPT clips average 2.7 KB. One mora is shorter, so 113 clips should come to 
 
 Every committed clip is a word. A single mora said alone may come out clipped, swallowed or oddly pitched: ん, the vowels, and any sound that starts with a stop (k, t, p). Shaping keeps 20 ms before the sound and levels its loudest 200 ms, and a single mora may be shorter than that window.
 
-So before the full build, **a sample is made outside the repo and listened to**:
+So before the full build, **a sample was made outside the repo and listened to**.
+
+**Result (2026-12-12): the owner listened and they sound fine. Shaping stays as it is for kana; nothing in `SHAPE` changes.**
+
+The sample was made before `build-voice.ts` knew about kana, so the `--only kana-…` form above did not exist yet. A throwaway script ran the same steps instead: the same engine (the Dec 6 image, digest `sha256:5bab72a7…`, version 0.26.2), 玄野武宏 (ノーマル) looked up by name, `LEAD_S`, `TRAIL_S`, `SHAPE`, `shapeClip` and the same `opusenc` settings. Each sound was sent as its katakana, and all six passed `saidAs`. It was played beside a committed word clip, あの (`jm-1000420.opus`).
+
+| Sound | Sent as | Length | Loudest 200 ms RMS (target 0.16) | Peak |
+|---|---|---|---|---|
+| a | ア | 251 ms | 0.117 | 0.75 |
+| ka | カ | 331 ms | 0.140 | 0.75 |
+| n | ン | 213 ms | 0.097 | 0.68 |
+| pa | パ | 328 ms | 0.147 | 0.75 |
+| kya | キャ | 348 ms | 0.136 | 0.75 |
+| ti | ティ | 305 ms | 0.143 | 0.75 |
+
+By the meter, a single mora is 1 to 4 dB under a word: the 200 ms levelling window is longer than the sound, so the silence around it is averaged in. ン, the shortest, is the furthest under. Next to あの the difference was not heard, so it is left alone. If it is heard in play later, the first thing to try is a shorter `loudnessMs` for kana clips only. Kana clips are about 0.21 to 0.35 s, against 0.41 s for あの; none sounded cut off.
+
+Once the script change in §4.2 lands, the same check is:
 
 ```bash
 npm run build:voice -- --only kana-a,kana-ka,kana-n,kana-pa,kana-kya,kana-ti --out /tmp/kana-sample
 ```
-
-If any sound wrong, the fix is in shaping or in the text sent (for example, a sound said twice and the first copy kept), and it is recorded here before the full build runs. This is §10's first item.
 
 ### 4.4 Finding the clip
 
@@ -244,7 +261,7 @@ Nothing in this phase draws, moves or sounds during play. The clips are made but
 - A build of the voice (`npm run build:voice`) is run twice. The second run changes no bytes, and no kana clip is pruned.
 
 **By ear**
-- The §4.3 sample, before the full build.
+- The §4.3 sample: done 2026-12-12, sounds fine. After the full build, a spot check of ん and the vowels, the shortest clips.
 
 ## 8. What this amends
 
@@ -264,5 +281,5 @@ Nothing in this phase draws, moves or sounds during play. The clips are made but
 
 ## 10. Before building
 
-1. **Listen to the sample** (§4.3). If single morae sound wrong, the shaping fix is recorded in §4.3 before the full clip build. The rest of the branch does not wait on it.
-2. **Confirm the extended katakana glosses** (§2.3): `ti (type thi)` is honest but unusual. The alternative is a plain `ti`, with the typed form shown only in the ceremony (phase 2). The gloss is on every flank after a kill, so it is the owner's call.
+1. ~~**Listen to the sample** (§4.3).~~ **Done 2026-12-12:** the owner listened to six sounds beside a word clip, and they sound fine. Shaping is unchanged.
+2. ~~**Confirm the extended katakana glosses** (§2.3).~~ **Decided 2026-12-12:** `ti (type thi)`, `di (type dhi)`, `wo (type who)`. Plain `ti` was rejected because `ti` types チ.
