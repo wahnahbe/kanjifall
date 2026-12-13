@@ -6,6 +6,7 @@ import type {
 import { PixiStage } from '../render/PixiStage';
 import { attachSfx } from '../audio/attachSfx';
 import { attachSpeech } from '../audio/attachSpeech';
+import { createListeningVoice } from '../audio/listeningVoice';
 import { sfx } from '../audio/sfx';
 import { speech } from '../audio/speech';
 import { createHeaderDuck } from './hud/headerDuck';
@@ -35,6 +36,18 @@ export function isGameKey(e: GameKeyEvent): boolean {
   return e.key === 'Enter' || e.key === 'Escape' || e.key === 'Backspace' || /^[a-zA-Z-]$/.test(e.key);
 }
 
+/** Listening mode's replay key: says the lowest word again. Space, because
+ *  romaji never needs it and it is the easiest key to find without looking.
+ *  It is not a game key (the engine never sees it); Tab would move the
+ *  browser's focus, and Enter, Backspace and Escape are taken. */
+export const REPLAY_KEY = ' ';
+
+/** True when this keydown asks for the lowest word again. A held key does
+ *  not repeat it. */
+export function isReplayKey(e: GameKeyEvent & { repeat?: boolean }): boolean {
+  return e.key === REPLAY_KEY && !e.repeat && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey;
+}
+
 /** How long after a wave resumes an Escape with nothing typed is swallowed
  *  instead of pausing. Escape skips a word in the acquisition ceremony, and a
  *  player hammering it presses once more than there are words; that stray
@@ -59,6 +72,9 @@ export interface RunOptions {
   introduceWords?: boolean; // default true: pause each wave behind the intro overlay
   config?: Partial<EngineConfig>;
   plan?: EnginePlan;
+  /** Kanji mode: see EngineOptions. */
+  answerCards?: Card[];
+  kanjiOnly?: readonly string[];
   onEvent?: (event: GameEvent, view: { words: readonly AirborneWord[]; snapshot: EngineSnapshot }) => void;
 }
 
@@ -102,6 +118,8 @@ export function useEngine() {
       seed: opts.seed ?? seedFromUrl() ?? Date.now(),
       config: { pauseOnWaveStart: opts.introduceWords ?? true, ...opts.config },
       plan: opts.plan,
+      answerCards: opts.answerCards,
+      kanjiOnly: opts.kanjiOnly,
     });
     onRunEventRef.current = opts.onEvent;
     setIntroCards([]);
@@ -133,6 +151,10 @@ export function useEngine() {
     // Escape grace window. -Infinity: no wave has resumed yet.
     let resumedAt = -Infinity;
     const headerDuck = createHeaderDuck(host);
+    // Listening mode has a voice of its own: words are said while they fall,
+    // in turn (audio/listeningVoice.ts). The other modes say a word once it
+    // has been answered.
+    const listening = engine.getSnapshot().mode === 'listening' ? createListeningVoice(speech) : null;
     const trackPerfectWave = createPerfectWaveTracker();
 
     const publish = () => {
@@ -142,7 +164,7 @@ export function useEngine() {
 
     const onEvent = (event: GameEvent) => {
       if (event.type === 'resumed') resumedAt = performance.now();
-      if (event.type === 'wordKilled') stage?.playKill(event.word, event.combo);
+      if (event.type === 'wordKilled') stage?.playKill(event.word, event.combo, event.answer);
       if (event.type === 'wordMissed') stage?.playMiss(event.word);
       if (event.type === 'waveCleared') stage?.playWaveClear();
       // The run's last beat (ink-moments spec §5). A lost run's gameOver
@@ -153,13 +175,14 @@ export function useEngine() {
       if (event.type === 'heartRestored') setHeartBackWave(event.wave);
       if (event.type === 'waveStarting' || event.type === 'gameOver') setHeartBackWave(null);
       if (event.type === 'waveStarting') setIntroCards(event.newCards);
-      if (event.type === 'wordKilled') setLastWon(event.word.card);
+      if (event.type === 'wordKilled') setLastWon(event.answer ?? event.word.card);
       if (event.type === 'wordKilled') setLastGain({ points: event.points, speedBonus: event.speedBonus });
       if (event.type === 'waveStarting' || event.type === 'gameOver') setLastGain(null);
       if (event.type === 'waveStarting' || event.type === 'gameOver') setLastWon(null);
       try {
         playSfx(event, engine.getSnapshot());
-        saySpeech(event);
+        if (listening !== null) listening.onEvent(event);
+        else saySpeech(event);
       } catch (error) {
         console.warn('[sfx] voice failed', error);
       }
@@ -187,6 +210,11 @@ export function useEngine() {
         return;
       }
       if (snapshotRef.current.status !== 'playing') return;
+      if (listening !== null && e.key === REPLAY_KEY) {
+        e.preventDefault(); // Space would also scroll the page, held or not
+        if (isReplayKey(e)) listening.replay(engine.getWords());
+        return;
+      }
       if (!isGameKey(e)) return;
       // A held Escape must not pause and resume in a loop.
       if (e.key === 'Escape' && e.repeat) return;
@@ -214,8 +242,11 @@ export function useEngine() {
     };
     const loop = (now: number) => {
       engine.tick(now);
+      // Only while the run is being played: a run that has ended leaves its
+      // words on the field, and they are not to be said.
+      if (snapshotRef.current.status === 'playing') listening?.update(engine.getWords());
       if (stage !== null) {
-        stage.sync(engine.getWords(), snapshotRef.current.lockedIds, snapshotRef.current.mode);
+        stage.sync(engine.getWords(), snapshotRef.current.lockedIds, snapshotRef.current.mode, listening?.speakingId() ?? null);
         // After sync, so the header is judged against where this frame draws the words.
         headerDuck.update(stage.wordBoxes());
       }
@@ -231,6 +262,7 @@ export function useEngine() {
         snapshot: () => ({
           ...engine.getSnapshot(),
           firstAirborneReading: engine.getWords()[0]?.card.kana[0] ?? null,
+          firstAirborneKanji: engine.getWords()[0]?.kanji?.char ?? null,
         }),
       };
     }

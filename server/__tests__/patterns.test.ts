@@ -23,7 +23,7 @@ const NOW = new Date(2026, 7, 1, 12, 0, 0).getTime();
 let nextId = 1;
 function attempt(cardId: string, createdAt: number, overrides: Partial<AttemptRow> = {}): AttemptRow {
   return {
-    id: nextId++, runId: 'run-x', cardId, mode: 'reading', outcome: 'kill', msToFirstKey: 100, msToKill: 900,
+    id: nextId++, runId: 'run-x', cardId, mode: 'reading', outcome: 'kill', msToFirstKey: 100, msToKill: 900, msOnWord: null,
     backspaceCount: 0, hintShown: false, wasTargeted: true, comeback: false, lapse: false, airborneCount: 1,
     speedLevel: 1, createdAt, ...overrides,
   };

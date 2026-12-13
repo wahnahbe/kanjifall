@@ -1,0 +1,1 @@
+ALTER TABLE `attempts` ADD `ms_on_word` integer;

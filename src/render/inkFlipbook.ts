@@ -23,6 +23,10 @@ import { MOTION } from '../design/motion';
  *  at the wave header for a perfect wave, large on the field for a run
  *  cleared.
  *
+ *  Two small ones mark what had only words. `tick` is a short flick lifted
+ *  through the pip a perfect wave gave back, and `underline` is one stroke
+ *  pulled under the results' "New best" line, which stays as the seal does.
+ *
  *  Every clip tears along horizontal bands, so a sprite showing one may be
  *  mirrored or turned half way round and nothing else. The wash is the one
  *  exception: its cell is stretched to the field, which keeps the bands
@@ -36,7 +40,7 @@ import { MOTION } from '../design/motion';
  *
  *  Pure numbers only; the Pixi loader is inkTextures.ts and the DOM player
  *  is ui/InkEnso.tsx. */
-export type InkClip = 'slash' | 'slash-2' | 'slash-3' | 'slash-4' | 'relit' | 'floor' | 'snuff' | 'strike' | 'enso' | 'wash' | 'seal';
+export type InkClip = 'slash' | 'slash-2' | 'slash-3' | 'slash-4' | 'relit' | 'floor' | 'snuff' | 'strike' | 'enso' | 'wash' | 'seal' | 'tick' | 'underline';
 /** The four slashes a kill chooses between (ink-kill spec §3). */
 export const SLASH_CLIPS = ['slash', 'slash-2', 'slash-3', 'slash-4'] as const satisfies readonly InkClip[];
 export type SlashClip = (typeof SLASH_CLIPS)[number];
@@ -72,6 +76,8 @@ export const INK_SHEETS: Readonly<Record<InkClip, InkSheet>> = Object.freeze({
   enso: sheet('enso', 40, 7, 384, 384),
   wash: sheet('wash', 24, 4, 512, 320),
   seal: sheet('seal', 14, 4, 192, 192),
+  tick: sheet('tick', 12, 4, 128, 128),
+  underline: sheet('underline', 12, 2, 384, 64),
 });
 /** The calm style of each clip. Same cell as its glitch clip, so whatever
  *  sizes and places one sizes and places the other. */
@@ -87,12 +93,15 @@ export const INK_CALM_SHEETS: Readonly<Record<InkClip, InkSheet>> = Object.freez
   enso: sheet('enso-calm', 9, 3, 384, 384),
   wash: sheet('wash-calm', 7, 3, 512, 320),
   seal: sheet('seal-calm', 2, 2, 192, 192),
+  tick: sheet('tick-calm', 3, 2, 128, 128),
+  underline: sheet('underline-calm', 4, 1, 384, 64),
 });
 
 /** The clips whose mark stays once it is made. Their glitch sheet ends on the
  *  whole mark instead of an empty cell, and a player never fades them: the
- *  tier seal is still on the results screen when the player leaves it. */
-export const INK_STAYS: ReadonlySet<InkClip> = new Set<InkClip>(['seal']);
+ *  tier seal is still on the results screen when the player leaves it, and
+ *  so is the line under a new best. */
+export const INK_STAYS: ReadonlySet<InkClip> = new Set<InkClip>(['seal', 'underline']);
 
 export function inkSheet(clip: InkClip, style: InkStyle): InkSheet {
   return style === 'calm' ? INK_CALM_SHEETS[clip] : INK_SHEETS[clip];
@@ -105,7 +114,8 @@ export function inkSheet(clip: InkClip, style: InkStyle): InkSheet {
  *  is a slow beat, long gone before the next wave's first word; the seal is
  *  stamped and settled inside one burst. A moment that reuses a clip at
  *  another pace says so itself (the perfect wave's and the cleared run's
- *  enso are both one beat). */
+ *  enso are both one beat). The tick is as long as the pip's own pop, so the
+ *  two leave together, and the underline is pulled inside one burst. */
 export const INK_LIFE_MS: Readonly<Record<InkClip, number>> = Object.freeze({
   slash: MOTION.burstMs,
   'slash-2': MOTION.burstMs,
@@ -118,6 +128,8 @@ export const INK_LIFE_MS: Readonly<Record<InkClip, number>> = Object.freeze({
   enso: MOTION.lingerMs,
   wash: MOTION.slowMs,
   seal: MOTION.burstMs,
+  tick: MOTION.burstMs,
+  underline: MOTION.burstMs,
 });
 
 /** The frame showing at progress `t` in [0, 1]. Holds the last frame at and
@@ -292,3 +304,16 @@ export const PERFECT_ENSO_LIFE_MS = MOTION.beatMs;
  *  fringe offset in cell px. */
 export const SEAL_ALPHA = 0.9;
 export const SEAL_FRINGE_OFFSET_PX = 4;
+
+/** The flick through a pip a perfect wave gave back: its opacity at 'full'
+ *  and its fringe offset in cell px. It is drawn under the pip, which is the
+ *  state, and in the ink colour: the pip is vermillion, and a vermillion
+ *  stroke in the HUD is a wrong answer's. */
+export const HEART_BACK_ALPHA = 0.85;
+export const HEART_BACK_FRINGE_OFFSET_PX = 4;
+
+/** The stroke under a new best on the results screen: its opacity at 'full'
+ *  and its fringe offset in cell px. Under the seal's, which it can share a
+ *  screen with: the seal is the rarer mark. */
+export const NEW_BEST_ALPHA = 0.8;
+export const NEW_BEST_FRINGE_OFFSET_PX = 4;

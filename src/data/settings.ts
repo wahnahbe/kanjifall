@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_THEME, THEME_IDS } from '../design/themes';
 
 /** Device-local preferences (juice-pass spec §3.1). NOT study data — the
  *  profile row stays server-side. One key, whole-object writes, corrupt
@@ -14,10 +15,16 @@ export const settingsSchema = z.object({
   /** How fast a run starts (engine/constants.ts START_PACE_WAVE_OFFSET).
    *  Read when a run starts. Defaulted, like `voice`, for older stored settings. */
   startPace: z.enum(['normal', 'fast', 'faster']).default('normal'),
+  /** The colour theme (src/design/themes.ts). Applied the moment it changes.
+   *  Defaulted, like `voice`, for older stored settings. index.html reads
+   *  this key before first paint, so the page never opens in another theme. */
+  theme: z.enum(THEME_IDS).default(DEFAULT_THEME),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
-const STORAGE_KEY = 'kotoba-settings-v1';
+/** Exported for index.html's parity test: the inline script there reads the
+ *  same key before any module has loaded. */
+export const STORAGE_KEY = 'kotoba-settings-v1';
 
 function prefersReducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -31,6 +38,7 @@ export function defaultSettings(): Settings {
     effects: prefersReducedMotion() ? 'reduced' : 'full',
     crt: false,
     startPace: 'normal',
+    theme: DEFAULT_THEME,
   };
 }
 

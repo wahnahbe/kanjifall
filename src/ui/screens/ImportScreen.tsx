@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { previewList, saveList } from '../../data/listsClient';
+import { listVoiceLine } from '../../listVoiceLine';
 import type { PreviewResponse } from '../../shared/api';
 
 interface ImportScreenProps {
@@ -137,6 +138,10 @@ export function ImportScreen({ onSaved, onBack }: ImportScreenProps) {
       </div>
       {error !== null && (
         <p className="load-error" data-testid="import-error">{error}</p>
+      )}
+      {/* Said before saving, so a silent list is no surprise in play. */}
+      {preview !== null && listVoiceLine(valid, preview.summary.silent, 'these') !== null && (
+        <p className="hint" data-testid="import-voice">{listVoiceLine(valid, preview.summary.silent, 'these')}</p>
       )}
       {preview !== null && (
         <table data-testid="preview-table" className="preview-table">

@@ -7,7 +7,13 @@ import type { EngineSnapshot } from './engine/types';
  */
 declare global {
   interface Window {
-    __kotoba?: { snapshot(): EngineSnapshot & { firstAirborneReading?: string | null } };
+    __kotoba?: {
+      snapshot(): EngineSnapshot & {
+        firstAirborneReading?: string | null;
+        /** Kanji mode: the kanji the first airborne word shows. */
+        firstAirborneKanji?: string | null;
+      };
+    };
   }
 
   /** Injected by vite.config.ts's `define` from package.json's version field. */

@@ -1,7 +1,9 @@
 import { STATS } from './statsConfig';
 import type { attempts, cards } from './db/schema';
 import { localDateKey } from './dates';
-import { cardStrength, evaluateDirection, type CardAttemptGroup, type DirectionState } from './cardScoring';
+import {
+  cardStrength, evaluateDirection, isKnowledgeEvidence, type CardAttemptGroup, type DirectionState,
+} from './cardScoring';
 
 type AttemptRow = typeof attempts.$inferSelect;
 type CardRow = typeof cards.$inferSelect;
@@ -18,6 +20,9 @@ export function toLevel(n: number): Level {
 export interface CardComputed {
   reading: DirectionState;
   recall: DirectionState;
+  /** Counted and shown on its own; it is not part of `anyLearned` or
+   *  `learnedAtMs` (see CardAttemptGroup). */
+  listening: DirectionState;
   /** min of both directions' learnedAtMs (whichever direction crossed the gate FIRST), or null if
    *  neither ever has. */
   learnedAtMs: number | null;
@@ -34,6 +39,7 @@ export function computeCardStats(group: CardAttemptGroup): CardComputed {
   return {
     reading,
     recall,
+    listening: evaluateDirection(group.listening),
     learnedAtMs: crossings.length > 0 ? Math.min(...crossings) : null,
     anyLearned: reading.learned || recall.learned,
     encounters: group.all.length,
@@ -252,6 +258,9 @@ export interface LapseStats {
  *
  *  `attemptsAsc` must be ascending by time: a lapse always precedes its own
  *  comeback, and "cleared since" is counted forward from the last lapse.
+ *  Kanji-mode attempts are passed over: that mode has no lapse, and its kill
+ *  of a word (typed for a kanji, by the player's choice) is not the word
+ *  cleared again as a word.
  *
  *  Sorted for the question "which of these should I worry about": words not
  *  cleared since they were forgotten first, then the most often forgotten,
@@ -278,6 +287,7 @@ export function computeLapses(
 
   for (const a of attemptsAsc) {
     if (!cardsById.has(a.cardId)) continue; // orphans are invisible everywhere (see computeOverview)
+    if (!isKnowledgeEvidence(a)) continue;
     const runCard = `${a.runId} ${a.cardId}`;
     if (a.lapse) {
       forget(a.cardId, a.createdAt);

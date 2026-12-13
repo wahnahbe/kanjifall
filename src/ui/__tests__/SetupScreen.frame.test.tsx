@@ -7,7 +7,7 @@ import { resetSettingsCache, updateSettings } from '../../data/settings';
 
 vi.mock('../../data/listsClient', () => ({ fetchLists: vi.fn().mockResolvedValue(null) }));
 vi.mock('../../data/planClient', () => ({ fetchRunPlan: vi.fn().mockResolvedValue(null) }));
-vi.mock('../screens/titleFloor', () => ({ TITLE_FLOOR_URL: 'title-floor-sentinel.svg' }));
+vi.mock('../screens/titleFloor', () => ({ titleFloorUrl: () => 'title-floor-sentinel.svg' }));
 
 import { SetupScreen } from '../screens/SetupScreen';
 import { TitleScreen } from '../screens/TitleScreen';
@@ -32,7 +32,7 @@ describe('SetupScreen frame (second-pass spec §5.2)', () => {
   });
 
   it('draws its horizon with the shared title floor stroke, not a copy of it', () => {
-    // Both screens read TITLE_FLOOR_URL from titleFloor.ts; a private copy of
+    // Both screens call titleFloorUrl() from titleFloor.ts; a private copy of
     // the stroke would not pick up the mocked value.
     renderSetup();
     render(<TitleScreen onStart={() => {}} onStats={() => {}} onSettings={() => {}} />);

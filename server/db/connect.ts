@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { levelFileSchema } from '../../src/data/schema';
+import { ALL_KANA_CARDS, KANA_LIST_VERSION } from '../../src/shared/kana';
 import * as schema from './schema';
 
 export type DbHandle = {
@@ -27,8 +28,9 @@ export class DbOpenError extends Error {
 const LEVELS = [5, 4, 3, 2] as const;
 
 /**
- * Idempotent: INSERT OR REPLACE all committed cards (4,652 rows, one
- * transaction), then purge source='jlpt' rows from superseded list versions.
+ * Idempotent: INSERT OR REPLACE all committed cards (4,652 JLPT rows and
+ * the 220 kana of src/shared/kana.ts, one transaction), then purge
+ * source='jlpt' and source='kana' rows from superseded list versions.
  * Without the purge, a data regeneration that REMOVES ids (e.g. the v3
  * homograph merge) leaves ghost rows: never spawnable (the static pool no
  * longer has them) yet counted by every tier-gate denominator and stats
@@ -63,11 +65,26 @@ function seedCards(handle: DbHandle): void {
       });
     }
   }
+  // The kana are a table in code, not a data file (kana phase 0 design §2.1).
+  liveVersions.add(KANA_LIST_VERSION);
+  for (const card of ALL_KANA_CARDS) {
+    rows.push({
+      id: card.id,
+      kanji: null,
+      kana: JSON.stringify(card.kana),
+      gloss: card.gloss,
+      pos: card.pos,
+      jlpt: null,
+      tier: card.tier ?? null,
+      source: card.source,
+      listVersion: KANA_LIST_VERSION,
+    });
+  }
   tx(rows);
   const versions = [...liveVersions];
   const placeholders = versions.map(() => '?').join(',');
   handle.sqlite
-    .prepare(`DELETE FROM cards WHERE source = 'jlpt' AND list_version NOT IN (${placeholders})`)
+    .prepare(`DELETE FROM cards WHERE source IN ('jlpt', 'kana') AND list_version NOT IN (${placeholders})`)
     .run(...versions);
 }
 

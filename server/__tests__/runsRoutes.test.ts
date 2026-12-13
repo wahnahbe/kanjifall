@@ -232,6 +232,34 @@ describe('POST /api/runs/:id/events', () => {
     expect(rows.map((r) => r.lapse)).toEqual([true, false]);
   });
 
+  it('stores the time on the word, and null when an old client omits it (kana phase 0 design §5.3)', async () => {
+    const t = makeTestDb();
+    cleanup = t.cleanup;
+    const app = buildApp(t.handle);
+    const runId = await createRun(app);
+
+    const batch = {
+      batchId: randomUUID(),
+      attempts: [
+        makeAttempt({ msOnWord: 640 }),
+        makeAttempt({ cardId: 'card-2', outcome: 'miss', msToKill: null, msOnWord: null }),
+        // Queued in the outbox by a build from before the column: no key at all.
+        makeAttempt({ cardId: 'card-3' }),
+      ],
+      wrongSubmits: [],
+    };
+
+    const res = await app.request(`/api/runs/${runId}/events`, jsonRequest(batch));
+    expect(res.status).toBe(201);
+
+    const rows = t.handle.db
+      .select({ msOnWord: attempts.msOnWord })
+      .from(attempts)
+      .orderBy(attempts.id)
+      .all();
+    expect(rows.map((r) => r.msOnWord)).toEqual([640, null, null]);
+  });
+
   describe('introduction ingest', () => {
     it('stores introductions in the same batch as attempts', async () => {
       const t = makeTestDb();

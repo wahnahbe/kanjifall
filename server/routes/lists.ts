@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
+import { eq, ne } from 'drizzle-orm';
 import { previewRequestSchema, listSaveRequestSchema } from '../../src/shared/api';
 import type { DbHandle } from '../db/connect';
 import { cards, listCards, lists } from '../db/schema';
 import { buildCardIndex, parseListText, type CardIndex, type ParsedLine } from '../listImport';
+import { voiceOf, type SpokenWord } from '../../src/shared/listVoice';
+import { jlptClipIndex, listedCustomWords, userClips } from '../userVoice';
 
 const CAPS = { maxLines: 1_000, maxLineLength: 200 } as const;
 
@@ -21,12 +23,15 @@ function capsError(text: string): string | null {
 }
 
 /** The index sees the whole cards table — including prior custom cards,
- *  which is what makes duplicate detection honest (spec §3.3). ~5k rows,
- *  trivially rebuilt per request. */
+ *  which is what makes duplicate detection honest (spec §3.3) — except the
+ *  kana: a pasted line か is a word to import, not the kana card, which
+ *  would otherwise be reported as a JLPT word (kana phase 0 design §2.5).
+ *  ~5k rows, trivially rebuilt per request. */
 function loadIndex(handle: DbHandle): CardIndex {
   const rows = handle.db
     .select({ id: cards.id, kanji: cards.kanji, kana: cards.kana, gloss: cards.gloss, source: cards.source })
     .from(cards)
+    .where(ne(cards.source, 'kana'))
     .all();
   return buildCardIndex(rows);
 }
@@ -36,8 +41,17 @@ function toResponseLine({ newCard: _newCard, ...line }: ParsedLine): Omit<Parsed
   return line;
 }
 
-export function listsRoutes(handle: DbHandle): Hono {
+export function listsRoutes(handle: DbHandle, voiceDir?: string): Hono {
   const app = new Hono();
+
+  /** Which clip says a custom card, as things are now: the folder is read
+   *  each time, so a clip rendered while the server runs is heard at the
+   *  next run of the game with no restart. */
+  const voices = (): ((word: SpokenWord) => string | undefined) => {
+    const index = jlptClipIndex(handle.sqlite);
+    const clips = userClips(voiceDir);
+    return (word) => voiceOf(word, index, clips);
+  };
 
   app.post('/preview', async (c) => {
     const body = previewRequestSchema.safeParse(await c.req.json().catch(() => null));
@@ -45,7 +59,14 @@ export function listsRoutes(handle: DbHandle): Hono {
     const capped = capsError(body.data.text);
     if (capped !== null) return c.json({ error: capped }, 400);
     const result = parseListText(body.data.text, loadIndex(handle));
-    return c.json({ lines: result.lines.map(toResponseLine), summary: result.summary });
+    // A line the data knows is a JLPT card and is said. A custom line is
+    // said only if a clip already says it.
+    const custom = result.lines.filter((l) => l.status === 'custom-new' || l.status === 'custom-existing');
+    const voice = custom.length === 0 ? null : voices();
+    const silent = custom.filter(
+      (l) => voice!({ id: l.cardId!, kanji: l.display!.kanji, kana: [l.display!.kana] }) === undefined,
+    ).length;
+    return c.json({ lines: result.lines.map(toResponseLine), summary: { ...result.summary, silent } });
   });
 
   app.post('/', async (c) => {
@@ -109,8 +130,16 @@ export function listsRoutes(handle: DbHandle): Hono {
          FROM lists l LEFT JOIN list_cards lc ON lc.list_id = l.id
          GROUP BY l.id ORDER BY l.updated_at DESC`,
       )
-      .all();
-    return c.json(rows);
+      .all() as { id: number }[];
+    const silent = new Map<number, number>();
+    const listed = listedCustomWords(handle.sqlite);
+    if (listed.length > 0) {
+      const voice = voices();
+      for (const word of listed) {
+        if (voice(word) === undefined) silent.set(word.listId, (silent.get(word.listId) ?? 0) + 1);
+      }
+    }
+    return c.json(rows.map((row) => ({ ...row, silent: silent.get(row.id) ?? 0 })));
   });
 
   app.get('/:id/cards', (c) => {
@@ -135,11 +164,13 @@ export function listsRoutes(handle: DbHandle): Hono {
       .orderBy(listCards.position)
       .all();
 
-    const customCards = members
-      .filter((m) => m.source === 'custom')
+    const custom = members.filter((m) => m.source === 'custom');
+    const voice = custom.length === 0 ? null : voices();
+    const customCards = custom
       .map((m) => ({
         id: m.cardId, kanji: m.kanji, kana: m.kana, gloss: m.gloss,
         pos: m.pos, jlpt: null, source: 'custom' as const,
+        voice: voice!({ id: m.cardId, kanji: m.kanji, kana: m.kana }),
       }));
     const jlptCardIds = members.filter((m) => m.source === 'jlpt').map((m) => m.cardId);
     return c.json({

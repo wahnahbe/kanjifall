@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
-import { isListPool, POOL_LABELS, type PlayablePool, type PoolId } from '../../data/loader';
+import { isListPool, loadPool, POOL_LABELS, type PlayablePool, type PoolId } from '../../data/loader';
 import { fetchLists } from '../../data/listsClient';
 import { fetchRunPlan } from '../../data/planClient';
+import { updateSettings } from '../../data/settings';
 import { visualParams } from '../../design/visualParams';
 import type { GameMode } from '../../engine/types';
+import { listVoiceLine } from '../../listVoiceLine';
+import { listeningBlock } from '../../listeningMode';
+import { kanjiAvailability, type KanjiAvailability } from '../../kanjiMode';
 import type { ListSummary, TierProgress } from '../../shared/api';
 import { useSettings } from '../useSettings';
 import { TitleGhosts } from './TitleGhosts';
-import { TITLE_FLOOR_URL } from './titleFloor';
+import { titleFloorUrl } from './titleFloor';
 
 interface SetupScreenProps {
   loading: boolean;
@@ -17,37 +21,63 @@ interface SetupScreenProps {
   onImport: () => void;
   /** A list just saved by the import screen: preselect it (spec §5.3). */
   initialListSelection: { id: number; name: string } | null;
+  /** The mode to open on; reading when left out. */
+  initialMode?: GameMode;
 }
 
 const MODES: { id: GameMode; label: string; blurb: string }[] = [
   { id: 'reading', label: 'Reading', blurb: 'Kanji falls — type its reading' },
   { id: 'recall', label: 'Recall', blurb: 'English falls — type the Japanese' },
+  { id: 'listening', label: 'Listening', blurb: 'A word is said — type what you hear' },
+  { id: 'kanji', label: 'Kanji', blurb: 'One kanji falls — type a word that uses it' },
 ];
 const POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed'];
 
 export function SetupScreen(
-  { loading, error, onBegin, onBack, onImport, initialListSelection }: SetupScreenProps,
+  { loading, error, onBegin, onBack, onImport, initialListSelection, initialMode = 'reading' }: SetupScreenProps,
 ) {
   // The chooser carries the title's motion gate (second-pass spec §5.2, §6):
   // both numbers come from visualParams, never from effects === 'off'.
-  const { effects } = useSettings();
+  const settings = useSettings();
+  const { effects } = settings;
   const { flicker, bleed } = visualParams(effects);
-  const [mode, setMode] = useState<GameMode>('reading');
+  const [mode, setMode] = useState<GameMode>(initialMode);
   const [pool, setPool] = useState<PlayablePool>(
     initialListSelection ? `list:${initialListSelection.id}` : 'n5',
   );
+
+  // Listening is played by ear: with the sound or the voice off it cannot
+  // be, so the chooser says why and holds Begin until it can (listeningMode).
+  const blocked = mode === 'listening' ? listeningBlock(settings) : null;
 
   // Display-only tier progress for the highlighted pool AND mode (spec
   // §5.4; final-review Fix 1: reading excludes kana-only cards from the
   // gate, so the preview must track mode too, not just pool). Begin
   // re-fetches the authoritative plan; server-down simply shows nothing.
   const [tiers, setTiers] = useState<readonly TierProgress[] | null>(null);
+  // Kanji mode only: whether this pool can be played in it yet, and the
+  // sentence that says so (src/kanjiMode.ts). 'checking' until the pool's
+  // words and the plan have both answered; null when the mode is another, or
+  // the words could not be loaded (Begin then reports that itself).
+  const [kanji, setKanji] = useState<KanjiAvailability | 'checking' | null>(null);
   useEffect(() => {
     let cancelled = false;
     setTiers(null);
-    void fetchRunPlan(pool, mode).then((fetched) => {
+    setKanji(mode === 'kanji' ? 'checking' : null);
+    const plan = fetchRunPlan(pool, mode);
+    void plan.then((fetched) => {
       if (!cancelled) setTiers(fetched?.tiers ?? null);
     });
+    if (mode === 'kanji') {
+      void Promise.all([loadPool(pool), plan]).then(
+        ([{ cards }, fetched]) => {
+          if (!cancelled) setKanji(kanjiAvailability(cards, fetched));
+        },
+        () => {
+          if (!cancelled) setKanji(null);
+        },
+      );
+    }
     return () => {
       cancelled = true;
     };
@@ -72,6 +102,8 @@ export function SetupScreen(
     const id = Number(pool.slice('list:'.length));
     if (!listRow.some((l) => l.id === id)) setPool('n5');
   }, [listRow, pool]);
+
+  const selectedList = isListPool(pool) ? listRow?.find((l) => `list:${l.id}` === pool) : undefined;
 
   return (
     <div className="title-screen setup-screen" data-testid="setup" data-motion={bleed} data-flicker={flicker}>
@@ -124,6 +156,13 @@ export function SetupScreen(
           <button data-testid="import-button" onClick={onImport}>Import…</button>
         </div>
       )}
+      {/* Whether the chosen list is said, and only for the chosen list:
+          a player who is not about to play it is not told. */}
+      {selectedList !== undefined && listVoiceLine(selectedList.cardCount, selectedList.silent) !== null && (
+        <p className="hint" data-testid="list-voice">
+          {listVoiceLine(selectedList.cardCount, selectedList.silent)}
+        </p>
+      )}
       {tiers !== null && tiers.length > 0 && (
         <div className="tier-progress" data-testid="tier-progress">
           {/* Sorted by level descending (N5 first) so the line order never
@@ -140,13 +179,26 @@ export function SetupScreen(
           ))}
         </div>
       )}
+      {blocked !== null && (
+        <p className="hint" data-testid="listening-unavailable">
+          {blocked.reason}{' '}
+          <button data-testid="listening-enable" onClick={() => updateSettings(blocked.fix)}>Turn it on</button>
+        </p>
+      )}
+      {/* State, shown at every effects level: what kanji mode will draw
+          from, or why it cannot be played here yet. */}
+      {kanji !== null && (
+        <p className="hint" data-testid="kanji-availability">
+          {kanji === 'checking' ? 'Checking which words you have met…' : kanji.line}
+        </p>
+      )}
       {error !== null && (
         <p className="load-error" data-testid="load-error">{error}</p>
       )}
       </div>
-      <div className="title-floor" style={{ backgroundImage: `url("${TITLE_FLOOR_URL}")` }} aria-hidden="true" />
+      <div className="title-floor" style={{ backgroundImage: `url("${titleFloorUrl()}")` }} aria-hidden="true" />
       <div className="machine-band title-band">
-        <button className="primary" data-testid="begin-button" disabled={loading} onClick={() => onBegin(mode, pool)}>
+        <button className="primary" data-testid="begin-button" disabled={loading || blocked !== null || kanji === 'checking' || kanji?.available === false} onClick={() => onBegin(mode, pool)}>
           {loading ? 'Loading words…' : 'Begin'}
         </button>
         <button onClick={onBack}>Back</button>

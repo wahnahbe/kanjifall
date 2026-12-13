@@ -1,5 +1,5 @@
 import { asc, sql } from 'drizzle-orm';
-import type { RunPlan, TierProgress } from '../src/shared/api';
+import type { GameMode, RunPlan, TierProgress } from '../src/shared/api';
 import { cardStrength, evaluateDirection, groupByCard, type CardAttemptGroup } from './cardScoring';
 import { startOfLocalDay } from './dates';
 import { attempts } from './db/schema';
@@ -37,7 +37,7 @@ interface PoolCardRow {
 
 const HOUR_MS = 3_600_000;
 
-type Mode = 'reading' | 'recall';
+type Mode = GameMode;
 
 /** A card this run's mode can never introduce — currently just kana-only
  *  cards under 'reading' (the engine's own mode filter drops them from the
@@ -196,8 +196,15 @@ export function computeRunPlan(
   handle: DbHandle,
   pool: string,
   nowMs: number,
-  mode?: Mode,
+  mode?: Mode | 'kanji',
 ): RunPlan {
+  // Kanji mode drops kanji out of words already met and introduces nothing:
+  // no new cards and no budget, whatever the day's goal has left. The seen
+  // list and the tiers are the pooled view's, since no card is out of its
+  // reach by being kana-only (it simply has no kanji to drop).
+  if (mode === 'kanji') {
+    return { ...computeRunPlan(handle, pool, nowMs), newCardIds: [], runBudget: 0 };
+  }
   if (LIST_POOL_RE.test(pool)) {
     return computeListRunPlan(handle, Number(pool.slice('list:'.length)), nowMs, mode);
   }

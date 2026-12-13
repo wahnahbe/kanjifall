@@ -2,18 +2,25 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { DataLoadError, isListPool, loadPool, type PlayablePool, type PoolId } from './data/loader';
 import { bestKey as bestKeyFor, fetchBestScore } from './data/bestClient';
+import { fetchDaily } from './data/dailyClient';
 import { askDatabaseId } from './data/databaseId';
 import { drainOutbox } from './data/outbox';
 import { fetchOwed } from './data/owedClient';
 import { fetchRunPlan, toEnginePlan } from './data/planClient';
 import { RunRecorder } from './data/recorder';
+import {
+  DAILY_CONFIG, DAILY_DATA_MISMATCH, DAILY_NOTICE, DAILY_OFFLINE, dailyCards, dailyLine, dailyPlan, type DailyResult,
+} from './daily';
 import { REVENGE_CONFIG, START_PACE_WAVE_OFFSET } from './engine/constants';
 import { getSettings } from './data/settings';
 import type { Card, EnginePlan, GameMode } from './engine/types';
+import { listeningBlock, voicedCards } from './listeningMode';
+import { KANJI_NO_SERVER_NOTICE, kanjiAvailability } from './kanjiMode';
 import { noticeFor } from './planNotice';
 import { owedInMode, restoreRevengePool, unlockForRevenge, updateRevengePool, type RevengePoolEntry } from './revengePool';
 import { EMPTY_SLOW_CLEAR_LOG, updateSlowestClears, type SlowClearLog } from './slowestClears';
 import type { TierProgress } from './shared/api';
+import { dailyDateOf, dailySeed } from './shared/daily';
 import { tierAdvanceLine } from './tierAdvance';
 import { Atmosphere, type AtmosphereScene } from './ui/Atmosphere';
 import { ScreenTransition } from './ui/ScreenTransition';
@@ -27,7 +34,7 @@ import { useEngine } from './ui/useEngine';
 
 type Screen = 'title' | 'setup' | 'game' | 'stats' | 'import' | 'settings';
 
-const VALID_MODES: GameMode[] = ['reading', 'recall'];
+const VALID_MODES: GameMode[] = ['reading', 'recall', 'listening', 'kanji'];
 const VALID_POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed'];
 
 /** 'revenge' isn't a plannable pool (it bypasses planning entirely, spec
@@ -125,6 +132,16 @@ function replayPlan(
   };
 }
 
+/** What a kanji-mode run needs beyond its cards (see useEngine's RunOptions). */
+interface KanjiRun {
+  answers: Card[];
+  only?: string[];
+}
+
+function uniqueCards(cards: readonly Card[]): Card[] {
+  return [...new Map(cards.map((c) => [c.id, c])).values()];
+}
+
 export default function App() {
   const [screen, setScreen] = useState<Screen>('title');
   const [loading, setLoading] = useState(false);
@@ -134,8 +151,14 @@ export default function App() {
   // read once, at SetupScreen's next mount, and never itself drives a
   // re-render of App.
   const importedListRef = useRef<{ id: number; name: string } | null>(null);
+  // The mode the chooser opens on when a run asked for by URL was refused
+  // (beginFromPool). Read at SetupScreen's mount, like the ref above.
+  const setupModeRef = useRef<GameMode | undefined>(undefined);
+  // `kanji` is kanji mode's own: the cards whose readings are accepted (the
+  // whole pool the run was started over, which a revenge round's few `cards`
+  // are not) and, for a revenge round, the kanji it replays.
   const lastRunRef =
-    useRef<{ mode: GameMode; cards: Card[]; listVersion: string; pool: string } | null>(null);
+    useRef<{ mode: GameMode; cards: Card[]; listVersion: string; pool: string; kanji: KanjiRun } | null>(null);
   // The plan the CURRENT run was actually started with (fresh fetch only -
   // replays never overwrite this), so a replay can still name the original
   // run's genuinely-unmet cards even though it hands the engine zero budget.
@@ -171,6 +194,22 @@ export default function App() {
   const knownBestRef = useRef(new Map<string, number>());
   // The score this run has to beat, fixed when it starts; null = none to show.
   const [bestBefore, setBestBefore] = useState<number | null>(null);
+  // Finished tries of each day's daily challenge, by pool key: what the server
+  // said when the challenge was fetched, raised by every try that ends here
+  // (the same reasoning as knownBestRef: the server hears of a try a moment
+  // after it ends).
+  const dailyTriesRef = useRef(new Map<string, number>());
+  // Set while the run on screen is a daily challenge: the results screen is a
+  // different screen for one (src/daily.ts). Null for every other run.
+  const [dailyResult, setDailyResult] = useState<DailyResult | null>(null);
+  // The title's Daily entry: a challenge being fetched, and why the last one
+  // asked for could not start.
+  const [dailyLoading, setDailyLoading] = useState(false);
+  const [dailyError, setDailyError] = useState<string | null>(null);
+  // True while a challenge is being fetched. A ref beside the state: "Try
+  // again" on the results screen has no disabled state to stop a second
+  // press, and two fetches would start two runs.
+  const dailyBusyRef = useRef(false);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
   // The plain results-screen line for this run, or null (tiered spec §5.4).
   // Reset alongside planNotice so a replay never shows a stale prior run's
@@ -186,6 +225,8 @@ export default function App() {
   // The mode of the run on screen (lastRunRef's mode, as state so a render
   // can read it): the results screen is handed this mode's entries only.
   const [runMode, setRunMode] = useState<GameMode>('reading');
+  // Its pool likewise: the atmosphere picks the field's backdrop by it.
+  const [runPool, setRunPool] = useState<string | null>(null);
   // This run's slowest clear per card, by the time spent on the word
   // (src/slowestClears.ts), for the results screen. Unlike the pool above it
   // is one run's own: emptied in beginRun.
@@ -194,7 +235,7 @@ export default function App() {
   // can be a moment behind (a run's kills reach it at the wave's end, or wait
   // in the outbox), and a word cleared here must not be restored as still
   // owed in the mode it was cleared in. A kill in the other mode says nothing.
-  const clearedIdsRef = useRef<Record<GameMode, Set<string>>>({ reading: new Set(), recall: new Set() });
+  const clearedIdsRef = useRef<Record<GameMode, Set<string>>>({ reading: new Set(), recall: new Set(), listening: new Set(), kanji: new Set() });
   const {
     snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave, heartBackWave, lastGain,
   } = useEngine();
@@ -213,19 +254,27 @@ export default function App() {
       // The pace a fresh run already asked the server's best for
       // (beginFromPool); a replay leaves it out and reads the setting here.
       pace?: number,
+      // Kanji mode only, and only when it differs from "answers are `cards`".
+      kanji: KanjiRun = { answers: cards },
     ) => {
-      lastRunRef.current = { mode, cards, listVersion, pool };
+      lastRunRef.current = { mode, cards, listVersion, pool, kanji };
       setRunMode(mode);
+      setRunPool(pool);
       setPlanNotice(notice);
       setTierAdvance(null);
+      // A daily challenge is the same run for the whole day (src/daily.ts):
+      // its seed comes from its date, and its pace is always the normal one.
+      const dailyDate = dailyDateOf(pool);
       // The starting pace is read once per run - revenge rounds included
       // (same player, same hands). Left out entirely at the normal pace.
-      const paceWaveOffset = pace ?? START_PACE_WAVE_OFFSET[getSettings().startPace];
+      const paceWaveOffset = dailyDate !== null ? 0 : pace ?? START_PACE_WAVE_OFFSET[getSettings().startPace];
+      const dailyTry = dailyDate === null ? null : { tryNumber: (dailyTriesRef.current.get(pool) ?? 0) + 1 };
+      setDailyResult(dailyTry);
       // A revenge round is its own short game and has no best.
       const bestKey = pool === 'revenge' ? null : bestKeyFor(mode, pool, paceWaveOffset);
       setBestBefore(bestKey === null ? null : knownBestRef.current.get(bestKey) ?? null);
       setSlowClearLog(EMPTY_SLOW_CLEAR_LOG);
-      const baseConfig = pool === 'revenge' ? REVENGE_CONFIG : undefined;
+      const baseConfig = dailyDate !== null ? DAILY_CONFIG : pool === 'revenge' ? REVENGE_CONFIG : undefined;
       const recorder = new RunRecorder({
         runId: crypto.randomUUID(), mode, pool, cards, listVersion, paceWaveOffset,
       });
@@ -234,11 +283,15 @@ export default function App() {
         mode,
         cards,
         plan: plan ?? undefined,
+        seed: dailyDate === null ? undefined : dailySeed(dailyDate),
+        ...(mode === 'kanji' ? { answerCards: kanji.answers, kanjiOnly: kanji.only } : {}),
         // Revenge and its replays are capped; other runs stay endless (revenge cap, plan 2026-10-31).
         config: paceWaveOffset === 0 ? baseConfig : { ...baseConfig, paceWaveOffset },
         onEvent: (event, view) => {
           if (event.type === 'gameOver') {
             ownedIdsRef.current = new Set(event.ownedIds);
+            // A daily that reached its end is a try, cleared or not.
+            if (dailyTry !== null) dailyTriesRef.current.set(pool, dailyTry.tryNumber);
             if (bestKey !== null) {
               const known = knownBestRef.current.get(bestKey);
               if (known === undefined || event.score > known) knownBestRef.current.set(bestKey, event.score);
@@ -257,6 +310,15 @@ export default function App() {
   );
 
   const beginFromPool = useCallback(async (mode: GameMode, pool: PlayablePool) => {
+    // A listening run nobody could hear is not started. The chooser already
+    // says so and holds its Begin button; this is for a run asked for by URL,
+    // which is sent to the chooser, on that mode, to read why.
+    if (mode === 'listening' && listeningBlock(getSettings()) !== null) {
+      setupModeRef.current = mode;
+      setScreen('setup');
+      return;
+    }
+    setupModeRef.current = undefined; // a run that starts leaves the chooser on its usual mode
     setLoading(true);
     setLoadError(null);
     // A genuinely fresh run: nothing has been introduced yet, and anything
@@ -268,9 +330,17 @@ export default function App() {
     // while the pool loads.
     const pace = START_PACE_WAVE_OFFSET[getSettings().startPace];
     try {
-      const [{ cards, listVersion }, fetched, best, owed] = await Promise.all(
+      const [{ cards: loaded, listVersion }, fetched, best, owed] = await Promise.all(
         [loadPool(pool), fetchRunPlan(pool, mode), fetchBestScore(pool, mode, pace), fetchOwed(mode)],
       );
+      // Listening plays only the words that have a clip to say. The plan may
+      // still name the others; a card that is not in the engine's pool is
+      // never drawn (Spawner), so they simply do not fall.
+      const cards = mode === 'listening' ? voicedCards(loaded) : loaded;
+      if (loaded.length > 0 && cards.length === 0) {
+        setLoadError('None of this list\'s words has a voice yet — Listening mode unavailable.');
+        return;
+      }
       const bestKey = bestKeyFor(mode, pool, pace);
       const known = knownBestRef.current.get(bestKey);
       if (best !== null && (known === undefined || best > known)) knownBestRef.current.set(bestKey, best);
@@ -292,9 +362,23 @@ export default function App() {
         return;
       }
       const plan = fetched === null ? null : toEnginePlan(fetched);
+      if (mode === 'kanji') {
+        // Too few kanji would be the same handful every wave, and none at all
+        // would loop wave-cleared forever. The chooser already says so and
+        // holds Begin; this is the same rule for a run started from the URL,
+        // which is sent to the chooser to read why.
+        const availability = kanjiAvailability(cards, plan);
+        if (!availability.available) {
+          setLoadError(availability.line);
+          setScreen('setup');
+          return;
+        }
+      }
       lastPlanRef.current = plan;
       lastTiersRef.current = fetched?.tiers ?? null;
-      const notice = noticeFor(fetched);
+      // Kanji mode introduces nothing, so the plan's news about new words is
+      // not its news; all it has to say is when the met words are not known.
+      const notice = mode === 'kanji' ? (fetched === null ? KANJI_NO_SERVER_NOTICE : null) : noticeFor(fetched);
       // What the server still holds as owed in this mode joins the pool, so a
       // reload does not forgive a dropped word. No answer, nothing changes.
       // A word the plan parks as new is left out: a revenge round keeps it
@@ -320,6 +404,70 @@ export default function App() {
       setLoading(false);
     }
   }, [beginRun]);
+
+  // The daily challenge: today's fixed run, from the server (which words are
+  // today's is its to say). Asked for afresh on every start, "Try again"
+  // included, so a try begun after midnight is the new day's and the best and
+  // the try count are the server's latest.
+  const beginDaily = useCallback(async () => {
+    if (dailyBusyRef.current) return;
+    dailyBusyRef.current = true;
+    setDailyLoading(true);
+    setDailyError(null);
+    // Why the challenge could not start: said on the title, where the entry is.
+    const refuse = (message: string): void => {
+      setDailyError(message);
+      setScreen('title');
+    };
+    try {
+      const daily = await fetchDaily();
+      if (daily === null) {
+        // "Try again" with the server gone: the page still holds the run it
+        // just played, and replaying that is the same challenge (the recorder
+        // queues it like any run). With nothing held there is nothing to play.
+        const last = lastRunRef.current;
+        if (last !== null && dailyDateOf(last.pool) !== null && lastPlanRef.current !== null) {
+          beginRun(last.mode, last.cards, last.listVersion, last.pool, lastPlanRef.current, DAILY_NOTICE);
+        } else {
+          refuse(DAILY_OFFLINE);
+        }
+        return;
+      }
+      if (!daily.available) {
+        refuse(dailyLine(daily));
+        return;
+      }
+      // Every level file: the day's words are whatever the player has met.
+      const { cards: loaded, listVersion } = await loadPool('mixed');
+      const cards = dailyCards(daily, loaded);
+      if (cards === null) {
+        refuse(DAILY_DATA_MISMATCH);
+        return;
+      }
+      const bestKey = bestKeyFor(daily.mode, daily.pool, 0);
+      const known = knownBestRef.current.get(bestKey);
+      if (daily.best !== null && (known === undefined || daily.best > known)) knownBestRef.current.set(bestKey, daily.best);
+      dailyTriesRef.current.set(daily.pool, Math.max(daily.tries, dailyTriesRef.current.get(daily.pool) ?? 0));
+      // A fresh run, as in beginFromPool: nothing of an earlier chain leaks in.
+      introducedIdsRef.current = new Set();
+      ownedIdsRef.current = new Set();
+      const plan = dailyPlan(daily);
+      lastPlanRef.current = plan;
+      lastTiersRef.current = null;
+      beginRun(daily.mode, cards, listVersion, daily.pool, plan, DAILY_NOTICE);
+    } catch (error: unknown) {
+      refuse(error instanceof DataLoadError ? `${error.message}. Is the app serving /data/? Try again.` : 'unexpected load failure');
+    } finally {
+      dailyBusyRef.current = false;
+      setDailyLoading(false);
+    }
+  }, [beginRun]);
+
+  // The reason a daily could not start is about that one press: it is gone
+  // once the player has moved on from the title.
+  useEffect(() => {
+    if (screen !== 'title') setDailyError(null);
+  }, [screen]);
 
   // Once a run ends, compare the tier snapshot it started with (lastTiersRef)
   // against a fresh re-fetch to see whether THIS run pushed a level's active
@@ -395,6 +543,7 @@ export default function App() {
         planNotice={planNotice}
         tierAdvance={tierAdvance}
         revengePool={owedInMode(revengePool, runMode)}
+        daily={dailyResult}
         onIntroduced={(cardId) => {
           introducedIdsRef.current.add(cardId);
           recorderRef.current?.recordIntroduction(cardId);
@@ -402,7 +551,9 @@ export default function App() {
         onIntroComplete={resume}
         onUnpause={unpause}
         onEndRun={endRun}
-        onRevenge={(missed) => lastRunRef.current
+        // Kanji mode lists kanji, and two owed kanji can share a word: `missed`
+        // is the listed cards once each (a default, to leave the call as it was).
+        onRevenge={(listed, missed = uniqueCards(listed)) => lastRunRef.current
           && beginRun(
             lastRunRef.current.mode,
             missed,
@@ -426,9 +577,20 @@ export default function App() {
               ownedIdsRef.current,
             ),
             REPLAY_NOTICE,
+            undefined,
+            // A kanji revenge round drops the owed kanji again, each out of
+            // the word it was dropped from, and takes any word of the pool
+            // just played for it (and the words themselves: the pool spans
+            // runs, so one may come from an earlier run's pool).
+            lastRunRef.current.mode === 'kanji'
+              ? {
+                  answers: uniqueCards([...lastRunRef.current.kanji.answers, ...missed]),
+                  only: owedInMode(revengePool, 'kanji').flatMap((e) => (e.kanji === undefined ? [] : [e.kanji])),
+                }
+              : undefined,
           )}
         onPlayAgain={() => lastRunRef.current
-          && beginRun(
+          && (dailyDateOf(lastRunRef.current.pool) !== null ? void beginDaily() : beginRun(
             lastRunRef.current.mode,
             lastRunRef.current.cards,
             lastRunRef.current.listVersion,
@@ -445,7 +607,9 @@ export default function App() {
               ownedIdsRef.current,
             ),
             REPLAY_NOTICE,
-          )}
+            undefined,
+            lastRunRef.current.kanji,
+          ))}
         onTitle={() => setScreen('title')}
       />
     );
@@ -468,6 +632,7 @@ export default function App() {
         onBack={() => setScreen('title')}
         onImport={() => setScreen('import')}
         initialListSelection={importedListRef.current}
+        initialMode={setupModeRef.current}
       />
     );
   } else if (screen === 'stats') {
@@ -475,12 +640,21 @@ export default function App() {
   } else if (screen === 'settings') {
     content = <SettingsScreen onBack={() => setScreen('title')} />;
   } else {
-    content = <TitleScreen onStart={() => setScreen('setup')} onStats={() => setScreen('stats')} onSettings={() => setScreen('settings')} />;
+    content = (
+      <TitleScreen
+        onStart={() => setScreen('setup')}
+        onStats={() => setScreen('stats')}
+        onSettings={() => setScreen('settings')}
+        onDaily={() => void beginDaily()}
+        dailyLoading={dailyLoading}
+        dailyError={dailyError}
+      />
+    );
   }
 
   return (
     <>
-      <Atmosphere scene={scene} />
+      <Atmosphere scene={scene} pool={runPool} />
       <div className="app-screen">
         <ScreenTransition screenKey={screen}>{content}</ScreenTransition>
       </div>

@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('settings store', () => {
   it('defaults: sound on, volume 0.6, voice on, effects full (no reduced-motion), crt off', () => {
     expect(getSettings()).toEqual({
-      sound: true, volume: 0.6, voice: true, effects: 'full', crt: false, startPace: 'normal',
+      sound: true, volume: 0.6, voice: true, effects: 'full', crt: false, startPace: 'normal', theme: 'night',
     });
   });
 
@@ -21,7 +21,7 @@ describe('settings store', () => {
     localStorage.setItem('kotoba-settings-v1', JSON.stringify({ sound: false, volume: 0.3, effects: 'off', crt: true }));
     resetSettingsCache();
     expect(getSettings()).toEqual({
-      sound: false, volume: 0.3, voice: true, effects: 'off', crt: true, startPace: 'normal',
+      sound: false, volume: 0.3, voice: true, effects: 'off', crt: true, startPace: 'normal', theme: 'night',
     });
   });
 
@@ -37,7 +37,7 @@ describe('settings store', () => {
     }));
     resetSettingsCache();
     expect(getSettings()).toEqual({
-      sound: false, volume: 0.3, voice: false, effects: 'off', crt: true, startPace: 'normal',
+      sound: false, volume: 0.3, voice: false, effects: 'off', crt: true, startPace: 'normal', theme: 'night',
     });
   });
 
@@ -55,6 +55,51 @@ describe('settings store', () => {
     expect(spy).toHaveBeenCalledWith('[settings] rejected invalid update', { startPace: 'ludicrous' });
     spy.mockRestore();
     localStorage.setItem('kotoba-settings-v1', JSON.stringify({ ...defaultSettings(), startPace: 'ludicrous' }));
+    resetSettingsCache();
+    expect(getSettings()).toEqual(defaultSettings());
+  });
+
+  it('the theme defaults to the one the game shipped with', () => {
+    expect(defaultSettings().theme).toBe('night');
+    expect(getSettings().theme).toBe('night');
+  });
+
+  it('settings stored before themes existed load whole, in the default theme', () => {
+    localStorage.setItem('kotoba-settings-v1', JSON.stringify({
+      sound: false, volume: 0.3, voice: false, effects: 'off', crt: true, startPace: 'faster',
+    }));
+    resetSettingsCache();
+    expect(getSettings()).toEqual({
+      sound: false, volume: 0.3, voice: false, effects: 'off', crt: true, startPace: 'faster', theme: 'night',
+    });
+  });
+
+  it('the theme persists, each of them', () => {
+    for (const theme of ['paper', 'sumi', 'night'] as const) {
+      updateSettings({ theme });
+      expect(JSON.parse(localStorage.getItem('kotoba-settings-v1')!)).toMatchObject({ theme });
+      resetSettingsCache();
+      expect(getSettings().theme).toBe(theme);
+    }
+  });
+
+  it('a theme change notifies subscribers, which is how a running stage and the root element hear of it', () => {
+    const seen = vi.fn(() => getSettings().theme);
+    const unsubscribe = subscribeSettings(seen);
+    updateSettings({ theme: 'paper' });
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(seen).toHaveReturnedWith('paper');
+    unsubscribe();
+  });
+
+  it('an unknown theme is rejected, in an update and in storage', () => {
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    updateSettings({ theme: 'paper' });
+    // @ts-expect-error not a theme
+    expect(updateSettings({ theme: 'sepia' }).theme).toBe('paper');
+    expect(spy).toHaveBeenCalledWith('[settings] rejected invalid update', { theme: 'sepia' });
+    spy.mockRestore();
+    localStorage.setItem('kotoba-settings-v1', JSON.stringify({ ...defaultSettings(), theme: 'sepia' }));
     resetSettingsCache();
     expect(getSettings()).toEqual(defaultSettings());
   });

@@ -1,5 +1,6 @@
 import { STATS } from './statsConfig';
 import type { attempts } from './db/schema';
+import type { GameMode } from '../src/shared/api';
 
 /**
  * What is known about a card, computed from its attempt history: the
@@ -11,26 +12,63 @@ import type { attempts } from './db/schema';
 
 type AttemptRow = typeof attempts.$inferSelect;
 
-export interface CardAttemptGroup {
+/** Every attempt on a card in `all`, and each mode's own in its bucket.
+ *  `all` is what the planner and the card-level numbers read (review weight,
+ *  strength, the tier gate, the light), so a listening attempt counts there
+ *  like any other: it is practice on the card. What it does not do is make a
+ *  word "learned" for the level estimate and the pace (statsHelpers
+ *  computeCardStats): typing what was just said shows the ear, not that the
+ *  word is known. */
+export interface CardAttemptGroup extends Record<GameMode, AttemptRow[]> {
   all: AttemptRow[];
-  reading: AttemptRow[];
-  recall: AttemptRow[];
+}
+
+const GAME_MODES: Record<GameMode, true> = { reading: true, recall: true, listening: true, kanji: true };
+function isGameMode(mode: string): mode is GameMode {
+  return Object.hasOwn(GAME_MODES, mode);
+}
+
+/**
+ * Is this attempt evidence of how well its card is known? Kanji-mode attempts
+ * are not, and every computation of card knowledge leaves them out (they are
+ * dropped in groupByCard below, which the planner and the stats both read).
+ *
+ * A kanji-mode kill is recorded against the word the player CHOSE to type for
+ * a kanji: they pick the words they know best, so its accuracy says nothing
+ * about the words they avoid, and counting it would let a few favourite
+ * words pass the learned gate and the tier gate. A kanji-mode miss is
+ * recorded against the word the kanji was drawn from, which was never on
+ * screen: the player failed to think of ANY word with that kanji, and
+ * blaming that one would mark a known word weak. Neither is a reading or a
+ * recall of the card.
+ *
+ * They remain attempts for everything that counts play instead of knowledge:
+ * the day's trend and streak, the title's "played today", and the patterns
+ * by minute and hour.
+ */
+export function isKnowledgeEvidence(a: Pick<AttemptRow, 'mode'>): boolean {
+  return a.mode !== 'kanji';
 }
 
 /** Single pass over attempts (already ordered ascending by createdAt) into per-card buckets, each
  *  itself still ascending — one bucket for each direction plus a combined "all" bucket for the
- *  card-level (leech/lastSeenAt) computations that pool both directions. */
+ *  card-level (leech/lastSeenAt) computations that pool both directions. Attempts that are not
+ *  evidence of knowing the card (isKnowledgeEvidence) are in no bucket, so a card with only those
+ *  has no group at all. */
 export function groupByCard(attemptsAsc: readonly AttemptRow[]): Map<string, CardAttemptGroup> {
   const map = new Map<string, CardAttemptGroup>();
   for (const a of attemptsAsc) {
+    if (!isKnowledgeEvidence(a)) continue;
     let group = map.get(a.cardId);
     if (!group) {
-      group = { all: [], reading: [], recall: [] };
+      // `kanji` is always empty: its attempts are dropped just above.
+      group = { all: [], reading: [], recall: [], listening: [], kanji: [] };
       map.set(a.cardId, group);
     }
     group.all.push(a);
-    if (a.mode === 'reading') group.reading.push(a);
-    else if (a.mode === 'recall') group.recall.push(a);
+    // `mode` is a plain text column: a value this build does not know has no
+    // bucket of its own and counts in `all` only.
+    if (isGameMode(a.mode)) group[a.mode].push(a);
   }
   return map;
 }

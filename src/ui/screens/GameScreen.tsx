@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { playScale } from '../../design/scale';
+import type { DailyResult } from '../../daily';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import type { RevengePoolEntry } from '../../revengePool';
 import type { SlowestClear } from '../../slowestClears';
@@ -31,6 +32,8 @@ interface GameScreenProps {
   bestBefore?: number | null;
   /** Forwarded straight to ResultsScreen: this run's slowest clear per card. */
   slowestClears?: readonly SlowestClear[];
+  /** Forwarded straight to ResultsScreen: set when the run is a daily challenge. */
+  daily?: DailyResult | null;
   onIntroduced: (cardId: string) => void;
   onIntroComplete: () => void;
   /** Leave the pause (Escape does the same). */
@@ -43,7 +46,7 @@ interface GameScreenProps {
 }
 
 export function GameScreen({
-  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, perfectWave, heartBackWave = null, lastGain = null, bestBefore = null, slowestClears, onIntroduced, onIntroComplete,
+  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, perfectWave, heartBackWave = null, lastGain = null, bestBefore = null, slowestClears, daily = null, onIntroduced, onIntroComplete,
   onUnpause, onEndRun, onRevenge, onPlayAgain, onTitle,
 }: GameScreenProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -97,6 +100,11 @@ export function GameScreen({
       {snapshot.status === 'playing' && planNotice !== null && (
         <p className="plan-notice" data-testid="plan-notice">{planNotice}</p>
       )}
+      {/* The one key the mode adds. It is how to play, so it is on screen for
+          the whole run and not only in a first-run tip. */}
+      {snapshot.status === 'playing' && snapshot.mode === 'listening' && (
+        <p className="plan-notice listen-hint" data-testid="listen-hint">Space · hear the lowest word again</p>
+      )}
       {snapshot.status === 'waveIntro' && introPhase === 'ceremony' && (
         <AcquisitionCeremony
           cards={introCards}
@@ -125,6 +133,7 @@ export function GameScreen({
           tierAdvance={tierAdvance}
           bestBefore={bestBefore}
           slowestClears={slowestClears}
+          daily={daily}
           onRevenge={onRevenge}
           onPlayAgain={onPlayAgain}
           onTitle={onTitle}

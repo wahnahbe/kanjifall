@@ -80,6 +80,41 @@ describe('voiceUrl', () => {
   it('a custom card has no clip', () => {
     expect(voiceUrl(card('custom-1', 'custom'))).toBeNull();
   });
+  it('a custom card that borrows a JLPT clip is said from the shipped clips', () => {
+    expect(voiceUrl({ ...card('custom-0123456789ab', 'custom'), voice: 'jm-1467640' })).toBe('/voice/jm-1467640.opus');
+  });
+  it('a custom card with a clip the player rendered is said from the API', () => {
+    expect(voiceUrl({ ...card('custom-0123456789ab', 'custom'), voice: 'custom-0123456789ab' })).toBe('/api/voice/custom-0123456789ab.opus');
+  });
+  it('a kana card is said by the clip of its sound, shared by both scripts and same-sound kana', () => {
+    const kana = (id: string): Card => ({ id, kanji: null, kana: ['か'], gloss: 'ka', pos: 'kana', jlpt: null, source: 'kana' });
+    expect(voiceUrl(kana('kana-h-ka'))).toBe('/voice/kana-ka.opus');
+    expect(voiceUrl(kana('kana-k-ka'))).toBe('/voice/kana-ka.opus');
+    expect(voiceUrl(kana('kana-h-di'))).toBe('/voice/kana-ji.opus');
+    expect(voiceUrl(kana('kana-k-thi'))).toBe('/voice/kana-ti.opus');
+    expect(voiceUrl(kana('kana-h-nonesuch'))).toBeNull();
+  });
+  it('a JLPT card is said by its own clip whatever else it carries', () => {
+    expect(voiceUrl({ ...card('jm-1467640'), voice: 'custom-0123456789ab' })).toBe('/voice/jm-1467640.opus');
+  });
+});
+
+describe('a list card with a voice', () => {
+  it('is fetched from where its clip is, and said', async () => {
+    const built = fakeAudio();
+    const fetched = fakeFetch({ '/api/voice/custom-0123456789ab.opus': 9 });
+    speech.speak({ ...card('custom-0123456789ab', 'custom'), voice: 'custom-0123456789ab' });
+    await settle();
+    expect(fetched).toHaveBeenCalledWith('/api/voice/custom-0123456789ab.opus');
+    expect(built.sources).toHaveLength(1);
+  });
+  it('whose clip has gone is silent, and nothing throws', async () => {
+    const built = fakeAudio();
+    fakeFetch({});
+    speech.speak({ ...card('custom-0123456789ab', 'custom'), voice: 'custom-0123456789ab' });
+    await settle();
+    expect(built.sources).toHaveLength(0);
+  });
 });
 
 describe('speech.speak', () => {

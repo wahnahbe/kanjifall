@@ -20,7 +20,7 @@ type Timed = [event: GameEvent, atMs: number];
 
 /** A kill as the engine emits it: `msToKill` counts from the spawn. */
 const killed = (c: Card, spawnedAt: number, killedAt: number): Timed => [
-  { type: 'wordKilled', word: word(c, spawnedAt), msToKill: killedAt - spawnedAt, points: 100, speedBonus: 0, combo: 1, relit: false },
+  { type: 'wordKilled', word: word(c, spawnedAt), msToKill: killedAt - spawnedAt, msOnWord: killedAt - spawnedAt, points: 100, speedBonus: 0, combo: 1, relit: false },
   killedAt,
 ];
 const missed = (c: Card, atMs: number): Timed =>

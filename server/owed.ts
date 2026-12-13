@@ -1,4 +1,4 @@
-import type { OwedWord } from '../src/shared/api';
+import type { GameMode, OwedWord } from '../src/shared/api';
 import type { DbHandle } from './db/connect';
 import { STATS } from './statsConfig';
 
@@ -20,7 +20,7 @@ const DAY_MS = 86_400_000;
  * And only the `owedLimit` newest are returned, so a revenge round stays a
  * short game.
  */
-export function computeOwed(handle: DbHandle, mode: 'reading' | 'recall', nowMs: number): OwedWord[] {
+export function computeOwed(handle: DbHandle, mode: GameMode, nowMs: number): OwedWord[] {
   const rows = handle.sqlite
     .prepare(
       `SELECT a.card_id AS cardId, COUNT(*) AS drops, MAX(a.lapse) AS forgot, MAX(a.created_at) AS lastDroppedAt

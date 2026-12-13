@@ -4,6 +4,7 @@ import type { Card, EngineSnapshot } from '../../engine/types';
 import { useSettings } from '../useSettings';
 import { warmInkCanvas } from '../inkCanvas';
 import { BufferReject } from './BufferReject';
+import { HeartBackTick } from './HeartBackTick';
 import { PerfectEnso } from './PerfectEnso';
 import { PERFECT_FIRST_WAVE } from '../perfectWave';
 import { pipStates } from './pips';
@@ -69,6 +70,13 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
     ['hud-flank', `hud-flank-${side}`, lastWon ? 'hud-flank-fresh' : '', lastWon && visualParams(effects).bleed === 1 ? 'hud-flank-bleed' : '']
       .filter(Boolean)
       .join(' ');
+  // In listening mode the word itself was never on screen, and in kanji mode
+  // what fell was one kanji, so the flank shows how the word is written as
+  // well as how it is read. The other modes have shown one of the two already.
+  const showsWritten = snapshot.mode === 'listening' || snapshot.mode === 'kanji';
+  const wonReading = lastWon === null
+    ? ''
+    : showsWritten && lastWon.kanji !== null ? `${lastWon.kanji} ${lastWon.kana[0]}` : lastWon.kana[0];
   return (
     <div className={glowFull ? 'hud hud-glow' : 'hud'}>
       <div className="hud-stripe" />
@@ -115,11 +123,13 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
                 className={`hud-pip hud-pip-${state}${perfect && heartBack && i === snapshot.lives - 1 ? ' hud-pip-back' : ''}`}
               />
             ))}
+            {/* Ink for the pip that came back: decoration, under the pip. */}
+            {perfect && heartBack && <HeartBackTick key={perfectWave} pip={snapshot.lives - 1} />}
           </div>
         </div>
       </div>
       <div className="hud-band">
-        <span key={`r${snapshot.kills}`} className={flankClass('reading')} data-testid="flank-reading" lang="ja">{lastWon?.kana[0] ?? ''}</span>
+        <span key={`r${snapshot.kills}`} className={flankClass('reading')} data-testid="flank-reading" lang="ja">{wonReading}</span>
         <div className="hud-buffer" data-testid="kana-buffer">
           <span className="hud-buffer-tick">IN</span>
           <span className="hud-buffer-kana">{snapshot.bufferKana || ' '}</span>

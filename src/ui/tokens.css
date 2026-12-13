@@ -1,7 +1,12 @@
 /* Design tokens — the source of truth for the visual identity
-   (visual-identity spec §3). Colours are mirrored in src/design/palette.ts
+   (visual-identity spec §3). Colours are mirrored in src/design/themes.ts
    for Pixi; src/design/__tests__/tokenParity.test.ts enforces the match.
-   Do not introduce a colour literal anywhere else. */
+   Do not introduce a colour literal anywhere else.
+
+   The bare :root block is the default theme, Night. Each other theme is a
+   :root[data-theme='…'] block at the end of this file that redeclares the
+   same colour-carrying properties and nothing else; the parity test holds
+   every block to its object in themes.ts. */
 :root {
   /* --- 01 ink ------------------------------------------------------- */
   --color-ink: #f6f1e6;
@@ -45,6 +50,12 @@
      text or chrome. */
   --color-ground-wash: rgba(110, 130, 180, 0.12);
   --color-ground-wash-deep: rgba(90, 100, 140, 0.11);
+  /* The atmosphere's sumi noise (second-pass spec §3.1, layer 3). Its tint
+     is baked in, as the spec asks (no blend mode): the three numbers that
+     end the first three rows of the feColorMatrix are the tint's red, green
+     and blue, 0 to 1 (themes.ts `sumiTint`). They were in index.css, where
+     no theme could reach them. */
+  --texture-sumi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.012' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0.75  0 0 0 0 0.9  0 0 0 0 1  0 0 0 1.5 -0.55'/%3E%3CfeGaussianBlur stdDeviation='5'/%3E%3C/filter%3E%3Crect width='600' height='400' filter='url(%23s)'/%3E%3C/svg%3E");
   /* Fix wave: .screen-center and .stats-screen each had their own inline
      linear-gradient — a three-stop and a two-stop version respectively —
      which drifted from each other despite spec §8 saying calm screens share
@@ -103,4 +114,75 @@
      easing — it is a stepped keyframe over --duration-snap multiples. */
   --ease-ink: cubic-bezier(0.15, 0.85, 0.35, 1);
   --ease-drain: cubic-bezier(0.6, 0, 0.9, 0.6);
+
+  /* --- how light behaves on this ground ------------------------------ */
+  /* The steps of a flicker (second-pass spec §4.1, §7.7), as whole filter
+     values. On a dark ground light is added, so a flicker is a step in
+     brightness. On paper the same steps are a step in opacity: brightness(2)
+     over a light ground is a flash of the whole screen, not of its light. */
+  --flicker-off: brightness(0.1);   /* the sign before it comes on */
+  --flicker-over: brightness(2);    /* the overshoot as it catches */
+  --flicker-dip: brightness(0.4);   /* the sign's dip after the overshoot */
+  --flicker-under: brightness(0.5); /* a screen's dip as it settles */
+  /* 1 = micro-labels that sit back at part opacity do so; 0 = they are
+     solid, where part opacity would take them under 4.5:1. */
+  --label-fade: 1;
+}
+
+/* --- Paper: sumi ink on warm washi ---------------------------------- */
+:root[data-theme='paper'] {
+  color-scheme: light;
+  --color-ink: #1b1714;
+  --color-ink-dim: #4a433b;
+  --color-ink-faint: #625a50;
+  --color-system: #14568a;
+  --color-danger: #b8221a;
+  --color-accent: #755800;
+  --color-ground: #efe7d5;
+  --color-ground-lift: #f3ecdc;
+  --color-ground-deep: #e4d9c2;
+  --color-surface: rgba(20, 86, 138, 0.06);
+  --color-line: rgba(20, 86, 138, 0.5);
+  --color-line-soft: rgba(20, 86, 138, 0.22);
+  --color-danger-soft: rgba(184, 34, 26, 0.2);
+  --color-grid-line: rgba(20, 86, 138, 0.06);
+  --color-underglow: rgba(20, 86, 138, 0.10);
+  --color-fibre: rgba(74, 58, 36, 0.02);
+  --color-ground-wash: rgba(120, 98, 62, 0.10);
+  --color-ground-wash-deep: rgba(96, 80, 56, 0.09);
+  --texture-sumi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.012' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0.33  0 0 0 0 0.27  0 0 0 0 0.2  0 0 0 1.5 -0.55'/%3E%3CfeGaussianBlur stdDeviation='5'/%3E%3C/filter%3E%3Crect width='600' height='400' filter='url(%23s)'/%3E%3C/svg%3E");
+  --flicker-off: opacity(0.1);
+  --flicker-over: opacity(1);
+  --flicker-dip: opacity(0.4);
+  --flicker-under: opacity(0.75);
+  --label-fade: 0;
+}
+
+/* --- Sumi: warm charcoal, jade light -------------------------------- */
+:root[data-theme='sumi'] {
+  color-scheme: dark;
+  --color-ink: #f7f0e1;
+  --color-ink-dim: #b9ae9d;
+  --color-ink-faint: #8a8071;
+  --color-system: #3fe8b8;
+  --color-danger: #ff4530;
+  --color-accent: #ffc21a;
+  --color-ground: #0e0b09;
+  --color-ground-lift: #14100c;
+  --color-ground-deep: #080605;
+  --color-surface: rgba(63, 232, 184, 0.06);
+  --color-line: rgba(63, 232, 184, 0.32);
+  --color-line-soft: rgba(63, 232, 184, 0.16);
+  --color-danger-soft: rgba(255, 69, 48, 0.16);
+  --color-grid-line: rgba(63, 232, 184, 0.05);
+  --color-underglow: rgba(63, 232, 184, 0.10);
+  --color-fibre: rgba(238, 222, 200, 0.015);
+  --color-ground-wash: rgba(180, 140, 100, 0.10);
+  --color-ground-wash-deep: rgba(140, 110, 84, 0.09);
+  --texture-sumi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.012' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 0.89  0 0 0 0 0.75  0 0 0 1.5 -0.55'/%3E%3CfeGaussianBlur stdDeviation='5'/%3E%3C/filter%3E%3Crect width='600' height='400' filter='url(%23s)'/%3E%3C/svg%3E");
+  --flicker-off: brightness(0.1);
+  --flicker-over: brightness(2);
+  --flicker-dip: brightness(0.4);
+  --flicker-under: brightness(0.5);
+  --label-fade: 1;
 }

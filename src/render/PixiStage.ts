@@ -1,17 +1,17 @@
 import { Application, Container, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
 import type { Filter, Texture } from 'pixi.js';
 import { GlowFilter } from 'pixi-filters';
-import { getSettings, subscribeSettings } from '../data/settings';
+import { getSettings, subscribeSettings, type Settings } from '../data/settings';
 import { MOTION } from '../design/motion';
-import { cssHex, PALETTE } from '../design/palette';
+import { cssHex, lightBlend, PALETTE } from '../design/palette';
 import { playScale, type PlayScale } from '../design/scale';
 import { FONT_STACK, UI_FONT_STACK } from '../design/typography';
 import { visualParams } from '../design/visualParams';
-import type { AirborneWord, GameMode } from '../engine/types';
+import type { AirborneWord, Card, GameMode } from '../engine/types';
 import { approachProgress, deadlineFlickerAlpha, DEADLINE_FLICKER_LIFE_MS, impactFrame, swellScaleX } from './approach';
 import { loadBrushTexture } from './brushStroke';
 import { buildFilters, filterKinds } from './filters';
-import { tryFlareTexture } from './flareTexture';
+import { flareTint, tryFlareTexture } from './flareTexture';
 import {
   CROSS_CUT_ALPHA_RATIO, FLOOR_INK_ALPHA, FLOOR_INK_WIDTH_RATIO, INK_FRINGE_ALPHA_RATIO,
   INK_FRINGE_LEAD_FRAMES, INK_FRINGE_OFFSET_RATIO, INK_LIFE_MS, INK_SHEETS, inkCalmFrame, inkFrameIndex, inkSheet,
@@ -23,6 +23,7 @@ import {
 import { tryInkFrames, warmInkFrames } from './inkTextures';
 import { flareFrame } from './killFx';
 import { LAPSE_TAG_RATIO, LIGHT_FLICKER_LIFE_MS, lightFlickerFrame, missInk, RELIT_LABEL, revealLayout, type RevealLayout } from './light';
+import { fieldText } from './fieldText';
 import { buildLightGlyph, type LightGlyph } from './lightGlyph';
 import { Particles } from './Particles';
 import { WordSprite } from './WordSprite';
@@ -34,10 +35,10 @@ interface Fx {
   update: (view: Container, t: number) => void; // t in [0,1]
 }
 
-/** The ink clips the stage plays; the buffer's strike and the tier seal are
- *  the DOM's. The enso is both: the ceremony's and the perfect wave's are
+/** The ink clips the stage plays; the buffer's strike, the tier seal, the
+ *  heart-back tick and the new-best underline are the DOM's. The enso is both: the ceremony's and the perfect wave's are
  *  DOM canvases, the cleared run's is drawn here. */
-type StageInkClip = Exclude<InkClip, 'strike' | 'seal'>;
+type StageInkClip = Exclude<InkClip, 'strike' | 'seal' | 'tick' | 'underline'>;
 
 /** The box a word covers on the canvas, in canvas px. */
 export interface WordBox {
@@ -89,6 +90,15 @@ const LAPSE_TAG_TRACKING_RATIO = 0.3;
 // bounding box (line-height included).
 const LAPSE_STACK_GAP_PX = 2;
 const MISS_REVEAL_LIFE_MS = 1600;
+// Kanji mode. The falling kanji is this many times the word size, and its
+// meaning sits under it at this fraction of the kanji's own size (about a
+// quarter of a word: a caption). The typed word shown at a kill stays as long
+// as a miss's reveal does, half of it at full strength, and this far inside
+// the stage's edge.
+const KANJI_GLYPH_SCALE = 1.5;
+const KANJI_CAPTION_RATIO = 0.26;
+const KANJI_ANSWER_LIFE_MS = MISS_REVEAL_LIFE_MS;
+const KANJI_ANSWER_EDGE_PX = 8;
 // Half the height a word's box is given by wordBoxes(), as a multiple of its
 // font size: a little over half, for the ascenders and the halo's core.
 const WORD_BOX_HALF_HEIGHT_RATIO = 0.6;
@@ -170,6 +180,10 @@ export class PixiStage {
   // glowAlpha only ever takes the values 0/0.5/1 — never null — so this
   // always differs on the first real call.
   private appliedGlowAlpha: number | null = null;
+  // The theme everything on the stage was last coloured in. Compared on each
+  // settings notification, like the two guards above: most are not a theme
+  // change.
+  private appliedTheme = getSettings().theme;
   private floor: Sprite | null = null;
   private deadline: Graphics | null = null;
 
@@ -193,6 +207,7 @@ export class PixiStage {
       this.applyFilters();
       this.applyBackdrop();
       this.applyFloorGlow();
+      this.applyTheme();
     });
     app.renderer.on('resize', this.handleResize);
 
@@ -225,15 +240,19 @@ export class PixiStage {
     return new PixiStage(app, host);
   }
 
-  /** Mirror engine word list into sprites; reposition everything. */
-  sync(words: readonly AirborneWord[], lockedIds: readonly number[], mode: GameMode): void {
+  /** Mirror engine word list into sprites; reposition everything.
+   *  `speakingId` is listening mode's: the word being said, which is marked. */
+  sync(words: readonly AirborneWord[], lockedIds: readonly number[], mode: GameMode, speakingId: number | null = null): void {
     this.mode = mode;
     const alive = new Set<number>();
     for (const word of words) {
       alive.add(word.instanceId);
       let sprite = this.sprites.get(word.instanceId);
       if (!sprite) {
-        sprite = new WordSprite(word, mode, this.scale.wordPx);
+        // A lone kanji is drawn large: it is the whole question, and one
+        // glyph at word size looks lost in a lane built for a word.
+        const wordPx = mode === 'kanji' ? Math.round(this.scale.wordPx * KANJI_GLYPH_SCALE) : this.scale.wordPx;
+        sprite = new WordSprite(word, mode, wordPx);
         // bleed 0 (effects off) means the word appears (spec §6 "Appear"),
         // not fades: it never begins a spawn and so stays at full alpha.
         if (this.params.bleed === 1) {
@@ -248,7 +267,14 @@ export class PixiStage {
         this.app.stage.addChild(sprite.view);
       }
       sprite.setLocked(lockedIds.includes(word.instanceId));
+      sprite.setSpeaking(word.instanceId === speakingId);
       if (word.hintShown && word.card.kanji !== null) sprite.showHint(word.card.kanji);
+      // Kanji mode: the kanji's short meaning, from the moment it appears. It
+      // names the kanji without naming a word or giving a reading away, and
+      // tells look-alikes apart. State, so it shows at every effects level.
+      if (word.kanji !== undefined && word.kanji.meaning !== null) {
+        sprite.showHint(word.kanji.meaning, KANJI_CAPTION_RATIO);
+      }
       sprite.setPosition(word.x * this.app.screen.width, word.y * this.app.screen.height);
       const progress = approachProgress(word.y);
       sprite.setApproach(progress);
@@ -338,9 +364,12 @@ export class PixiStage {
    *  accent, unless this kill is a ×5 step and `×N!` already has the flash.
    *  Both are decoration: the copy needs a halo to light, the flash needs
    *  killFlash. */
-  playKill(word: AirborneWord, combo: number): void {
+  playKill(word: AirborneWord, combo: number, answer?: Card): void {
     const px = word.x * this.app.screen.width;
     const py = Math.min(word.y, 0.95) * this.app.screen.height;
+    // Kanji mode: the word that was typed, where its kanji was. State, so it
+    // is first and outside every effects gate below, like a miss's reveal.
+    if (answer !== undefined) this.spawnAnswer(word, answer);
     // The kill event fires from inside handleKey()/tick(), before the next
     // sync() has swept the dead word's sprite away, so its measured size is
     // normally still here. If it ever is not, fall back to the nominal size
@@ -358,6 +387,7 @@ export class PixiStage {
     if (flareTex !== null) {
       const flare = new Sprite(flareTex);
       flare.anchor.set(0.5);
+      flare.tint = flareTint();
       flare.position.set(px, py);
       flare.zIndex = FLOOR_Z_INDEX + 0.5; // behind words, in front of the floor
       const base = (wordPx * 3.2) / flare.texture.width;
@@ -692,12 +722,40 @@ export class PixiStage {
     });
   }
 
-  /** The text a word shows on the field: its gloss in recall mode, else its
-   *  kanji (kana for a kana-only card). The same rule WordSprite's constructor
-   *  applies, kept here so a lapse or relit glyph copy can be rebuilt from the
-   *  event's word after the sprite is gone. */
+  /** Kanji mode's kill reveal: the word the player typed (kanji, reading and
+   *  gloss, the lesson line of a miss) so they see what they connected to the
+   *  kanji. It sits just under where the kanji was, clear of a `×N!` flash at
+   *  the kill point, and is kept inside the stage: a lane near the edge would
+   *  cut a long line off. */
+  private spawnAnswer(word: AirborneWord, answer: Card): void {
+    const line = revealLayout(answer, 'plain', this.scale.wordPx).main;
+    const text = new Text({
+      text: line.text,
+      style: new TextStyle({ fontFamily: FONT_STACK, fontSize: line.fontSize, fill: PALETTE.ink }),
+      resolution: 2,
+    });
+    text.anchor.set(0.5);
+    const { width, height } = this.app.screen;
+    const half = text.width / 2 + KANJI_ANSWER_EDGE_PX;
+    const x = Math.min(Math.max(word.x * width, half), Math.max(half, width - half));
+    const y = Math.min(word.y * height + this.scale.wordPx * KANJI_GLYPH_SCALE * 0.75, 0.95 * height);
+    text.position.set(x, y);
+    this.app.stage.addChild(text);
+    this.fx.push({
+      view: text,
+      ageMs: 0,
+      lifeMs: KANJI_ANSWER_LIFE_MS,
+      update: (v, t) => {
+        v.alpha = t < 0.5 ? 1 : 1 - (t - 0.5) / 0.5;
+      },
+    });
+  }
+
+  /** The text a word shows on the field (fieldText, the rule WordSprite's
+   *  constructor applies; in kanji mode, the one kanji), so a lapse or relit
+   *  glyph copy can be rebuilt from the event's word after the sprite is gone. */
   private displayFor(word: AirborneWord): string {
-    return this.mode === 'recall' ? word.card.gloss : word.card.kanji ?? word.card.kana[0];
+    return word.kanji?.char ?? fieldText(word.card, this.mode);
   }
 
   /** A detached glyph copy of `word` at its place on the field (lapse spec
@@ -760,7 +818,7 @@ export class PixiStage {
       place(fringe);
       fringe.x += dx;
       fringe.tint = PALETTE.system;
-      fringe.blendMode = 'add';
+      fringe.blendMode = lightBlend();
     }, INK_FRINGE_LEAD_FRAMES, lifeMs);
     this.pushInk(clip, alpha, place, 0, lifeMs);
   }
@@ -915,6 +973,60 @@ export class PixiStage {
     this.host.style.setProperty('--grain-alpha', String(visualParams(getSettings().effects).grainAlpha));
   }
 
+  /** Recolours a stage that is already running when the theme changes.
+   *  Nothing on it follows the palette by itself: a word's fill and halo are
+   *  baked into its glyph texture, the floor's colour into its stroke, a
+   *  filter's into its uniforms. So everything coloured is dropped or redrawn
+   *  here, in the new palette:
+   *
+   *  - the words: destroyed, and the next sync() builds them again from the
+   *    engine's list, which is the state. They bleed in a second time.
+   *  - the swells and whatever effects are in flight: destroyed. Decoration,
+   *    except a miss reveal, which is cut short by at most its 1.6 s.
+   *  - the floor stroke: a new texture, swapped in when it has decoded. The
+   *    deadline and the floor's glow are redrawn at once.
+   *
+   *  The stage's own filters follow through applyFilters(), which has
+   *  already run: bloom is on or off by the theme's scheme. */
+  private applyTheme(): void {
+    const theme = getSettings().theme;
+    if (theme === this.appliedTheme) return;
+    this.appliedTheme = theme;
+    for (const sprite of this.sprites.values()) sprite.destroy();
+    this.sprites.clear();
+    for (const swell of this.swells.values()) swell.destroy();
+    this.swells.clear();
+    for (const fx of this.fx) fx.view.destroy({ children: true, context: true });
+    this.fx = [];
+    this.layoutFloor();
+    this.appliedGlowAlpha = null;
+    this.applyFloorGlow();
+    void this.recolourFloor(theme);
+  }
+
+  /** The floor stroke again, in the theme that has just been applied. The
+   *  sprite stays where it is and keeps its glow; only its texture changes.
+   *  If the theme changes again, or the stage goes, while this decodes, the
+   *  texture is thrown away: the later call owns the floor. */
+  private async recolourFloor(theme: Settings['theme']): Promise<void> {
+    if (this.floor === null) return; // still mounting: mountFloor() reads the palette when it gets there
+    let texture: Texture;
+    try {
+      texture = await loadBrushTexture(cssHex(PALETTE.system), FLOOR_TEXTURE_SEED, { height: this.floor.texture.height });
+    } catch (error) {
+      console.warn('[PixiStage] floor stroke texture failed to load — keeping the old one', error);
+      return;
+    }
+    if (this.destroyed || this.floor === null || theme !== this.appliedTheme) {
+      texture.destroy(true);
+      return;
+    }
+    const outgoing = this.floor.texture;
+    this.floor.texture = texture;
+    outgoing.destroy(true);
+    this.layoutFloor();
+  }
+
   /** Loads the dry-brush stroke and the 1px deadline beneath it, and mounts
    *  both onto the stage. Fired once from the constructor without an await
    *  (the texture decode is async; nothing downstream depends on it being
@@ -928,6 +1040,7 @@ export class PixiStage {
    *  unhandled rejection, not a caught, logged failure. */
   private async mountFloor(): Promise<void> {
     let texture: Texture;
+    const theme = this.appliedTheme;
     try {
       texture = await loadBrushTexture(cssHex(PALETTE.system), FLOOR_TEXTURE_SEED, { height: this.scale.floorPx });
     } catch (error) {
@@ -953,6 +1066,8 @@ export class PixiStage {
 
     this.layoutFloor();
     this.applyFloorGlow();
+    // The theme changed while the stroke was decoding: it is in the old colour.
+    if (theme !== this.appliedTheme) void this.recolourFloor(this.appliedTheme);
   }
 
   /** Stretches the stroke across the stage width at the kill line and

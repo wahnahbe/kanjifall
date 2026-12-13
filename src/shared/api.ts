@@ -8,7 +8,8 @@ import { cardSchema } from '../data/schema';
  */
 export const DATABASE_ID_HEADER = 'X-Kotoba-Db';
 
-export const gameModeSchema = z.union([z.literal('reading'), z.literal('recall')]);
+export const gameModeSchema = z.union([z.literal('reading'), z.literal('recall'), z.literal('listening'), z.literal('kanji')]);
+export type GameMode = z.infer<typeof gameModeSchema>;
 
 /** A starting pace as its wave offset: 0 is the normal pace. */
 export const paceWaveOffsetSchema = z.number().int().nonnegative();
@@ -32,6 +33,10 @@ export const attemptSchema = z.object({
   outcome: z.union([z.literal('kill'), z.literal('miss')]),
   msToFirstKey: z.number().int().nonnegative().nullable(),
   msToKill: z.number().int().nonnegative().nullable(),
+  /** Time on the word (engine/timeOnWord.ts); null for a miss. Optional as
+   *  well as nullable: the outbox may replay attempts queued by a build that
+   *  did not record it (kana phase 0 design §5.3). */
+  msOnWord: z.number().int().nonnegative().nullable().optional(),
   backspaceCount: z.number().int().nonnegative(),
   hintShown: z.boolean(),
   wasTargeted: z.boolean(),
@@ -104,7 +109,11 @@ export const levelStatSchema = z.object({
 });
 
 export const statsOverviewSchema = z.object({
-  learned: z.object({ reading: z.number().int(), recall: z.number().int() }),
+  learned: z.object({
+    reading: z.number().int(),
+    recall: z.number().int(),
+    listening: z.number().int(),
+  }),
   levels: z.array(levelStatSchema),
   estimatedLevel: z.union([z.literal(5), z.literal(4), z.literal(3), z.literal(2), z.null()]),
   pace: z.object({
@@ -251,6 +260,9 @@ export const previewResponseSchema = z.object({
     resolved: z.number().int().nonnegative(),
     customNew: z.number().int().nonnegative(),
     errors: z.number().int().nonnegative(),
+    /** Of the lines that would be saved, how many would have no voice.
+     *  Absent means not counted, which is not the same as none. */
+    silent: z.number().int().nonnegative().optional(),
   }),
 });
 
@@ -259,13 +271,22 @@ export const listSummarySchema = z.object({
   name: z.string(),
   cardCount: z.number().int().nonnegative(),
   updatedAt: z.number().int().positive(),
+  /** How many of its cards have no clip to say them. Absent means not
+   *  counted, which is not the same as none. */
+  silent: z.number().int().nonnegative().optional(),
 });
 
 /** Custom cards ship whole from the DB — same shape as a level-file card
  *  minus the tier the pipeline stamps (custom cards have none). */
 export const customCardSchema = cardSchema
   .omit({ tier: true })
-  .extend({ jlpt: z.null(), source: z.literal('custom') });
+  .extend({
+    jlpt: z.null(),
+    source: z.literal('custom'),
+    /** The id of the clip that says the card: a JLPT card's, or its own
+     *  when the player rendered one. Absent when it is silent. */
+    voice: z.string().regex(/^[A-Za-z0-9-]+$/).optional(),
+  });
 
 export const listCardsResponseSchema = z.object({
   list: z.object({

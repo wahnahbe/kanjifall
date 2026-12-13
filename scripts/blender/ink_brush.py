@@ -17,6 +17,8 @@ into stair-steps and scan bars.
   enso   a circle brushed around a new word                   (ceremony, perfect wave, run cleared)
   wash   a wide flat brush pulled down the whole field        (wave clear, run lost)
   seal   a square seal, stamped, which stays                  (tier cleared)
+  tick   a short flick lifted through a pip                   (a heart given back)
+  underline one stroke pulled under a line, which stays       (a new best)
 
 The kill has four slashes (`slash`, `slash-2` ... `slash-4`): the same kind
 of stroke from a different hand each time, so two kills in a row are never
@@ -407,6 +409,73 @@ def seal_clip():
     )
 
 
+def tick_clip():
+    """A heart given back by a perfect wave: one short flick through the pip
+    that has just come on again, pressed low on the left and lifted to a
+    point, the way the relit stroke is, because it is the same event at a
+    smaller size: something that had gone out is back. It is the smallest
+    stroke that is still a brush stroke, drawn in two cells, and it leaves
+    while the perfect wave's enso, across the header from it, is still being
+    drawn: the circle is the moment and this is its footnote. Never turned
+    or mirrored: it rises."""
+    p0, p1, p2 = np.array([-0.27, -0.3]), np.array([0.02, -0.24]), np.array([0.2, 0.36])
+
+    def path(u):  # a quadratic curve: setting off sideways, then up
+        centre = ((1 - u) ** 2)[:, None] * p0 + (2 * u * (1 - u))[:, None] * p1 + (u ** 2)[:, None] * p2
+        return (centre, *along_path(centre))
+
+    return dict(
+        units=(1.0, 1.0), bottom=-0.5, seed=67, frames=12, hold=2,
+        glitch=(0.0, 0.0, 0.3, 0.9, 0.5, 0.12, 0.1, 0.4, 0.7, 0.9, 1.0, 1.0),
+        erode=(0.0, 0.0, 0.0, 0.0, 0.0, 0.04, 0.1, 0.2, 0.36, 0.55, 0.75, 0.95),
+        snap=(0.0,) * 7 + (0.012, 0.02, 0.03, 0.04, 0.05),
+        # No flecks: at the size of a pip a fleck is a stray pixel.
+        # Less taper than the relit stroke: the pip covers its middle, so the
+        # lifted end has to have a body of its own to be seen above it.
+        strokes=[dict(path=path, half_width=0.06, taper=0.6, dry_from=0.35, dry_run=0.45,
+                      bristles=40, points=90, flecks=0,
+                      # A quarter of a slash's length: keep the grain of the ink the same size.
+                      grain=0.8 / 2.9,
+                      start=0, heads=(0.5, 1.0))],
+    )
+
+
+def underline_clip():
+    """A new best on the results screen: one stroke pulled under the line
+    that says so, left to right, pressed at the heel and running dry toward
+    its tail. Like the seal it is a mark left on a document, so it stays:
+    it is drawn, tears once, and settles whole. Unlike the seal it is
+    brushed, not carved: it tapers and frays. It climbs a degree or two, as
+    a line drawn by hand under a word does."""
+    angle = math.radians(1.6)
+    direction = np.array([math.cos(angle), math.sin(angle)])
+    normal = np.array([-direction[1], direction[0]])
+    length = 2.2
+
+    def path(u):
+        along = (u - 0.5) * length
+        side = 0.02 * (4 * u * (1 - u) - 0.6)
+        centre = along[:, None] * direction[None, :] + side[:, None] * normal[None, :]
+        centre[:, 0] -= 0.1  # the frayed tip overshoots; keep it inside the cell
+        return centre, np.broadcast_to(direction, centre.shape), np.broadcast_to(normal, centre.shape)
+
+    def scatter(rng, spread):
+        x = rng.uniform(-1.15, 1.1)
+        return x, x * math.tan(angle) + rng.normal(0, spread * 0.4)
+
+    frames = 12
+    return dict(
+        units=(3.0, 0.5), bottom=-0.25, seed=79, frames=frames, hold=2, stays=True,
+        glitch=(0.0, 0.0, 0.0, 0.4, 0.9, 0.6, 0.2, 0.1, 0.35, 0.15, 0.05, 0.0),
+        erode=(0.0,) * frames,
+        snap=(0.0, 0.0, 0.0, 0.012, 0.02, 0.016, 0.012, 0.0, 0.012, 0.0, 0.0, 0.0),
+        scatter=scatter,
+        strokes=[dict(path=path, half_width=0.06, taper=0.5, dry_from=0.35, dry_run=0.5,
+                      bristles=36, points=160, flecks=0, grain=length / 2.9,
+                      start=0, heads=(0.3, 0.66, 1.0))],
+    )
+
+
 def calm(make):
     """The clip with nothing torn: only the cells in which its strokes are
     drawn, and one more with every stroke whole. No glitch, no drying back,
@@ -441,6 +510,8 @@ GLITCH_CLIPS = {
     "enso": enso_clip,
     "wash": wash_clip,
     "seal": seal_clip,
+    "tick": tick_clip,
+    "underline": underline_clip,
 }
 CLIPS = {**GLITCH_CLIPS, **{f"{name}-calm": calm(make) for name, make in GLITCH_CLIPS.items()}}
 

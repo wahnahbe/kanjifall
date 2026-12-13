@@ -121,11 +121,11 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   background: radial-gradient(ellipse at center, var(--color-ground-wash-deep), transparent 70%);
 }
 @keyframes atmosphere-sway { from { transform: translate(0, 0); } to { transform: translate(4%, 3%); } }
-/* The feColorMatrix numbers below are tint multipliers inside the noise
-   mask (the cool ink wash), not colour literals. */
+/* The texture is a token: its tint is baked into its SVG (no blend mode,
+   no mask), so each theme carries its own (tokens.css, --texture-sumi). */
 .atmosphere-sumi {
   inset: 0; opacity: 0.11; background-size: cover;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.012' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0.75  0 0 0 0 0.9  0 0 0 0 1  0 0 0 1.5 -0.55'/%3E%3CfeGaussianBlur stdDeviation='5'/%3E%3C/filter%3E%3Crect width='600' height='400' filter='url(%23s)'/%3E%3C/svg%3E");
+  background-image: var(--texture-sumi);
 }
 .atmosphere-shaft {
   left: 50%; bottom: var(--size-machine-band); width: 28%; height: 72%; transform: translateX(-50%);
@@ -142,6 +142,21 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   inset: 0;
   background: radial-gradient(ellipse at 50% 60%, transparent 48%, color-mix(in srgb, var(--color-ground-deep) 70%, transparent) 100%);
 }
+/* The ink-wash backdrop of the pool being played (InkBackdrop.tsx): a still
+   landscape standing on the kill line, which is the top of the machine band.
+   The image is an alpha mask and the colour under it is a token, so a theme
+   recolours it. It is the last layer, above the vignette, so the alpha set
+   on it is the alpha it has: that number is its contrast budget
+   (render/inkBackdrop.ts). The picture is 8:3 and as wide as the screen; on
+   a wide, short window it is flattened rather than let climb the field. */
+.atmosphere-backdrop {
+  left: 0; right: 0; bottom: var(--size-machine-band); height: min(37.5vw, 62vh);
+  background-color: var(--color-ink-faint); opacity: var(--backdrop-alpha, 0);
+  -webkit-mask: var(--backdrop-image) center bottom / 100% 100% no-repeat;
+  mask: var(--backdrop-image) center bottom / 100% 100% no-repeat;
+  animation: atmosphere-backdrop-in var(--duration-transition) var(--ease-drain) both;
+}
+@keyframes atmosphere-backdrop-in { from { opacity: 0; } }
 .atmosphere[data-drift='0'] .atmosphere-wash, .atmosphere[data-drift='0'] .atmosphere-ghost { animation: none; }
 
 /* --- Screen transition (second-pass spec §4.4) --------------------- */
@@ -159,7 +174,7 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 }
 @keyframes screen-drain { to { opacity: 0; filter: blur(var(--transition-blur)); } }
 @keyframes screen-bleed { from { opacity: 0; filter: blur(var(--transition-blur)); } }
-@keyframes screen-settle { 0% { filter: brightness(2); } 50% { filter: brightness(0.5); } 100% { filter: brightness(1); } }
+@keyframes screen-settle { 0% { filter: var(--flicker-over); } 50% { filter: var(--flicker-under); } 100% { filter: brightness(1); } }
 
 /* --- Wave-start beat (second-pass spec §4.5) ------------------------ */
 /* The label bleeds in only where visualParams().bleed is 1 (Hud adds
@@ -183,7 +198,7 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 }
 .wave-start-lat {
   font-family: var(--font-mono); font-size: var(--text-xs); letter-spacing: var(--tracking-label);
-  text-transform: uppercase; color: var(--color-accent); opacity: 0.75;
+  text-transform: uppercase; color: var(--color-accent); opacity: calc(1 - 0.25 * var(--label-fade));
   animation: wave-bleed var(--duration-bleed) var(--ease-ink) both,
              wave-drain var(--duration-bleed) var(--ease-drain) calc(var(--duration-beat) - var(--duration-bleed)) forwards;
 }
@@ -257,6 +272,13 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 /* Today's new words and the streak: the reason to start a run. Mono like
    every count, in the accent. */
 .title-today { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-accent); }
+/* The daily challenge's line, under today's. Fainter than it until today's
+   challenge is waiting to be played: then it takes the accent, and so does
+   the Daily button's label, which is the sign that a new day's is there. The
+   words say the same thing, so nothing is lost where colour is. */
+.title-daily { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-faint); text-wrap: balance; text-align: center; max-width: min(40rem, calc(100% - var(--space-6))); }
+.title-daily[data-waiting] { color: var(--color-accent); }
+.title-band > button[data-waiting]:not(:disabled) { color: var(--color-accent); }
 /* Only on a device that probably has no keyboard (noKeyboard.ts), so it
    reserves no room on a desktop. In the ink between the accent's rules, like
    the IME warning; narrow enough to wrap on a phone. It does not bleed in
@@ -284,9 +306,10 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 .title-screen[data-flicker='1'] .title-band > button:nth-child(1) { animation-delay: calc(var(--sign-delay, 0ms) + 680ms); }
 .title-screen[data-flicker='1'] .title-band > button:nth-child(2) { animation-delay: calc(var(--sign-delay, 0ms) + 760ms); }
 .title-screen[data-flicker='1'] .title-band > button:nth-child(3) { animation-delay: calc(var(--sign-delay, 0ms) + 840ms); }
+.title-screen[data-flicker='1'] .title-band > button:nth-child(4) { animation-delay: calc(var(--sign-delay, 0ms) + 920ms); }
 .title-screen[data-motion='0'] * { animation: none !important; }
 @keyframes sign-on {
-  0% { filter: brightness(0.1); } 25% { filter: brightness(2); } 50% { filter: brightness(0.4); } 75%, 100% { filter: brightness(1); }
+  0% { filter: var(--flicker-off); } 25% { filter: var(--flicker-over); } 50% { filter: var(--flicker-dip); } 75%, 100% { filter: brightness(1); }
 }
 /* The floor as a horizon at the lower third, with the deadline beneath. */
 .title-floor {
@@ -450,7 +473,7 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 .hud-wave-jp { font-family: var(--font-display); font-size: calc(var(--text-lg) * var(--hud-scale)); color: var(--color-ink); }
 .hud-wave-lat {
   font-family: var(--font-mono); font-size: calc(var(--text-2xs) * var(--hud-scale));
-  letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-accent); opacity: 0.6;
+  letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-accent); opacity: calc(1 - 0.4 * var(--label-fade));
 }
 .hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
 .hud-pips { display: flex; gap: var(--space-1); }
@@ -473,6 +496,19 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   0% { transform: skewX(-22deg) scale(1); opacity: 0.2; }
   45% { transform: skewX(-22deg) scale(1.6); opacity: 1; }
   100% { transform: skewX(-22deg) scale(1); }
+}
+/* The flick of ink through that pip (HeartBackTick.tsx): one flipbook cell,
+   out of flow, over the pip that came back and laid under the row (z-index
+   -1 inside the row's own stacking context), so the pip, which is the state,
+   is never covered. It hangs a little low: the heel of the stroke is in the
+   open field under the row and its lifted end clears the pip's top. */
+.hud-pips { position: relative; isolation: isolate; }
+.hud-pip-tick {
+  position: absolute; top: 50%; z-index: -1;
+  left: calc((var(--pip-index, 0) + 0.5) * 20px * var(--hud-scale) + var(--pip-index, 0) * var(--space-1));
+  width: calc(2.75rem * var(--hud-scale)); height: auto; aspect-ratio: 1;
+  transform: translate(-50%, -44%);
+  opacity: var(--ink-alpha, 0); pointer-events: none;
 }
 /* Spec §7: "Lives, score, combo, buffer" glow at effects=full only — applied
    via .hud-glow (Hud.tsx, driven by live settings) on the chrome boxes
@@ -525,7 +561,7 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 }
 .hud-buffer-tick {
   font-family: var(--font-mono); font-size: calc(var(--text-2xs) * var(--hud-scale));
-  letter-spacing: var(--tracking-label); color: var(--color-system); opacity: 0.7;
+  letter-spacing: var(--tracking-label); color: var(--color-system); opacity: calc(1 - 0.3 * var(--label-fade));
 }
 .hud-buffer-kana { font-family: var(--font-word); font-size: var(--size-word-play); line-height: 1; color: var(--color-ink); }
 /* Spec §6: the buffer reads as a live input, not a static label — the yellow
@@ -556,7 +592,17 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 /* The score to beat, under the run's own numbers. Mono like every count; a
    new best takes the accent. */
 .best-score { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-faint); }
-.best-score-new { color: var(--color-accent); }
+.best-score-new { color: var(--color-accent); position: relative; }
+/* The stroke pulled under a new best (NewBestUnderline.tsx): one flipbook
+   cell, out of flow so the line does not move, a little wider than the line
+   and sitting in the gap under it. The stroke runs along the middle of its
+   6:1 cell. */
+.best-score-underline {
+  position: absolute; left: 50%; top: 100%;
+  width: 118%; height: auto; aspect-ratio: 6 / 1;
+  transform: translate(-50%, -36%);
+  opacity: var(--ink-alpha, 0); pointer-events: none;
+}
 /* The results hold up to 20 owed words plus the slowest clears. Everything
    on the screen keeps its height except the lists, which give way and
    scroll, so the buttons are on screen at any window height. The padding
@@ -604,6 +650,8 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-ink-faint);
 }
 .slowest td { padding: var(--space-1) var(--space-4); font-size: var(--text-base); color: var(--color-ink); }
+/* Kanji mode: the row is a kanji, and it leads the row a size up. */
+.missed td.row-kanji, .slowest td.row-kanji { font-family: var(--font-word); font-size: var(--text-lg); }
 .slowest td.time { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-faint); text-align: right; }
 .picker-row { display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: center; }
 /* A plain button sharing a row with taller pickers (Import… beside the
@@ -649,6 +697,8 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
   color: var(--color-ink-faint); font-family: var(--font-ui); font-size: var(--text-xs);
   pointer-events: none;
 }
+/* Listening mode's key, on the line under the plan notice. */
+.listen-hint { top: 8rem; }
 .ime-warning {
   position: absolute; top: 9.5rem; width: 100%; text-align: center;
   background: var(--color-ground-lift); color: var(--color-accent);

@@ -1,5 +1,5 @@
 import { toHiragana, toKatakana, toRomaji } from 'wanakana';
-import type { AirborneWord, Card } from './types';
+import type { AirborneWord, Card, KanjiAnswer } from './types';
 
 /**
  * Canonical comparison form for readings. The katakana round-trip makes
@@ -71,6 +71,30 @@ export function readingForms(reading: string): string[] {
   return [...forms];
 }
 
+/**
+ * A reading as it sounds, for listening mode, where the spelling is never on
+ * screen: an お-row kana's う is a long お and an え-row kana's い a long え
+ * (とおり and とうり are said alike, and so are えいが and ええが), and を is
+ * お. Each kana is folded by the kana before it as written, so a folded
+ * prefix is still a prefix of the folded whole.
+ */
+export function heardForm(reading: string): string {
+  const s = canonical(reading);
+  let out = '';
+  for (let i = 0; i < s.length; i += 1) {
+    const before = i > 0 ? toRomaji(s[i - 1]).slice(-1) : '';
+    if (s[i] === 'う' && before === 'o') out += 'お';
+    else if (s[i] === 'い' && before === 'e') out += 'え';
+    else if (s[i] === 'を') out += 'お';
+    else out += s[i];
+  }
+  return out;
+}
+
+function heardForms(reading: string): string[] {
+  return readingForms(reading).map(heardForm);
+}
+
 /** Kana-only prefix of a buffer that may end in unconverted romaji. */
 function convertedPrefix(kanaBuffer: string): string {
   return kanaBuffer.replace(/[a-z-]+$/i, '');
@@ -85,6 +109,10 @@ function convertedPrefix(kanaBuffer: string): string {
  * for the 青 card. They are consulted only when nothing airborne owns the
  * reading, so with both 青 and 青い falling, あお always kills 青.
  *
+ * `byEar` is listening mode's: after the tiers above, a word whose reading
+ * sounds like the buffer (heardForm) matches too. Last, so a word spelled as
+ * typed is never passed over for one that only sounds the same.
+ *
  * Known complete collision set (verified by scanning all 4,652 cards): only
  * 親友(しんゆう)/侵入(しんにゅう) and 単位(たんい)/単に(たんに) collide —
  * typing the shorter exact reading kills the exact word; the geminate word
@@ -93,6 +121,7 @@ function convertedPrefix(kanaBuffer: string): string {
 export function findExactMatches(
   kanaBuffer: string,
   words: readonly AirborneWord[],
+  byEar = false,
 ): AirborneWord[] {
   const target = canonical(kanaBuffer);
   if (target.length === 0) return [];
@@ -100,18 +129,25 @@ export function findExactMatches(
   if (exact.length > 0) return exact;
   const variant = words.filter((w) => w.card.kana.some((r) => readingForms(r).includes(target)));
   if (variant.length > 0) return variant;
-  return words.filter((w) => (w.altKana ?? []).some((r) => readingForms(r).includes(target)));
+  const alt = words.filter((w) => (w.altKana ?? []).some((r) => readingForms(r).includes(target)));
+  if (alt.length > 0 || !byEar) return alt;
+  const heard = heardForm(target);
+  return words.filter((w) => w.card.kana.some((r) => heardForms(r).includes(heard)));
 }
 
 export function findPrefixMatches(
   kanaBuffer: string,
   words: readonly AirborneWord[],
+  byEar = false,
 ): AirborneWord[] {
   const prefix = canonical(convertedPrefix(kanaBuffer));
   if (prefix.length === 0) return [];
+  const heard = byEar ? heardForm(prefix) : null;
   return words.filter((w) =>
     [...w.card.kana, ...(w.altKana ?? [])].some((r) =>
-      readingForms(r).some((form) => form.startsWith(prefix))),
+      readingForms(r).some((form) => form.startsWith(prefix))
+      // By ear, a word stays locked while what is typed still sounds like it.
+      || (heard !== null && heardForms(r).some((form) => form.startsWith(heard)))),
   );
 }
 
@@ -122,6 +158,60 @@ export function findPrefixMatches(
 export function selectTarget(matches: readonly AirborneWord[]): AirborneWord | null {
   if (matches.length === 0) return null;
   return matches.reduce((lowest, w) => (w.y > lowest.y ? w : lowest));
+}
+
+/** A card as a kanji-mode answer: its readings in comparison form, worked out
+ *  once (the engine keeps them per kanji). */
+export function kanjiAnswer(card: Card): KanjiAnswer {
+  return {
+    card,
+    exact: card.kana.map(canonical),
+    forms: [...new Set(card.kana.flatMap(readingForms))],
+  };
+}
+
+/**
+ * Kanji mode's kill rule. A falling kanji is cleared by the reading of any of
+ * its `answers`, and ONE typed word clears ONE kanji:
+ *
+ * - With several airborne kanji the word could clear (学校 typed while 学 and
+ *   校 both fall, or two 学), the one closest to the floor goes, as with
+ *   homophones everywhere else (selectTarget). The other stays, and takes an
+ *   answer of its own; the same word again is allowed. Clearing both at once
+ *   would make one Enter two kills, and score, combo, accuracy and the
+ *   recorded attempts all count one answer as one kill.
+ * - Exact readings outrank naive-typing variants across the whole field, as
+ *   in findExactMatches: a variant never takes the kill from a kanji whose
+ *   word was typed exactly.
+ * - The answer is the first of that kanji's `answers` the typed reading
+ *   matches. They are ordered by the engine (the card the kanji was drawn
+ *   from, then the other met cards, then the rest), so of two words with one
+ *   reading the player is shown the one they have met.
+ */
+export function findKanjiKill(
+  kanaBuffer: string,
+  words: readonly AirborneWord[],
+): { word: AirborneWord; answer: Card } | null {
+  const target = canonical(kanaBuffer);
+  if (target.length === 0) return null;
+  for (const tier of ['exact', 'forms'] as const) {
+    const hit = (a: KanjiAnswer): boolean => a[tier].includes(target);
+    const word = selectTarget(words.filter((w) => (w.answers ?? []).some(hit)));
+    if (word !== null) return { word, answer: word.answers!.find(hit)!.card };
+  }
+  return null;
+}
+
+/** Kanji mode's "you are typing toward this" highlight: every airborne kanji
+ *  with an answer whose reading starts with what is typed so far. */
+export function findKanjiPrefixMatches(
+  kanaBuffer: string,
+  words: readonly AirborneWord[],
+): AirborneWord[] {
+  const prefix = canonical(convertedPrefix(kanaBuffer));
+  if (prefix.length === 0) return [];
+  return words.filter((w) =>
+    (w.answers ?? []).some((a) => a.forms.some((form) => form.startsWith(prefix))));
 }
 
 /**

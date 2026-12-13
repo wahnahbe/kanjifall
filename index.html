@@ -5,6 +5,19 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KanjiFall</title>
+    <!-- The colour theme, before first paint. The stored settings name it;
+         data-theme on the root selects its block of src/ui/tokens.css. Done
+         here, inline and ahead of the stylesheet, because the app's own
+         module runs after the browser may already have painted the ground,
+         and that would be a flash of the default theme. A value no theme
+         answers to matches no block and is the default; src/ui/theme.ts sets
+         it right once the app has loaded. -->
+    <script>
+      try {
+        var theme = JSON.parse(localStorage.getItem('kotoba-settings-v1')).theme;
+        if (typeof theme === 'string') document.documentElement.dataset.theme = theme;
+      } catch (e) { /* no stored settings, or no storage: the default theme */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>

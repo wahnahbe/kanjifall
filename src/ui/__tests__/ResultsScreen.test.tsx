@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AirborneWord, Card, EngineSnapshot, GameEvent } from '../../engine/types';
 import { EMPTY_SLOW_CLEAR_LOG, updateSlowestClears } from '../../slowestClears';
 import { resetSettingsCache, updateSettings } from '../../data/settings';
@@ -13,7 +13,7 @@ vi.mock('../../audio/sfx', () => ({
   sfx: { tierFanfare: vi.fn(), ceremonyChime: vi.fn() },
 }));
 import { sfx } from '../../audio/sfx';
-import { INK_SHEETS, SEAL_ALPHA } from '../../render/inkFlipbook';
+import { INK_SHEETS, NEW_BEST_ALPHA, SEAL_ALPHA } from '../../render/inkFlipbook';
 import { ResultsScreen } from '../screens/ResultsScreen';
 import { ScreenTransition } from '../ScreenTransition';
 
@@ -259,6 +259,9 @@ describe('tier celebration (juice-pass spec §6)', () => {
 });
 
 describe('ResultsScreen: the score to beat', () => {
+  beforeEach(() => { localStorage.clear(); resetSettingsCache(); });
+  afterEach(() => { localStorage.clear(); resetSettingsCache(); });
+
   const results = (score: number, bestBefore?: number | null) =>
     render(<ResultsScreen snapshot={snap({ status: 'gameOver', score })} revengePool={[]} tierAdvance={null}
       bestBefore={bestBefore} onRevenge={noop} onPlayAgain={noop} onTitle={noop} />);
@@ -281,6 +284,35 @@ describe('ResultsScreen: the score to beat', () => {
     results(501, 500);
     expect(screen.getByTestId('best-score')).toHaveTextContent('New best · was 500');
     expect(screen.getByTestId('best-score')).toHaveClass('best-score-new');
+  });
+
+  // The stroke under a new best is decoration; the line is the state.
+  it.each([['full', 'glitch', NEW_BEST_ALPHA], ['reduced', 'calm', NEW_BEST_ALPHA / 2]] as const)(
+    'at effects=%s a new best is underlined with a %s stroke',
+    (effects, style, alpha) => {
+      updateSettings({ effects });
+      results(501, 500);
+      const stroke = screen.getByTestId<HTMLCanvasElement>('best-underline');
+      expect(stroke.dataset.inkStyle).toBe(style);
+      expect(stroke.width).toBe(INK_SHEETS.underline.cellW);
+      expect(stroke.height).toBe(INK_SHEETS.underline.cellH);
+      expect(stroke.getAttribute('aria-hidden')).toBe('true');
+      expect(stroke.style.getPropertyValue('--ink-alpha')).toBe(String(alpha));
+      expect(screen.getByTestId('best-score')).toHaveTextContent(/^New best · was 500$/);
+    },
+  );
+
+  it('at effects=off the line stands alone', () => {
+    updateSettings({ effects: 'off' });
+    results(501, 500);
+    expect(screen.queryByTestId('best-underline')).toBeNull();
+    expect(screen.getByTestId('best-score')).toHaveTextContent('New best · was 500');
+  });
+
+  it('a best that was not beaten is not underlined', () => {
+    updateSettings({ effects: 'full' });
+    results(500, 500);
+    expect(screen.queryByTestId('best-underline')).toBeNull();
   });
 });
 
@@ -368,7 +400,7 @@ describe('ResultsScreen: slowest clears are timed on the word, not in the air', 
       instanceId: 1, card: c, lane: 0, x: 0.5, y: 1, speed: 0.1, spawnedAt, firstKeyAt: null,
       backspaceCount: 0, hintShown: false, wasTargeted: false, light: 'plain', comeback: false,
     };
-    return [{ type: 'wordKilled', word, msToKill: killedAt - spawnedAt, points: 1, speedBonus: 0, combo: 1, relit: false }, killedAt];
+    return [{ type: 'wordKilled', word, msToKill: killedAt - spawnedAt, msOnWord: killedAt - spawnedAt, points: 1, speedBonus: 0, combo: 1, relit: false }, killedAt];
   };
 
   it('a word that only waited its turn is not listed; one stared at for six seconds is, as 6.0s', () => {

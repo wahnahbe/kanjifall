@@ -26,9 +26,17 @@ an example sentence, and you type it once before it ever falls:
 
 ## Features
 
-- **Two modes** — *Reading* (kanji falls, type its reading) and *Recall*
-  (English gloss falls, type the Japanese; where several words share a
-  gloss, such as 青 and 青い for "blue", any of them is accepted).
+- **Four modes** — *Reading* (a word in kanji falls, type its reading),
+  *Recall* (English gloss falls, type the Japanese; where several words share
+  a gloss, such as 青 and 青い for "blue", any of them is accepted),
+  *Listening* (a marker falls and the word is said; type what you hear) and
+  *Kanji* (one kanji falls; type any word that uses it).
+- **Daily challenge** — one fixed run per calendar day, from the title
+  screen: 15 words you met before today over five waves, the same words in
+  the same order on every try, with the day's best and number of tries.
+- **Themes** — *Night* (the default: ink lit as neon on a dark ground),
+  *Paper* (dark ink on warm paper) or *Sumi* (a warmer dark with jade
+  light), in Settings. A theme applies at once, even mid-run.
 - **Teach-first progression** — words are introduced in frequency-ordered
   tiers of 10 per JLPT level; a tier must be ~80% solid before the next
   unlocks, and a daily word goal paces how many new words each run may
@@ -118,6 +126,29 @@ screen shows your best score for that mode, word pool and starting pace
 (counting runs since the speed bonus was added on 9 December 2026). During a ceremony, type the
 displayed reading once (or **Esc** to skip — a skipped word still counts as
 introduced).
+
+**Listening** says each word as it appears and once more as it nears the
+floor; **Space** says the lowest word again. Clearing or dropping a word
+shows its kanji, reading and meaning. Spellings that sound the same are
+accepted (とうり for とおり). It needs *Sound* and *Speak words* on with the
+volume above zero (the run chooser says so and can turn them on), and plays
+only words that have a voice clip: every JLPT word, and imported words once
+they have one (see "A voice for your own lists"). Listening practice counts
+toward review, the streak and tiers, but not toward the level estimate.
+
+**Kanji** draws its kanji from words you have already met and teaches no new
+ones, so it opens once the words you have met in a pool use six different
+kanji (play Reading first). With several kanji in the air, one answer clears
+one kanji, the lowest. The word you typed is shown at the kill; a kanji that
+lands shows a word you could have typed. Its Revenge round replays the kanji
+you dropped and lasts until the page is reloaded. Kanji play counts toward
+your streak and daily activity, but not toward words learned, the tier gate
+or the level estimate.
+
+The **Daily challenge** alternates between Reading and Recall by the day and
+always runs at the normal pace, whatever Settings says. Words met today count
+from tomorrow. Tries count toward your statistics and streak but not toward
+any pool's best, and no Revenge round follows one. It needs the local server.
 
 *Starting pace* in Settings begins a run at the speed of a later wave
 (*fast* is wave 5's, *faster* is wave 9's) and scores it accordingly. The
@@ -274,8 +305,33 @@ To hear a few words without touching the rest:
 npm run build:voice -- --only jm-1358280,jm-1206730 --out /tmp/voice-sample
 ```
 
-Words from an imported list that the bundled data does not know have no clip
-and stay silent.
+## A voice for your own lists (optional)
+
+Imported words the bundled data knows are spoken already. The rest are
+silent until you render them, and the game says how many under the list on
+the run chooser. To give them a voice, start the same engine as above, have
+`opus-tools` installed, and run:
+
+```bash
+npm run build:voice -- --lists            # every list; --list <n> for one
+npm run build:voice -- --lists --dry-run  # only say what would be made
+```
+
+It reads `data/kotoba.db` read-only, calls the engine only for words that
+have no clip yet, and takes about a third of a second a word. Nothing leaves
+the machine, and the game never calls the engine. The clips go to
+`data/voice/` with their own `manifest.json`: they are your data, not part
+of the repository (the folder is git-ignored; `KOTOBA_VOICE` or `--out`
+moves it), so back them up with the database. Deleting a list keeps its
+clips; `npm run build:voice -- --lists --prune` deletes the ones no list
+uses. A word the engine cannot say the way your card reads it is listed and
+stays silent.
+
+These clips are VOICEVOX 玄野武宏 output, under the same terms as the
+shipped ones (see "Data licenses"), not the MIT licence.
+
+*This path was built and tested against a stand-in engine only: no real
+clip has been rendered with it yet.*
 
 ## Documentation
 
@@ -292,7 +348,7 @@ pass) has its own dated spec and plan. (The docs predate the rename —
 - Example sentences: [Tatoeba](https://tatoeba.org) (CC-BY 2.0 FR).
 - JLPT level lists: [Jonathan Waller's JLPT resources](https://www.tanos.co.uk/jlpt/)
   (CC-BY), via [yomitan-jlpt-vocab](https://github.com/stephenmk/yomitan-jlpt-vocab).
-- Spoken words (`public/voice/`): **VOICEVOX:玄野武宏**. Synthesized with
+- Spoken words (`public/voice/`, and any clips you render into `data/voice/`): **VOICEVOX:玄野武宏**. Synthesized with
   the [VOICEVOX](https://voicevox.hiroshiba.jp/) engine in the voice 玄野武宏
   ([VirVox Project](https://www.virvoxproject.com/)), then cut, levelled and
   re-encoded. The clips are not under the MIT licence. They may be used,

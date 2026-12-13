@@ -18,6 +18,7 @@ function fakeAttempt(overrides: Partial<AttemptRow> = {}): AttemptRow {
     outcome: 'kill',
     msToFirstKey: 100,
     msToKill: 900,
+    msOnWord: null,
     backspaceCount: 0,
     hintShown: false,
     wasTargeted: true,
@@ -46,7 +47,7 @@ describe('toLevel', () => {
 describe('computeCardStats', () => {
   it('computes a finite strength when a kill has a null msToKill (nullable column regardless of outcome)', () => {
     const killWithNullSpeed = fakeAttempt({ outcome: 'kill', msToKill: null });
-    const group = { all: [killWithNullSpeed], reading: [killWithNullSpeed], recall: [] };
+    const group = { all: [killWithNullSpeed], reading: [killWithNullSpeed], recall: [], listening: [], kanji: [] };
     const result = computeCardStats(group);
     // recencyAccuracy = 1 (the only attempt is a kill); killCount stays 0 (msToKill null is never
     // added to the speed average) -> speedFactor = 0 -> strength = round(100*(0.7*1+0.3*0)) = 70.

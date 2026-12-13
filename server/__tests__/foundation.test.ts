@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { buildApp, RECOVERY } from '../app';
 import { DbOpenError, connect } from '../db/connect';
 import { makeTestDb } from '../testDb';
+import { KANA_LIST_VERSION } from '../../src/shared/kana';
 
 let cleanup: (() => void) | null = null;
 afterEach(() => {
@@ -24,6 +25,36 @@ describe('server foundation', () => {
     const second = connect(t.dbPath);
     try {
       expect(count(second)).toBe(first);
+    } finally {
+      second.sqlite.close();
+    }
+  });
+
+  it('seeds the 220 kana cards, and purges kana rows of a superseded table version', () => {
+    const t = makeTestDb();
+    cleanup = t.cleanup;
+    const kanaRows = (h: typeof t.handle) =>
+      h.sqlite.prepare(`SELECT id, list_version AS v FROM cards WHERE source = 'kana' ORDER BY id`).all() as { id: string; v: string }[];
+    const rows = kanaRows(t.handle);
+    expect(rows).toHaveLength(220);
+    expect(new Set(rows.map((r) => r.v))).toEqual(new Set([KANA_LIST_VERSION]));
+    const ka = t.handle.sqlite.prepare(`SELECT * FROM cards WHERE id = 'kana-h-ka'`).get();
+    expect(ka).toMatchObject({ kanji: null, kana: '["か"]', gloss: 'ka', pos: 'kana', jlpt: null, tier: 2, source: 'kana' });
+
+    // A row left by an older table, and a custom card: only the stale kana row goes.
+    t.handle.sqlite.prepare(
+      `INSERT INTO cards (id, kanji, kana, gloss, pos, jlpt, tier, source, list_version)
+       VALUES ('kana-h-gone', NULL, '["ゐ"]', 'wi', 'kana', NULL, 10, 'kana', 'kana-v0'),
+              ('custom-keep', NULL, '["ゐ"]', 'wi', 'n', NULL, NULL, 'custom', 'list')`,
+    ).run();
+    const jlptBefore = (t.handle.sqlite.prepare(`SELECT COUNT(*) AS n FROM cards WHERE source = 'jlpt'`).get() as { n: number }).n;
+    t.handle.sqlite.close();
+    const second = connect(t.dbPath);
+    try {
+      expect(kanaRows(second).map((r) => r.id)).not.toContain('kana-h-gone');
+      expect(kanaRows(second)).toHaveLength(220);
+      expect(second.sqlite.prepare(`SELECT id FROM cards WHERE id = 'custom-keep'`).get()).toBeDefined();
+      expect((second.sqlite.prepare(`SELECT COUNT(*) AS n FROM cards WHERE source = 'jlpt'`).get() as { n: number }).n).toBe(jlptBefore);
     } finally {
       second.sqlite.close();
     }

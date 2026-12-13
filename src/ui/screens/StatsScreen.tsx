@@ -239,6 +239,9 @@ export function StatsScreen({ onBack }: StatsScreenProps) {
           {' · '}
           <span className="stat-label">Recall</span>{' '}
           <strong data-testid="learned-recall">{overview.learned.recall}</strong>
+          {' · '}
+          <span className="stat-label">Listening</span>{' '}
+          <strong data-testid="learned-listening">{overview.learned.listening}</strong>
         </p>
       </section>
 
