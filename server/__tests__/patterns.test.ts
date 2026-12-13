@@ -3,7 +3,7 @@ import { buildApp } from '../app';
 import type { DbHandle } from '../db/connect';
 import { attempts, cards, runs, wrongSubmits } from '../db/schema';
 import {
-  computeHours, computeKanjiWeakness, computePatterns, computeRetention, computeSessionMinutes,
+  computeHours, computeKanaMixups, computeKanjiWeakness, computePatterns, computeRetention, computeSessionMinutes,
   computeWrongAnswers, editDistance, foldKana,
 } from '../patterns';
 import { STATS } from '../statsConfig';
@@ -347,5 +347,74 @@ describe('computePatterns and GET /api/stats/patterns', () => {
     const after = await (await app.request('/api/stats/overview')).json() as { learned: unknown; lapses: unknown };
     expect(after.learned).toEqual(before.learned);
     expect(after.lapses).toEqual(before.lapses);
+  });
+});
+
+/** Kana phase 4 design §3: kana read as another kana. */
+describe('computeKanaMixups', () => {
+  let id = 1;
+  const wrong = (airborneCardIds: string[], matchedOtherCardId: string | null): WrongSubmitRow =>
+    ({ id: id++, runId: 'run-k', submittedKana: '', airborneCardIds, matchedOtherCardId, createdAt: NOW - HOUR });
+
+  it('takes a falling look-alike of the typed kana first, then the oldest falling kana', () => {
+    const result = computeKanaMixups([
+      wrong(['kana-k-a', 'kana-k-shi'], 'kana-k-tsu'), // シ is ツ's look-alike, though ア is older
+      wrong(['kana-h-ka', 'kana-h-ki'], 'kana-h-ta'), // no look-alike falling: the oldest, か
+    ], 7);
+    expect(result.total).toBe(2);
+    expect(result.kanaAttempts).toBe(7);
+    expect(result.pairs).toEqual([
+      { seen: { id: 'kana-h-ka', glyph: 'か', sound: 'ka' }, typed: { id: 'kana-h-ta', glyph: 'た', sound: 'ta' }, count: 1 },
+      { seen: { id: 'kana-k-shi', glyph: 'シ', sound: 'shi' }, typed: { id: 'kana-k-tsu', glyph: 'ツ', sound: 'tsu' }, count: 1 },
+    ]);
+  });
+
+  it('leaves out an answer matched to a word, matched to nothing, or with no kana falling', () => {
+    const result = computeKanaMixups([
+      wrong(['kana-h-a'], 'n5-0001'),
+      wrong(['kana-h-a'], null),
+      wrong(['n5-0002'], 'kana-h-i'),
+    ], 3);
+    expect(result).toEqual({ kanaAttempts: 3, total: 0, pairs: [] });
+  });
+
+  it('keeps pairs directed, most first, at most five', () => {
+    const rows = [
+      ...Array.from({ length: 3 }, () => wrong(['kana-k-shi'], 'kana-k-tsu')),
+      wrong(['kana-k-tsu'], 'kana-k-shi'),
+      ...['kana-h-i', 'kana-h-u', 'kana-h-e', 'kana-h-o', 'kana-h-ka'].map((typed) => wrong(['kana-h-a'], typed)),
+    ];
+    const { pairs, total } = computeKanaMixups(rows, 9);
+    expect(total).toBe(9);
+    expect(pairs).toHaveLength(STATS.confusionLimit);
+    expect(pairs[0]).toMatchObject({ seen: { glyph: 'シ' }, typed: { glyph: 'ツ' }, count: 3 });
+    expect(pairs.some((p) => p.seen.glyph === 'ツ' && p.typed.glyph === 'シ')).toBe(false); // cut: fifth place goes by table order
+  });
+});
+
+describe('computePatterns with kana runs', () => {
+  let done: (() => void) | null = null;
+  afterEach(() => {
+    done?.();
+    done = null;
+  });
+
+  it("counts a kana run's wrong answers as kana mix-ups, never as word wrong answers", () => {
+    const t = makeTestDb();
+    done = t.cleanup;
+    const { handle } = t;
+    handle.db.insert(runs).values({ id: 'run-k', startedAt: NOW - DAY, mode: 'kana', pool: 'katakana', appVersion: 't', listVersion: 't' }).run();
+    handle.db.insert(attempts).values({
+      runId: 'run-k', cardId: 'kana-k-shi', mode: 'kana', outcome: 'kill', msToFirstKey: 100, msToKill: 900,
+      backspaceCount: 0, hintShown: false, wasTargeted: true, airborneCount: 1, speedLevel: 1, createdAt: NOW - DAY,
+    }).run();
+    handle.db.insert(wrongSubmits).values([
+      { runId: 'run-k', submittedKana: 'つ', airborneCardIds: ['kana-k-shi'], matchedOtherCardId: 'kana-k-tsu', createdAt: NOW - DAY },
+      { runId: 'run-k', submittedKana: 'ぬぬ', airborneCardIds: ['kana-k-shi'], matchedOtherCardId: null, createdAt: NOW - DAY },
+    ]).run();
+    const patterns = statsPatternsSchema.parse(computePatterns(handle, NOW));
+    expect(patterns.wrong.total).toBe(0);
+    expect(patterns.kanaMixups).toMatchObject({ kanaAttempts: 1, total: 1 });
+    expect(patterns.kanaMixups?.pairs[0]).toMatchObject({ seen: { glyph: 'シ' }, typed: { glyph: 'ツ' }, count: 1 });
   });
 });

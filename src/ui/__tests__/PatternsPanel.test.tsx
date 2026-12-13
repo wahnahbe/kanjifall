@@ -161,3 +161,38 @@ describe('PatternsPanel', () => {
     expect(screen.getByTestId('pattern-wrong')).not.toHaveTextContent('1 wrong answers');
   });
 });
+
+/** Kana phase 4 design §3.3: kana mixed up. */
+describe('the Kana mixed up view', () => {
+  const kana = (id: string, glyph: string, sound: string) => ({ id, glyph, sound });
+
+  it('lists the pairs, the kana seen first, read as the kana typed', () => {
+    render(<PatternsPanel patterns={{
+      ...base,
+      kanaMixups: {
+        kanaAttempts: 40, total: 9,
+        pairs: [
+          { seen: kana('kana-k-shi', 'シ', 'shi'), typed: kana('kana-k-tsu', 'ツ', 'tsu'), count: 7 },
+          { seen: kana('kana-h-ne', 'ね', 'ne'), typed: kana('kana-h-re', 'れ', 're'), count: 2 },
+        ],
+      },
+    }} />);
+    const view = screen.getByTestId('pattern-kana-mixups');
+    expect(view).toHaveTextContent('Kana mixed up');
+    const rows = within(screen.getByTestId('pattern-kana-mixups-rows')).getAllByRole('row');
+    expect(rows.map((r) => r.textContent)).toEqual(['シshi→ read asツtsu×7', 'ねne→ read asれre×2']);
+  });
+
+  it('says so when kana-mode play mixed none up', () => {
+    render(<PatternsPanel patterns={{ ...base, kanaMixups: { kanaAttempts: 12, total: 0, pairs: [] } }} />);
+    expect(screen.getByTestId('pattern-kana-mixups-empty')).toHaveTextContent('No kana mixed up.');
+  });
+
+  it('is hidden with no kana-mode play, or from a server that sends none', () => {
+    const { unmount } = render(<PatternsPanel patterns={{ ...base, kanaMixups: { kanaAttempts: 0, total: 0, pairs: [] } }} />);
+    expect(screen.queryByTestId('pattern-kana-mixups')).not.toBeInTheDocument();
+    unmount();
+    render(<PatternsPanel patterns={base} />);
+    expect(screen.queryByTestId('pattern-kana-mixups')).not.toBeInTheDocument();
+  });
+});

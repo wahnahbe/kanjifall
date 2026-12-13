@@ -912,3 +912,32 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 @media (prefers-reduced-motion: reduce) {
   .combo-pop, .tier-seal, .hud-pip-back, .hud-gain { animation: none; }
 }
+
+/* Text for assistive technology only. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* The kana chart (kana phase 4 design §2.3). The state is told by the mark
+   (● ◐ ○) as well as the shade, never by colour alone. */
+.kana-script-switch { display: flex; gap: var(--space-3); }
+.kana-script-switch [aria-pressed='true'] { color: var(--color-ink); font-weight: 700; }
+.kana-script-switch [aria-pressed='false'] { color: var(--color-ink-dim); }
+.kana-chart { border-collapse: separate; border-spacing: var(--space-1); margin-bottom: var(--space-4); }
+.kana-chart caption { font-family: var(--font-ui); font-size: var(--text-sm); color: var(--color-ink-dim); text-align: left; }
+.kana-chart th { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-ink-faint); font-weight: 400; }
+.kana-cell {
+  min-width: 4.25rem; padding: var(--space-1) var(--space-2); text-align: center;
+  border: 1px solid var(--color-line-soft); border-radius: var(--radius-sm);
+}
+.kana-cell > span { display: block; }
+.kana-cell-glyph { font-family: var(--font-word); font-size: var(--text-lg); color: var(--color-ink); line-height: 1.2; }
+.kana-cell-sound, .kana-cell-foot { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-ink-dim); }
+.kana-cell-foot { display: flex !important; justify-content: center; gap: var(--space-1); }
+.kana-cell-time.slow { color: var(--color-danger); }
+.kana-new .kana-cell-glyph { color: var(--color-ink-faint); }
+.kana-learning { background: var(--color-surface); }
+.kana-solid { background: var(--color-underglow); border-color: var(--color-line); }
+.kana-solid .kana-cell-mark { color: var(--color-system); }
+.leech-table td.kana-mixup-typed { font-family: var(--font-word); font-size: var(--text-base); color: var(--color-ink); }

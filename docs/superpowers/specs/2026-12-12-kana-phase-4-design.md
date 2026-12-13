@@ -1,7 +1,7 @@
 # Kana, Phase 4: The Kana Chart and Kana Mix-ups — Design Spec
 
 **Date:** 2026-12-12
-**Status:** Approved for building. Both questions in §8 were settled on 2026-12-12.
+**Status:** Implemented on `kana-phase-4`. Both questions in §8 were settled on 2026-12-12.
 **Branch:** `kana-phase-4`, cut from `kana-phase-3` (PR #39).
 **Scope:** Progress made visible:
 - the kana chart, a third tab on the stats screen (R11);
@@ -53,7 +53,12 @@ Each script is drawn as the table it is taught from, in sections:
 | Yōon | 16–21 | 33 | 33 |
 | Loanword kana | 22–24 | — | 12 |
 
-**Columns** are the vowels a, i, u, e, o, or ya, yu, yo for yōon. Each kana goes in the column of its sound's last vowel: か (ka) under a, ティ (ti) under i. **Rows** are the consonants. Gaps stay blank (や has no yi or ye), and ん has a row of its own.
+**Columns** are the vowels a, i, u, e, o, or ya, yu, yo for yōon. Each kana goes in the column of the last vowel typed for it: か (ka) under a, ティ (typed thi) under i. Going by what is typed, not by the sound, keeps じ and ぢ (both ji) in cells of their own.
+
+**Rows:**
+- In the basic and dakuten sections, the rows are the teaching rows, and ん has a row of its own.
+- In the yōon and loanword sections, each consonant has its own row, because one teaching row there holds two consonants (きゃ and しゃ).
+- Gaps stay blank: や has no yi or ye.
 
 **Each cell** shows:
 - the glyph, large;
@@ -63,7 +68,7 @@ Each script is drawn as the table it is taught from, in sections:
 
 The state is told by its mark as well as by the cell's shade, never by colour alone (R11). The cell's accessible name says it all: "か, ka, solid, median 0.9 seconds".
 
-**Above each script** is a summary line: **Hiragana: 38 of 104 solid · 12 learning · 54 new**.
+**Above the chart** is a summary line for each script: **Hiragana: 38 of 104 solid · 12 learning · 54 new**. One script's chart shows at a time, Hiragana first. Two buttons switch between them, so the tab stays one screen long rather than 220 cells.
 
 **A legend** under the tab heading explains the marks and the speed bar:
 

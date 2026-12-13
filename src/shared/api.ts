@@ -168,6 +168,33 @@ export type Today = z.infer<typeof todaySchema>;
 export const kanaSolidSchema = z.object({ solid: z.array(z.string()) });
 export type KanaSolid = z.infer<typeof kanaSolidSchema>;
 
+/** One kana of the kana chart (kana PRD R11, kana phase 4 design §2.2). */
+export const kanaChartCellSchema = z.object({
+  id: z.string(),
+  glyph: z.string(),
+  /** What it sounds like (`ka`, `ji`, `ti`): its column in the chart. */
+  sound: z.string(),
+  /** new: not met; learning: met, not solid; solid: the row gate's own rule. */
+  state: z.enum(['new', 'learning', 'solid']),
+  /** Median time on the kana over its last clears in kana mode, or null. */
+  medianMs: z.number().int().nullable(),
+  /** How many clears the median is drawn from. */
+  clears: z.number().int().nonnegative(),
+});
+export type KanaChartCell = z.infer<typeof kanaChartCellSchema>;
+
+/** GET /api/stats/kana: the kana chart, every kana of each script in table
+ *  order (kana phase 4 design §2.2). */
+export const kanaChartSchema = z.object({
+  hiragana: z.array(kanaChartCellSchema),
+  katakana: z.array(kanaChartCellSchema),
+  /** R17's speed bar, so the client can mark a median over it. */
+  speedBarMs: z.number().int(),
+  /** How many clears a median is over at most. */
+  medianClears: z.number().int(),
+});
+export type KanaChart = z.infer<typeof kanaChartSchema>;
+
 /** GET /api/stats/owed?mode=: the words still owed in one mode, newest drop
  *  first. A word is owed when its most recent attempt in the mode is a miss. */
 export const owedWordSchema = z.object({
@@ -216,6 +243,19 @@ export const statsPatternsSchema = z.object({
   minutes: z.array(tallySchema.extend({ fromMinute: z.number().int(), toMinute: z.number().int().nullable() })),
   /** By local hour of day, in blocks. */
   hours: z.array(tallySchema.extend({ fromHour: z.number().int(), toHour: z.number().int() })),
+  /** Kana read as another kana in kana mode (kana PRD R12, kana phase 4
+   *  design §3). Optional: a server older than phase 4 sends none. */
+  kanaMixups: z.object({
+    /** Kana-mode attempts in the window: 0 hides the view. */
+    kanaAttempts: z.number().int(),
+    total: z.number().int(),
+    /** Directed: the kana falling, read as the kana typed. Most first. */
+    pairs: z.array(z.object({
+      seen: z.object({ id: z.string(), glyph: z.string(), sound: z.string() }),
+      typed: z.object({ id: z.string(), glyph: z.string(), sound: z.string() }),
+      count: z.number().int(),
+    })),
+  }).optional(),
 });
 export type StatsPatterns = z.infer<typeof statsPatternsSchema>;
 

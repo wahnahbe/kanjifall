@@ -145,4 +145,22 @@ test('a placement wave places the kana cleared fast, and the results say so', as
 
   const solid = (await (await request.get('/api/kana/solid')).json()) as { solid: string[] };
   for (const kana of placed) expect(solid.solid).toContain(kana);
+
+  // Kana phase 4 (docs/superpowers/specs/2026-12-12-kana-phase-4-design.md
+  // §2): the kana chart shows each placed kana solid, with its time, and a
+  // kana no spec plays as not met.
+  await page.goto('/');
+  await page.getByTestId('stats-button').click();
+  await page.getByRole('tab', { name: 'Kana' }).click();
+  for (const kana of placed) {
+    const cell = page.locator('[data-testid^="kana-cell-kana-h-"]', {
+      has: page.locator('.kana-cell-glyph', { hasText: new RegExp(`^${kana}$`) }),
+    });
+    await expect(cell).toHaveAttribute('data-state', 'solid');
+    await expect(cell).toContainText('●');
+    await expect(cell).toContainText(/\d\.\d s/);
+  }
+  await page.getByTestId('kana-script-katakana').click();
+  await expect(page.getByTestId('kana-cell-kana-k-who')).toHaveAttribute('data-state', 'new');
+  await expect(page.getByTestId('kana-cell-kana-k-who')).toContainText('○');
 });

@@ -1,6 +1,8 @@
 import { asc, eq } from 'drizzle-orm';
 import type { StatsPatterns } from '../src/shared/api';
 import type { DbHandle } from './db/connect';
+import { ALL_KANA_CARDS, kanaSound } from '../src/shared/kana';
+import { lookalikePartners } from '../src/shared/kanaLookalikes';
 import { isKnowledgeEvidence } from './cardScoring';
 import { attempts, cards, runs, wrongSubmits } from './db/schema';
 import { STATS } from './statsConfig';
@@ -196,6 +198,47 @@ export function computeWrongAnswers(
   return { total: typo + confusion + other, typo, confusion, other, confusions };
 }
 
+const KANA_PARTNERS = lookalikePartners(ALL_KANA_CARDS);
+const KANA_BY_ID = new Map(ALL_KANA_CARDS.map((card) => [card.id, card]));
+const isKanaId = (id: string): boolean => KANA_BY_ID.has(id);
+
+/** Kana read as another kana (kana PRD R12, kana phase 4 design §3). A wrong
+ *  answer in a kana-mode run counts when the recorder matched it to a kana
+ *  of the pool (`matchedOtherCardId`: the kana typed) and a kana was falling
+ *  (the kana seen). Of those falling, a look-alike of the typed kana is taken
+ *  first, then the first in spawn order, the oldest and so the lowest (§3.2).
+ *  Pairs are directed, most first, then by the seen kana's table order. */
+export function computeKanaMixups(
+  kanaWrong: readonly WrongSubmitRow[],
+  kanaAttempts: number,
+): NonNullable<StatsPatterns['kanaMixups']> {
+  const counts = new Map<string, { seen: string; typed: string; count: number }>();
+  let total = 0;
+  for (const w of kanaWrong) {
+    const typed = w.matchedOtherCardId;
+    if (typed === null || !isKanaId(typed)) continue;
+    const falling = w.airborneCardIds.filter(isKanaId);
+    if (falling.length === 0) continue;
+    const partners = KANA_PARTNERS.get(typed) ?? [];
+    const seen = falling.find((id) => partners.includes(id)) ?? falling[0];
+    const key = `${seen} ${typed}`;
+    const entry = counts.get(key) ?? { seen, typed, count: 0 };
+    entry.count += 1;
+    counts.set(key, entry);
+    total += 1;
+  }
+  const order = new Map(ALL_KANA_CARDS.map((card, i) => [card.id, i]));
+  const named = (id: string) => {
+    const card = KANA_BY_ID.get(id)!;
+    return { id, glyph: card.kana[0], sound: kanaSound(card) ?? card.gloss };
+  };
+  const pairs = [...counts.values()]
+    .sort((a, b) => b.count - a.count || order.get(a.seen)! - order.get(b.seen)! || order.get(a.typed)! - order.get(b.typed)!)
+    .slice(0, STATS.confusionLimit)
+    .map(({ seen, typed, count }) => ({ seen: named(seen), typed: named(typed), count }));
+  return { kanaAttempts, total, pairs };
+}
+
 /** The patterns tab's data (PRD R19). Reads attempts and wrong answers and
  *  writes nothing. Like the overview, it never looks past `nowMs` and never
  *  counts an attempt whose card is gone.
@@ -208,7 +251,9 @@ export function computeWrongAnswers(
  *  a kanji run's wrong answers are left out of the wrong-answer kinds, which
  *  are told apart by the words that were falling: there a kanji fell, and
  *  the card recorded as airborne is one of many words the player could have
- *  been typing. */
+ *  been typing. Kana runs' wrong answers are left out of them too: a kana
+ *  typed by mistake is a kana mix-up (computeKanaMixups), not a word
+ *  confusion, and kana are not words (kana phase 4 design §3.3). */
 export function computePatterns(handle: DbHandle, nowMs: number): StatsPatterns {
   const sinceMs = nowMs - STATS.patternsWindowDays * DAY_MS;
   const cardsById = new Map(handle.db.select().from(cards).all().map((c) => [c.id, c]));
@@ -220,8 +265,14 @@ export function computePatterns(handle: DbHandle, nowMs: number): StatsPatterns 
   const kanjiRunIds = new Set(
     handle.db.select({ id: runs.id }).from(runs).where(eq(runs.mode, 'kanji')).all().map((r) => r.id),
   );
-  const windowWrong = handle.db.select().from(wrongSubmits).all()
-    .filter((w) => w.createdAt >= sinceMs && w.createdAt <= nowMs && !kanjiRunIds.has(w.runId));
+  const kanaRunIds = new Set(
+    handle.db.select({ id: runs.id }).from(runs).where(eq(runs.mode, 'kana')).all().map((r) => r.id),
+  );
+  const inWindow = handle.db.select().from(wrongSubmits).all()
+    .filter((w) => w.createdAt >= sinceMs && w.createdAt <= nowMs);
+  const windowWrong = inWindow.filter((w) => !kanjiRunIds.has(w.runId) && !kanaRunIds.has(w.runId));
+  const kanaWrong = inWindow.filter((w) => kanaRunIds.has(w.runId));
+  const kanaAttempts = windowAttempts.filter((a) => a.mode === 'kana').length;
   return {
     windowDays: STATS.patternsWindowDays,
     minSample: STATS.patternsMinSample,
@@ -231,5 +282,6 @@ export function computePatterns(handle: DbHandle, nowMs: number): StatsPatterns 
     wrong: computeWrongAnswers(windowWrong, cardsById),
     minutes: computeSessionMinutes(attemptsAsc, sinceMs),
     hours: computeHours(windowAttempts),
+    kanaMixups: computeKanaMixups(kanaWrong, kanaAttempts),
   };
 }
