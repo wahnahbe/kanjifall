@@ -143,6 +143,15 @@ describe('answer flanks (answer-flanks spec)', () => {
     expect(screen.getByTestId('flank-reading')).toHaveTextContent(/^あたたかい$/);
   });
 
+  it('shows a loanword in katakana, as written, in Recall and Listening (kana PRD R10)', () => {
+    const camera = { ...aoi, id: 'n5-camera', kanji: null, kana: ['カメラ'], gloss: 'camera' };
+    for (const mode of ['recall', 'listening'] as const) {
+      const { unmount } = render(<Hud snapshot={{ ...snapshot, mode }} lastWon={camera} />);
+      expect(screen.getByTestId('flank-reading')).toHaveTextContent(/^カメラ$/);
+      unmount();
+    }
+  });
+
   it('shows a kana-only card in recall mode (Review Focus 3)', () => {
     render(<Hud snapshot={{ ...snapshot, mode: 'recall' }} lastWon={{ ...aoi, kanji: null, kana: ['ここ'], gloss: 'here' }} />);
     expect(screen.getByTestId('flank-reading')).toHaveTextContent(/^ここ$/);

@@ -150,6 +150,21 @@ export function kanaUnits(reading: string): string[] {
   return units;
 }
 
+/** True when every character of `reading` is in one of its kanaUnits, or is
+ *  っ, ッ or ー: a reading made only of kana the table teaches. A reading
+ *  with ゔ, a lone small kana or anything else is not (kana phase 2 design
+ *  §3.1: a kana word falls only once its every kana has been met). */
+export function isTaughtKana(reading: string): boolean {
+  const chars = [...reading];
+  if (chars.length === 0) return false;
+  for (let i = 0; i < chars.length; i++) {
+    const pair = i + 1 < chars.length ? chars[i] + chars[i + 1] : '';
+    if (pair !== '' && GLYPHS.has(pair)) i += 1;
+    else if (!GLYPHS.has(chars[i]) && !'っッー'.includes(chars[i])) return false;
+  }
+  return true;
+}
+
 /** An example for a kana's ceremony, shown in kana (kana phase 1 design §5). */
 export interface KanaExample {
   kana: string;
@@ -157,8 +172,30 @@ export interface KanaExample {
   gloss: string;
 }
 
-/** Kana no N5 reading contains, with an example written for them. を is only
- *  ever a particle (design §5.1). */
+/** Kana no JLPT word of their script contains, with an example written for
+ *  them. を is only ever a particle (phase 1 design §5.1); ヌ is in no JLPT
+ *  loanword (phase 2 design §2). ヲ has none: no loanword is written with it. */
 export const KANA_FIXED_EXAMPLES: Readonly<Record<string, KanaExample>> = {
   を: { kana: 'ほんを よむ', romaji: 'hon o yomu', gloss: 'read a book' },
+  ヌ: { kana: 'カヌー', romaji: 'kanuu', gloss: 'canoe' },
 };
+
+/** A reading written in hiragana alone, or katakana alone (a long-vowel mark
+ *  allowed in either). */
+const HIRAGANA_ONLY = /^[ぁ-ゖー]+$/;
+const KATAKANA_ONLY = /^[ァ-ヺー]+$/;
+
+/** The script a reading is written in alone, or null for a reading that
+ *  mixes them or holds anything else. */
+export function readingScript(reading: string): KanaScript | null {
+  if (HIRAGANA_ONLY.test(reading)) return 'hiragana';
+  if (KATAKANA_ONLY.test(reading)) return 'katakana';
+  return null;
+}
+
+/** The script of a kana card, by its id. */
+export function kanaScriptOf(id: string): KanaScript | null {
+  if (id.startsWith('kana-h-')) return 'hiragana';
+  if (id.startsWith('kana-k-')) return 'katakana';
+  return null;
+}

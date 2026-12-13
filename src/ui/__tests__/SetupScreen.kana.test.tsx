@@ -44,7 +44,9 @@ describe('the run chooser in kana mode', () => {
     fireEvent.click(screen.getByTestId('mode-kana'));
     expect(screen.getByTestId('pool-hiragana')).toHaveClass('selected');
     expect(screen.queryByTestId('pool-n5')).toBeNull();
-    expect(screen.queryByTestId('pool-katakana')).toBeNull();
+    expect(screen.getByTestId('pool-katakana')).not.toHaveClass('selected');
+    const kanaPools = screen.getAllByTestId(/^pool-(hiragana|katakana)$/).map((el) => el.getAttribute('data-testid'));
+    expect(kanaPools).toEqual(['pool-hiragana', 'pool-katakana']); // Hiragana first (phase 2 design §2)
     expect(screen.queryByTestId('list-row')).toBeNull();
     expect(screen.queryByTestId('import-button')).toBeNull();
     fireEvent.click(screen.getByTestId('begin-button'));
@@ -56,6 +58,15 @@ describe('the run chooser in kana mode', () => {
     fireEvent.click(screen.getByTestId('mode-kana'));
     await waitFor(() => expect(fetchRunPlan).toHaveBeenLastCalledWith('hiragana', 'kana'));
     expect(await screen.findByTestId('tier-progress')).toHaveTextContent('Hiragana · Row 3 of 21 — 2/5 solid');
+  });
+
+  it('begins a Katakana kana run when Katakana is chosen', () => {
+    const onBegin = vi.fn();
+    renderSetup(onBegin);
+    fireEvent.click(screen.getByTestId('mode-kana'));
+    fireEvent.click(screen.getByTestId('pool-katakana'));
+    fireEvent.click(screen.getByTestId('begin-button'));
+    expect(onBegin).toHaveBeenCalledWith('kana', 'katakana');
   });
 
   it('goes back to N5 when another mode is chosen', () => {

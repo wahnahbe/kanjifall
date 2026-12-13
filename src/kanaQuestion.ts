@@ -14,9 +14,17 @@ export function shouldAskKana(settings: Pick<Settings, 'kanaAnswer'>, today: Tod
   return settings.kanaAnswer === undefined && today?.runs === 0;
 }
 
-/** What an answer stores (design §7.2). Esc is Yes. */
-export function settingsForKanaAnswer(answer: KanaAnswer): Pick<Settings, 'kanaAnswer' | 'romajiHelp'> {
-  return { kanaAnswer: answer, romajiHelp: answer === 'yes' ? 'off' : 'auto' };
+export type KatakanaAnswer = NonNullable<Settings['katakanaAnswer']>;
+
+/** What an answer stores (phase 1 design §7.2, phase 2 §6). Esc is Yes. A
+ *  Yes is followed by "And katakana?": Yes, Yes turns romaji help Off; Yes,
+ *  No sets Auto, which then counts every hiragana as read (scriptsRead). */
+export function settingsForKanaAnswer(
+  answer: KanaAnswer,
+  katakana?: KatakanaAnswer,
+): Pick<Settings, 'kanaAnswer' | 'katakanaAnswer' | 'romajiHelp'> {
+  if (answer !== 'yes') return { kanaAnswer: answer, romajiHelp: 'auto' };
+  return { kanaAnswer: answer, katakanaAnswer: katakana ?? 'yes', romajiHelp: katakana === 'no' ? 'auto' : 'off' };
 }
 
 /** No and A little start a Hiragana run in kana mode; A little does the same

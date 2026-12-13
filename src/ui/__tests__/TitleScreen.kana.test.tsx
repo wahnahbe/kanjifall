@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Today } from '../../shared/api';
@@ -81,19 +81,53 @@ describe('the first-run question', () => {
     expect(onKanaStart).toHaveBeenCalledTimes(1);
   });
 
-  it('Y and Esc store Yes, set romaji help to Off, and leave the title as it is', async () => {
+  it('Y and Esc ask "And katakana?" next (phase 2 design §6)', async () => {
+    for (const key of ['y', '{Escape}']) {
+      localStorage.clear();
+      resetSettingsCache();
+      today.value = todayWith(0);
+      renderTitle();
+      await screen.findByTestId('kana-question');
+      await userEvent.keyboard(key);
+      expect(screen.getByTestId('kana-question')).toHaveTextContent('And katakana?');
+      expect(getSettings().kanaAnswer).toBeUndefined(); // nothing stored until it is answered
+      cleanup(); // unmount: the overlay left waiting must not hear the next key
+    }
+  });
+
+  it('Yes then Y or Esc store both Yes, set romaji help to Off, and leave the title as it is', async () => {
     for (const key of ['y', '{Escape}']) {
       localStorage.clear();
       resetSettingsCache();
       today.value = todayWith(0);
       const onKanaStart = renderTitle();
       await screen.findByTestId('kana-question');
+      await userEvent.keyboard('y');
       await userEvent.keyboard(key);
-      expect(getSettings()).toMatchObject({ kanaAnswer: 'yes', romajiHelp: 'off' });
+      expect(getSettings()).toMatchObject({ kanaAnswer: 'yes', katakanaAnswer: 'yes', romajiHelp: 'off' });
       expect(onKanaStart).not.toHaveBeenCalled();
       expect(screen.queryByTestId('kana-question')).toBeNull();
       document.body.innerHTML = '';
     }
+  });
+
+  it('Yes then N stores katakana No, sets romaji help to Auto, and starts no run', async () => {
+    today.value = todayWith(0);
+    const onKanaStart = renderTitle();
+    await screen.findByTestId('kana-question');
+    await userEvent.keyboard('y');
+    await userEvent.keyboard('n');
+    expect(getSettings()).toMatchObject({ kanaAnswer: 'yes', katakanaAnswer: 'no', romajiHelp: 'auto' });
+    expect(onKanaStart).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('kana-question')).toBeNull();
+  });
+
+  it('asks "And katakana?" after a click on Yes, and takes its answer by click', async () => {
+    today.value = todayWith(0);
+    renderTitle();
+    fireEvent.click(await screen.findByTestId('kana-answer-yes'));
+    fireEvent.click(screen.getByTestId('katakana-answer-no'));
+    expect(getSettings()).toMatchObject({ kanaAnswer: 'yes', katakanaAnswer: 'no' });
   });
 
   it('can be answered with a click', async () => {

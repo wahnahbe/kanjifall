@@ -21,6 +21,12 @@ export const PLAN = {
    *  point, to be checked against real play (design §4.3). */
   kanaSolidMs: 1_500,
   kanaSolidClears: 3,
+  /** Kana words (kana PRD R8, kana phase 2 design §3.1) start once a kana
+   *  pool's first kanaBaseRows rows (its 46 base kana) pass the gate, and at
+   *  most kanaWordsOffered of them are new at a time, so a row's own kana are
+   *  not crowded out of the run's introductions. */
+  kanaBaseRows: 10,
+  kanaWordsOffered: 4,
   /** Review-draw weight = floor + weakness·w + staleness·w (§3.4). The floor
    *  keeps a perfect card rare but never unreachable. */
   reviewWeightFloor: 0.1,

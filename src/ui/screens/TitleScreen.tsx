@@ -3,7 +3,7 @@ import { DAILY_OFFLINE, dailyIsWaiting, dailyLine } from '../../daily';
 import { fetchDaily } from '../../data/dailyClient';
 import { getSettings, updateSettings } from '../../data/settings';
 import { fetchToday } from '../../data/todayClient';
-import { kanaAnswerStartsRun, settingsForKanaAnswer, shouldAskKana, type KanaAnswer } from '../../kanaQuestion';
+import { kanaAnswerStartsRun, settingsForKanaAnswer, shouldAskKana, type KanaAnswer, type KatakanaAnswer } from '../../kanaQuestion';
 import { refreshKanaSolid, romajiDefault } from '../../romajiHelp';
 import { KanaQuestion } from './KanaQuestion';
 import { cssHex, PALETTE } from '../../design/palette';
@@ -90,8 +90,8 @@ export function TitleScreen({
     };
   }, []);
   const answerKana = useCallback(
-    (answer: KanaAnswer) => {
-      updateSettings(settingsForKanaAnswer(answer));
+    (answer: KanaAnswer, katakana?: KatakanaAnswer) => {
+      updateSettings(settingsForKanaAnswer(answer, katakana));
       setAskKana(false);
       if (kanaAnswerStartsRun(answer)) onKanaStart?.();
     },

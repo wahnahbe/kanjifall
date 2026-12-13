@@ -1,7 +1,7 @@
 # Kana, Phase 2: Katakana, Kana Words and Loanwords — Design Spec
 
 **Date:** 2026-12-12
-**Status:** Approved for building. Both questions in §9 were settled on 2026-12-12.
+**Status:** Implemented on `kana-phase-2`. Both questions in §9 were settled on 2026-12-12 before building. Where the build went further than this text, the text was changed to match (§2, §3.1, §3.4).
 **Branch:** `kana-phase-2`, cut from `kana-phase-1` (PR #37).
 **Scope:** Both scripts, and real words as the payoff. The Katakana pool is opened in kana mode; once a script's base rows are solid, kana mode starts to drop in the JLPT words written in that script alone (R8); a loanword is shown as written wherever it clears (R10); and a player who reads hiragana but not katakana is helped with katakana only (Q9).
 **Builds on:** `2026-12-12-kana-prd.md` (R8, R10, Q8, Q9), `2026-12-12-kana-phase-1-design.md` (kana mode, the kana plan, solid, the ceremony, romaji help, the question). §8 lists what it amends.
@@ -26,7 +26,7 @@ Phase 1 teaches hiragana as a chart. Phase 2 makes the chart read something:
 
 - The run chooser's kana pools become **Hiragana** and **Katakana** (`KANA_POOLS` in `SetupScreen.tsx`); `App`'s `VALID_POOLS` gains `'katakana'`. Hiragana stays first and is the pool kana mode opens on. Katakana is open from the start (§9, Q-A, decided).
 - The planner, loader, tier line, notices and speed bar already handle it (phase 1 §3): 24 rows, the last three the extended loanword kana (ファ, ティ, ウィ…).
-- **The ceremony's example** (phase 1 §5.1) becomes script-aware: a katakana's example is a word written in katakana alone. N5 has too few (12 of the 46 base katakana have none), so the search is **N5 first, then N4 to N2**, ranked as before with the easier level first after "fewest unmet". ヌ is in no JLPT katakana word and gets a written example, **カヌー** / kanuu / canoe. ヲ is in none and is never written in a loanword; it shows no example. The same N5-then-the-rest rule applies to hiragana, which changes nothing there (every base hiragana already has an N5 example).
+- **The ceremony's example** (phase 1 §5.1) becomes script-aware: a katakana's example is a word written in katakana alone. N5 has too few (12 of the 46 base katakana have none), so the search is **N5 first, then N4 to N2**, ranked as before with the easier level first after "fewest unmet". ヌ is in no JLPT katakana word and gets a written example, **カヌー** / kanuu / canoe. ヲ is in none and is never written in a loanword; it shows no example. The same N5-then-the-rest rule applies to hiragana. Every base hiragana already has an N5 example, so those are unchanged, but the dakuten and yōon hiragana with no example drop from 19 to 7 (にゃ ひゅ みゅ びゃ びゅ ぴゃ ぴゅ).
 
 ## 3. Kana words (R8)
 
@@ -38,7 +38,7 @@ For a kana pool, after its **base rows** (rows 1–10: the 46 base kana) all pas
 - **New:** eligible words not yet introduced go into `newCardIds` beside the active row's kana, at most `PLAN.kanaWordsOffered` (4) at a time: the easiest level first, then card id. The spawner shuffles new cards, so four keeps the row's kana from being crowded out while a word or two arrives each run. A word is introduced by the normal word ceremony, with romaji help.
 - **Seen:** every introduced eligible word, wherever it was introduced (a word met in Recall is seen here too), with a review weight.
 
-A word whose kana are not all met is locked in kana mode, even when it was introduced elsewhere: kana mode never asks for a kana the player has not been taught.
+A word whose kana are not all met is locked in kana mode, even when it was introduced elsewhere: kana mode never asks for a kana the player has not been taught. So is a word with a character the table does not teach (ゔ, a lone small kana: `isTaughtKana`). っ, ッ and ー are not kana of their own (phase 1 §6.2) and do not lock a word: they are typed by doubling a consonant and with `-`, and romaji help shows how.
 
 The base-row condition reads the tier progress the plan already computes: the active row is past 10, or the pool is complete.
 
@@ -54,7 +54,7 @@ Kana mode still needs them for its own review: the kana plan weighs a seen word,
 
 ### 3.4 The client's pool
 
-`loadPool('hiragana')` returns the script's kana cards and its kana-only JLPT words (from the level files, cached). The plan decides which of them fall; a word that is neither new nor seen is locked, as everywhere (tiered-vocab §5.3).
+`loadPool('hiragana')` returns the script's kana cards, then its kana-only JLPT words: 104 kana and 222 words for Hiragana, 116 and 334 for Katakana. The words come from the four level files, through the loader's cache, so a kana pool now fetches them once where phase 1 fetched nothing. The plan decides which of them fall; a word that is neither new nor seen is locked, as everywhere (tiered-vocab §5.3).
 
 ## 4. Solid and romaji help
 

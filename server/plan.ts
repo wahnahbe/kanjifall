@@ -1,6 +1,6 @@
-import { asc, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import type { GameMode, RunPlan, TierProgress } from '../src/shared/api';
-import { KANA_CARDS, type KanaScript } from '../src/shared/kana';
+import { KANA_CARDS, isTaughtKana, kanaUnits, readingScript, type KanaScript } from '../src/shared/kana';
 import { cardStrength, evaluateDirection, groupByCard, isKanaSolid, type CardAttemptGroup } from './cardScoring';
 import { startOfLocalDay } from './dates';
 import { attempts } from './db/schema';
@@ -249,6 +249,7 @@ export function computeRunPlan(
  * solid (isKanaSolid: accurate AND fast). One entry in `tiers`, named by the
  * script. The cards are in the table's order, so a row's ceremonies come
  * あいうえお, not by id. Introductions spend the shared daily budget (§3.2).
+ * Once the base rows pass, the script's kana words join (kanaWordPlan).
  */
 function computeKanaRunPlan(handle: DbHandle, script: KanaScript, idPrefix: string, nowMs: number): RunPlan {
   const order = new Map(KANA_CARDS[script].map((card, i) => [card.id, i]));
@@ -256,7 +257,65 @@ function computeKanaRunPlan(handle: DbHandle, script: KanaScript, idPrefix: stri
     .prepare(`SELECT id, jlpt, tier, kanji FROM cards WHERE source = 'kana' AND id LIKE ?`)
     .all(`${idPrefix}%`) as PoolCardRow[])
     .sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
-  return planOverTiers(handle, nowMs, poolCards, [{ level: script, cards: poolCards }], 'kana', isKanaSolid);
+  const plan = planOverTiers(handle, nowMs, poolCards, [{ level: script, cards: poolCards }], 'kana', isKanaSolid);
+  const progress = plan.tiers[0];
+  const baseDone = progress !== undefined && (progress.index === null || progress.index > PLAN.kanaBaseRows);
+  if (!baseDone) return plan;
+  const words = kanaWordPlan(handle, script, nowMs);
+  return {
+    ...plan,
+    newCardIds: [...plan.newCardIds, ...words.newCardIds],
+    seenCards: [...plan.seenCards, ...words.seenCards],
+  };
+}
+
+/**
+ * Kana words (kana PRD R8, kana phase 2 design §3.1): the JLPT words with no
+ * kanji form written in `script` alone, once every kana in them has been
+ * introduced. Introduced ones are seen, wherever they were introduced; the
+ * rest are new, at most PLAN.kanaWordsOffered, the easiest level first, then
+ * by id. A word with a kana not yet met is locked. Weights and owning read
+ * the word's kana-mode attempts only: its other attempts are about knowing
+ * the word, and kana mode's are not evidence of that (§3.3).
+ */
+function kanaWordPlan(
+  handle: DbHandle,
+  script: KanaScript,
+  nowMs: number,
+): Pick<RunPlan, 'newCardIds' | 'seenCards'> {
+  const introduced = new Set(
+    (handle.sqlite.prepare('SELECT card_id AS id FROM introductions').all() as { id: string }[]).map((r) => r.id),
+  );
+  const metGlyphs = new Set(KANA_CARDS[script].filter((card) => introduced.has(card.id)).map((card) => card.kana[0]));
+  const rows = handle.sqlite
+    .prepare(`SELECT id, jlpt, kana FROM cards WHERE source = 'jlpt' AND kanji IS NULL`)
+    .all() as { id: string; jlpt: number; kana: string }[];
+  const eligible = rows
+    .filter((row) => {
+      const reading = (JSON.parse(row.kana) as string[])[0] ?? '';
+      return readingScript(reading) === script
+        && isTaughtKana(reading)
+        && kanaUnits(reading).every((unit) => metGlyphs.has(unit));
+    })
+    .sort((a, b) => b.jlpt - a.jlpt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  const kanaAttempts = handle.db
+    .select()
+    .from(attempts)
+    .where(eq(attempts.mode, 'kana'))
+    .orderBy(asc(attempts.createdAt))
+    .all()
+    .filter((a) => a.createdAt <= nowMs);
+  const grouped = groupByCard(kanaAttempts, () => true);
+
+  const newCardIds: string[] = [];
+  const seenCards: RunPlan['seenCards'] = [];
+  for (const { id } of eligible) {
+    const group = grouped.get(id);
+    if (introduced.has(id)) seenCards.push({ id, weight: cardWeight(group, nowMs), owned: isOwned(group) });
+    else if (newCardIds.length < PLAN.kanaWordsOffered) newCardIds.push(id);
+  }
+  return { newCardIds, seenCards };
 }
 
 /** What every tiered pool shares: the active tier of each group, then the

@@ -155,9 +155,15 @@ describe('the server accepts kanji as a mode', () => {
 
 describe('kanji-mode attempts are not evidence of knowing a card', () => {
   it('isKnowledgeEvidence: reading and recall are, kanji is not', () => {
-    expect(isKnowledgeEvidence({ mode: 'reading' })).toBe(true);
-    expect(isKnowledgeEvidence({ mode: 'recall' })).toBe(true);
-    expect(isKnowledgeEvidence({ mode: 'kanji' })).toBe(false);
+    expect(isKnowledgeEvidence({ mode: 'reading', cardId: 'n5-001' })).toBe(true);
+    expect(isKnowledgeEvidence({ mode: 'recall', cardId: 'n5-001' })).toBe(true);
+    expect(isKnowledgeEvidence({ mode: 'kanji', cardId: 'n5-001' })).toBe(false);
+  });
+
+  it("isKnowledgeEvidence: kana mode is for a kana's own card, not a word's (kana phase 2 design §3.3)", () => {
+    expect(isKnowledgeEvidence({ mode: 'kana', cardId: 'kana-h-a' })).toBe(true);
+    expect(isKnowledgeEvidence({ mode: 'kana', cardId: 'kana-k-ka' })).toBe(true);
+    expect(isKnowledgeEvidence({ mode: 'kana', cardId: 'n5-001' })).toBe(false);
   });
 
   it('groupByCard leaves them out of every bucket, and a kanji-only card has no group', () => {

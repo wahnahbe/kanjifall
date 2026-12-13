@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { visualParams } from '../../design/visualParams';
-import { romajiFor, useKanaSolid } from '../../romajiHelp';
+import { romajiFor, scriptsRead, useKanaSolid } from '../../romajiHelp';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import { useSettings } from '../useSettings';
 import { warmInkCanvas } from '../inkCanvas';
@@ -28,7 +28,8 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
   // only — flat at `reduced` and `off`. useSettings() (not a one-off
   // getSettings() read) so a live settings change repaints immediately,
   // matching every other effects-driven surface in the HUD/playfield.
-  const { effects, romajiHelp } = useSettings();
+  const settings = useSettings();
+  const { effects, romajiHelp } = settings;
   const solidKana = useKanaSolid();
   const glowFull = effects === 'full';
   // Ink-miss spec §4: a wrong answer is shown on the buffer. Counted here,
@@ -82,7 +83,7 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
   // Romaji help (kana phase 1 design §6.2): under the reading of the word just
   // won, never on a falling word. Kana mode's gloss flank is already the
   // romaji, so it has none.
-  const wonRomaji = lastWon === null || snapshot.mode === 'kana' ? null : romajiFor(lastWon.kana[0], romajiHelp, solidKana);
+  const wonRomaji = lastWon === null || snapshot.mode === 'kana' ? null : romajiFor(lastWon.kana[0], romajiHelp, solidKana, scriptsRead(settings));
   return (
     <div className={glowFull ? 'hud hud-glow' : 'hud'}>
       <div className="hud-stripe" />

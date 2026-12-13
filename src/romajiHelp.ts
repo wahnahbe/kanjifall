@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { toRomaji } from 'wanakana';
 import type { Settings } from './data/settings';
 import { kanaSolidSchema, type Today } from './shared/api';
-import { kanaUnits } from './shared/kana';
+import { kanaUnits, readingScript, type KanaScript } from './shared/kana';
 
 /** The Reading runs from which a database that has never chosen gets romaji
  *  help Off, so its owner sees no change (kana PRD R6). */
@@ -13,20 +13,37 @@ export type RomajiHelp = NonNullable<Settings['romajiHelp']>;
 /**
  * The romaji to show under a reading, or null for none (kana phase 1 design
  * §6.2). Always shows it, Off never; Auto shows it while any kana of the
- * reading is not solid. `solid` is null when the solid kana are not known
- * (the server is down, or has not answered yet): Auto then shows it, as
- * Always. Unset help reads as Always (§6.1). The romaji is of the whole
- * reading. Never call it for a falling word: it would give the answer away.
+ * reading is not read: solid, or of a script the player said they read
+ * (`read`, kana phase 2 design §6). `solid` is null when the solid kana are
+ * not known (the server is down, or has not answered yet): only the scripts
+ * read count then, so a reading with any other kana shows it, as Always.
+ * Unset help reads as Always (§6.1). The romaji is of the whole reading.
+ * Never call it for a falling word: it would give the answer away.
  */
 export function romajiFor(
   reading: string,
   help: Settings['romajiHelp'],
   solid: ReadonlySet<string> | null,
+  read: ReadonlySet<KanaScript> = NO_SCRIPTS,
 ): string | null {
   const mode = help ?? 'always';
   if (mode === 'off') return null;
-  if (mode === 'auto' && solid !== null && kanaUnits(reading).every((unit) => solid.has(unit))) return null;
+  const isRead = (unit: string): boolean => {
+    const script = readingScript(unit);
+    return (script !== null && read.has(script)) || (solid !== null && solid.has(unit));
+  };
+  if (mode === 'auto' && kanaUnits(reading).every(isRead)) return null;
   return toRomaji(reading);
+}
+
+const NO_SCRIPTS: ReadonlySet<KanaScript> = new Set();
+const HIRAGANA_READ: ReadonlySet<KanaScript> = new Set(['hiragana']);
+
+/** The scripts the player said they read, for romaji help on Auto (kana
+ *  phase 2 design §6): hiragana after Yes then No to "And katakana?". Any
+ *  other answer gives none, and Yes, Yes has romaji help Off anyway. */
+export function scriptsRead(settings: Pick<Settings, 'kanaAnswer' | 'katakanaAnswer'>): ReadonlySet<KanaScript> {
+  return settings.kanaAnswer === 'yes' && settings.katakanaAnswer === 'no' ? HIRAGANA_READ : NO_SCRIPTS;
 }
 
 /**

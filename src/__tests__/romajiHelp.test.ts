@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  getKanaSolid, refreshKanaSolid, resetKanaSolid, romajiDefault, romajiFor, ROMAJI_OFF_FROM_READING_RUNS,
+  getKanaSolid, refreshKanaSolid, scriptsRead, resetKanaSolid, romajiDefault, romajiFor, ROMAJI_OFF_FROM_READING_RUNS,
 } from '../romajiHelp';
 import type { Today } from '../shared/api';
 
@@ -68,5 +68,32 @@ describe('the solid kana', () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('down'));
     await refreshKanaSolid();
     expect(getKanaSolid()).toBeNull();
+  });
+});
+
+describe('a hiragana reader who does not read katakana (kana phase 2 design §6)', () => {
+  const hiraganaOnly = scriptsRead({ kanaAnswer: 'yes', katakanaAnswer: 'no' });
+
+  it('counts every hiragana as read on Auto, and shows romaji under a loanword until its katakana are solid', () => {
+    expect(romajiFor('ねこ', 'auto', new Set(), hiraganaOnly)).toBeNull();
+    expect(romajiFor('カメラ', 'auto', new Set(), hiraganaOnly)).toBe('kamera');
+    expect(romajiFor('カメラ', 'auto', new Set(['カ', 'メ', 'ラ']), hiraganaOnly)).toBeNull();
+  });
+
+  it('still reads hiragana with the server down, and shows romaji for katakana then', () => {
+    expect(romajiFor('ねこ', 'auto', null, hiraganaOnly)).toBeNull();
+    expect(romajiFor('カメラ', 'auto', null, hiraganaOnly)).toBe('kamera');
+  });
+
+  it('reads no script for any other answer', () => {
+    expect(scriptsRead({ kanaAnswer: 'yes', katakanaAnswer: 'yes' }).size).toBe(0);
+    expect(scriptsRead({ kanaAnswer: 'yes' }).size).toBe(0); // answered before phase 2: help is Off anyway
+    expect(scriptsRead({ kanaAnswer: 'no' }).size).toBe(0);
+    expect(romajiFor('ねこ', 'auto', new Set(), scriptsRead({ kanaAnswer: 'little' }))).toBe('neko');
+  });
+
+  it('does not change Always or Off', () => {
+    expect(romajiFor('ねこ', 'always', null, hiraganaOnly)).toBe('neko');
+    expect(romajiFor('カメラ', 'off', null, hiraganaOnly)).toBeNull();
   });
 });

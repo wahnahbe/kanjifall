@@ -1,6 +1,6 @@
 import type { Card, GameMode } from '../engine/types';
 import { listCardsResponseSchema } from '../shared/api';
-import { KANA_CARDS, KANA_LIST_VERSION } from '../shared/kana';
+import { KANA_CARDS, KANA_LIST_VERSION, readingScript } from '../shared/kana';
 import { levelFileSchema, toCards } from './schema';
 
 export type LevelId = 'n5' | 'n4' | 'n3' | 'n2';
@@ -123,8 +123,14 @@ async function loadListPool(pool: ListPoolId): Promise<LoadedPool> {
 /** Mixed = uniform concatenation in M2; profile-weighted mixing arrives in M3. */
 export async function loadPool(pool: PlayablePool): Promise<LoadedPool> {
   if (isListPool(pool)) return loadListPool(pool);
-  // The kana are a table in code (kana phase 0 design §2.1): nothing to fetch.
-  if (isKanaPool(pool)) return { cards: [...KANA_CARDS[pool]], listVersion: KANA_LIST_VERSION };
+  // The kana are a table in code (kana phase 0 design §2.1). With them come
+  // the script's kana words (kana phase 2 design §3.4): every JLPT word with
+  // no kanji form written in that script alone. The plan decides which fall.
+  if (isKanaPool(pool)) {
+    const levels = await Promise.all(MIXED_ORDER.map(loadLevel));
+    const words = levels.flat().filter((card) => card.kanji === null && readingScript(card.kana[0]) === pool);
+    return { cards: [...KANA_CARDS[pool], ...words], listVersion: KANA_LIST_VERSION };
+  }
   if (pool !== 'mixed') {
     const cards = await loadLevel(pool);
     return { cards, listVersion: listVersions.get(pool)! };

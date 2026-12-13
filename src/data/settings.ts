@@ -26,6 +26,10 @@ export const settingsSchema = z.object({
   /** The answer to "Can you read hiragana?" (kana PRD R16, design §7). Once
    *  set, the question is never asked on this device again. */
   kanaAnswer: z.enum(['no', 'little', 'yes']).optional(),
+  /** The answer to "And katakana?", asked after a Yes (kana PRD Q9, kana
+   *  phase 2 design §6). 'no' makes romaji help on Auto count every hiragana
+   *  as read. Unset for a device that answered before it was asked. */
+  katakanaAnswer: z.enum(['no', 'yes']).optional(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
