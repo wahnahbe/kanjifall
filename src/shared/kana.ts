@@ -22,6 +22,11 @@ export const KANA_LIST_VERSION = 'kana-v1';
 
 export type KanaScript = 'hiragana' | 'katakana';
 
+/** R17's speed bar: a kana clear counts as fast under this much time on the
+ *  kana (ms_on_word). One number for the server's solid rule (PLAN) and the
+ *  client's placement count (kana phase 3 design §2.2). */
+export const KANA_SPEED_BAR_MS = 1_500;
+
 /** [hiragana or null for katakana-only, katakana, typed, sound?, gloss?].
  *  `sound` and `gloss` default to `typed`. */
 type Entry = readonly [string | null, string, string, string?, string?];

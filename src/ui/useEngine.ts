@@ -262,6 +262,7 @@ export function useEngine() {
         snapshot: () => ({
           ...engine.getSnapshot(),
           firstAirborneReading: engine.getWords()[0]?.card.kana[0] ?? null,
+          airborneReadings: engine.getWords().map((w) => w.card.kana[0]),
           firstAirborneKanji: engine.getWords()[0]?.kanji?.char ?? null,
         }),
       };

@@ -32,6 +32,9 @@ export function computeOwed(handle: DbHandle, mode: GameMode, nowMs: number): Ow
        ) k ON k.card_id = a.card_id
        WHERE a.mode = ? AND a.outcome = 'miss' AND a.created_at <= ?
          AND (k.at IS NULL OR a.created_at > k.at)
+         -- A kana that lands in a placement wave is not owed: it was never
+         -- taught, and placement is a test (kana phase 3 design §2.4).
+         AND a.run_id NOT IN (SELECT id FROM runs WHERE pool LIKE 'placement:%')
        GROUP BY a.card_id
        HAVING MAX(a.created_at) >= ?
        ORDER BY lastDroppedAt DESC, MAX(a.id) DESC

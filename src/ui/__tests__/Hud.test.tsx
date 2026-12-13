@@ -143,6 +143,14 @@ describe('answer flanks (answer-flanks spec)', () => {
     expect(screen.getByTestId('flank-reading')).toHaveTextContent(/^あたたかい$/);
   });
 
+  it('shows no pips in a run with no hearts (kana phase 3 design §2.5)', () => {
+    const { unmount } = render(<Hud snapshot={{ ...snapshot, lives: 0, noLives: true }} lastWon={null} />);
+    expect(screen.queryByTestId('lives')).toBeNull();
+    unmount();
+    render(<Hud snapshot={snapshot} lastWon={null} />);
+    expect(screen.getByTestId('lives')).toBeInTheDocument();
+  });
+
   it('shows a loanword in katakana, as written, in Recall and Listening (kana PRD R10)', () => {
     const camera = { ...aoi, id: 'n5-camera', kanji: null, kana: ['カメラ'], gloss: 'camera' };
     for (const mode of ['recall', 'listening'] as const) {

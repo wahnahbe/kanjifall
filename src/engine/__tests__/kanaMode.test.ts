@@ -78,3 +78,32 @@ describe('kana mode', () => {
     expect(kill?.type === 'wordKilled' && kill.msOnWord).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe('a run with no hearts (kana phase 3 design §2.5)', () => {
+  it('loses nothing when a kana lands, and goes on to the end of its one wave', () => {
+    const cards = ['kana-h-a', 'kana-h-i', 'kana-h-u', 'kana-h-e', 'kana-h-o'].map(kana);
+    const engine = new GameEngine({
+      cards, mode: 'kana', seed: 5,
+      config: { ...config, lives: 0, maxWaves: 1, baseWaveSize: 5, maxWaveSize: 5, maxRepeatsPerWave: 1, baseFallSpeed: 0.5 },
+      plan: { newCardIds: [], seenCards: cards.map((c) => ({ id: c.id, weight: 1, owned: false })), runBudget: 0, perWaveNewCap: 0 },
+    });
+    const events: GameEvent[] = [];
+    engine.subscribe((e) => events.push(e));
+    engine.start();
+    expect(engine.getSnapshot().noLives).toBe(true);
+    let now = 0;
+    while (engine.getSnapshot().status !== 'gameOver' && now < 60_000) {
+      now += 16;
+      engine.tick(now);
+    }
+    const missed = events.filter((e) => e.type === 'wordMissed');
+    expect(missed).toHaveLength(5); // every kana fell once, and landed
+    expect(engine.getSnapshot().lives).toBe(0);
+    expect(engine.getSnapshot().cleared).toBe(true); // ended by its wave cap, not by dying
+  });
+
+  it('is not set for an ordinary run', () => {
+    const engine = new GameEngine({ cards: [kana('kana-h-a')], mode: 'kana', seed: 1, config });
+    expect(engine.getSnapshot().noLives).toBeUndefined();
+  });
+});

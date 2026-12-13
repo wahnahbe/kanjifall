@@ -10,6 +10,8 @@ declare global {
     __kotoba?: {
       snapshot(): EngineSnapshot & {
         firstAirborneReading?: string | null;
+        /** Every airborne word's reading, in spawn order. */
+        airborneReadings?: string[];
         /** Kanji mode: the kanji the first airborne word shows. */
         firstAirborneKanji?: string | null;
       };

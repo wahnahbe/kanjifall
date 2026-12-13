@@ -1,4 +1,5 @@
 import { DEFAULT_CONFIG, LANES, STEP_MS } from './constants';
+import { lookalikePartners } from '../shared/kanaLookalikes';
 import { InputBuffer } from './InputBuffer';
 import { hasKanji, kanjiOf } from './kanji';
 import {
@@ -122,7 +123,9 @@ export class GameEngine {
     const kanjiMode = this.mode === 'kanji';
     const spawnPool = kanjiMode ? pool.filter((c) => this.fallingKanji(c).length > 0) : pool;
     const spawnPlan: EnginePlan = kanjiMode ? { ...plan, newCardIds: [], runBudget: 0, perWaveNewCap: 0 } : plan;
-    this.spawner = new Spawner(spawnPool, mulberry32(opts.seed), this.config, spawnPlan);
+    // Kana mode drills look-alike kana in the same wave (kana phase 3 design §4).
+    const lookalikes = this.mode === 'kana' ? lookalikePartners(spawnPool) : undefined;
+    this.spawner = new Spawner(spawnPool, mulberry32(opts.seed), this.config, spawnPlan, lookalikes);
     // Recall shows only the gloss, and many glosses belong to several cards
     // (122 of N5's 630). Every card of the pool counts, introduced or not: a
     // right answer is right whether or not the game has taught it yet.
@@ -252,6 +255,7 @@ export class GameEngine {
       mode: this.mode,
       score: this.score,
       lives: this.lives,
+      ...(this.config.lives === 0 ? { noLives: true as const } : {}),
       wave: this.wave,
       combo: this.combo,
       maxCombo: this.maxCombo,
@@ -362,7 +366,8 @@ export class GameEngine {
   private missWord(word: AirborneWord): void {
     this.words = this.words.filter((w) => w.instanceId !== word.instanceId);
     this.missed.push(word.card);
-    this.lives -= 1;
+    const hearts = this.config.lives > 0; // 0: no hearts, nothing to lose
+    if (hearts) this.lives -= 1;
     this.waveClean = false;
     this.combo = 0;
     this.freeAtMs = this.timeMs;
@@ -379,7 +384,7 @@ export class GameEngine {
       }
     }
     this.emit({ type: 'wordMissed', word, lapse, light: word.light });
-    if (this.lives <= 0) {
+    if (hearts && this.lives <= 0) {
       this.status = 'gameOver';
       this.emit({
         type: 'gameOver', score: this.score, wave: this.wave, ownedIds: [...this.lightById.keys()],

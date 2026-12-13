@@ -1,7 +1,7 @@
 # Kana, Phase 3: Placement and Look-alike Kana — Design Spec
 
 **Date:** 2026-12-12
-**Status:** Approved for building. Both questions in §8 were settled on 2026-12-12.
+**Status:** Implemented on `kana-phase-3`. Both questions in §8 were settled on 2026-12-12 before building. Where the build went further than this text, the text was changed to match (§2.4, §2.5, §3, §6).
 **Branch:** `kana-phase-3`, cut from `kana-phase-2` (PR #38).
 **Scope:** PRD R7 and R9, and the design answer to Q4.
 - **Placement:** a player who already reads a script proves it in one wave, and skips the rows they know.
@@ -59,6 +59,9 @@ A placement run is an ordinary run whose pool is `placement:hiragana` or `placem
   - the kana plan (§2.3),
   - kana words' met glyphs,
   - `GET /api/kana/solid`, so romaji help on Auto knows placed kana are solid.
+- **A kana that lands in placement costs nothing.** It was never taught, and placement is a test:
+  - It is **not owed.** `computeOwed` leaves placement runs' drops out, so the next revenge round doesn't drop kana the player hasn't learned, and the page never adds them to its revenge pool.
+  - It is **not a miss against learning it.** The plan and the solid route drop placement runs' misses before grouping (`withoutPlacementMisses`), so a kana that landed in placement starts its rows as if it had never fallen. Its clears stay: they are real fast clears.
 
 ### 2.5 The client
 
@@ -66,16 +69,19 @@ A placement run is an ordinary run whose pool is `placement:hiragana` or `placem
   - **Plan:** every kana of the script as a seen card at weight 1. No new cards, no budget.
   - **Config overrides:** `maxWaves: 1`, a wave the size of the script, `maxRepeatsPerWave: 1`, the pace in §2.1, and no hearts.
   - **"No hearts" is a new engine option,** `lives: 0`: nothing is lost when a kana lands, and the HUD shows no pips.
-- **Results:** the normal results screen, with one line in place of the tier line:
-  - **Placed 38 of 104 hiragana — rows 1 to 7 are solid.**
+- **Results:** the normal results screen, with a plain line of its own (`placement-line`), never the tier celebration: placing nothing is no occasion for a seal and a fanfare.
+  - **Placed 38 of 104 hiragana — rows 1 to 7 are solid.** Also: *row 1 is solid*, *every row is solid*.
   - When nothing was placed: **Nothing placed this time — the rows start from あ.**
+  - The rows come from the kana pool's plan, asked for once the recorder has sent the run's attempts (`RunRecorder.settled()`), so they include this run. With no answer, the line stops after the count.
+  - The count is the page's own: clears under the speed bar, rounded as the recorder rounds them, so it agrees with the server. The speed bar is one shared number, `KANA_SPEED_BAR_MS`, tied to `PLAN.kanaSolidMs` by a test.
 - **No best score is kept for a placement run.** The results screen shows none, and a placement run's score never becomes a Hiragana run's best, because the two pool keys differ.
 
 ## 3. Where placement is offered
 
 Decided (§8, Q-A):
 - **The first-run question's A little** starts a Hiragana placement run. Phase 1 kept A little the same as No until placement existed.
-- **The run chooser,** in kana mode, gets a **Placement** button beside Begin for the selected kana pool: **Already read Hiragana? Prove it in one wave.** It can be taken any time.
+- **The run chooser,** in kana mode, gets a **Placement** button under the pools, for the selected kana pool: **Already read Hiragana? Prove it in one wave.** It can be taken any time.
+- **The URL** `?mode=kana&pool=placement:hiragana` starts one too, as other runs start from the URL, for the end-to-end test.
 
 ## 4. Look-alike kana in one wave (R9)
 
@@ -100,7 +106,7 @@ A test checks that every glyph in the list is a kana card. Editing the list chan
 
 The draw uses the engine's seeded rng, so a seed still makes the same run.
 
-Nothing changes outside kana mode: a word's kana are not drawn as look-alikes.
+Nothing changes outside kana mode: the engine gives the spawner look-alikes only in kana mode, and only kana cards have any (a word's kana are not drawn as look-alikes). A wave with no look-alike to pull draws exactly as before: the rng is not touched.
 
 ## 5. Q4: romaji under the whole reading
 
@@ -119,12 +125,13 @@ The PRD left a design choice: show romaji under the whole reading, or only under
 - **Kana solid route:** includes placed kana.
 - **The client plan and config:** every kana once, one wave, no hearts.
 - **The engine:** with `lives: 0`, a landed kana costs nothing and the run goes on. The HUD shows no pips.
-- **Results:** the placement line, and no best score.
-- **Look-alikes:** every glyph in the list is a kana card. A drawn kana pulls in a met look-alike at the set odds (checked over many seeds). An unmet look-alike is never pulled in. Comebacks and introductions are never replaced. Nothing changes outside kana mode.
+- **Results:** the placement line, plain, with no celebration; no best score.
+- **Placement landings:** not owed, and not a miss against learning the kana.
+- **Look-alikes:** every glyph in the list is a kana card. A drawn kana pulls in a met look-alike at the set odds (checked over many seeds). An unmet look-alike is never pulled in. The wave keeps its size and its comeback. A pool with no look-alikes draws exactly as before.
 - **The question:** A little starts a Hiragana placement run.
 - **The chooser:** the Placement button begins a placement run for the selected pool.
 
-**End to end:** a Hiragana placement run in which the test clears the first few kana fast and lets the rest land. The results say how many were placed. The next Hiragana run opens without the placed kana's ceremonies.
+**End to end:** a Hiragana placement run, with no ceremony and no hearts, in which the test clears four kana fast and ends the run. The results say how many were placed, with no best score, and `GET /api/kana/solid` lists the four. The test places none of the あ row, so the new-player test in the same file still opens on the あ row whichever runs first; skipping placed rows is covered by the plan's unit tests.
 
 ## 7. What this amends
 

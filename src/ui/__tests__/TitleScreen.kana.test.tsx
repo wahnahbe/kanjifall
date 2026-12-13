@@ -72,13 +72,16 @@ describe('the first-run question', () => {
     expect(screen.queryByTestId('kana-question')).toBeNull();
   });
 
-  it('L does the same as No for now, and is stored as A little', async () => {
+  it('L starts a Hiragana placement wave, and is stored as A little (phase 3 design §3)', async () => {
     today.value = todayWith(0);
-    const onKanaStart = renderTitle();
+    const onKanaStart = vi.fn();
+    const onKanaPlacement = vi.fn();
+    render(<TitleScreen onStart={vi.fn()} onStats={vi.fn()} onSettings={vi.fn()} onKanaStart={onKanaStart} onKanaPlacement={onKanaPlacement} />);
     await screen.findByTestId('kana-question');
     await userEvent.keyboard('l');
     expect(getSettings()).toMatchObject({ kanaAnswer: 'little', romajiHelp: 'auto' });
-    expect(onKanaStart).toHaveBeenCalledTimes(1);
+    expect(onKanaPlacement).toHaveBeenCalledTimes(1);
+    expect(onKanaStart).not.toHaveBeenCalled();
   });
 
   it('Y and Esc ask "And katakana?" next (phase 2 design §6)', async () => {

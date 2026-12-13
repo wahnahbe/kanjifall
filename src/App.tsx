@@ -32,6 +32,11 @@ import { StatsScreen } from './ui/screens/StatsScreen';
 import { TitleScreen } from './ui/screens/TitleScreen';
 import { useEngine } from './ui/useEngine';
 import { refreshKanaSolid } from './romajiHelp';
+import {
+  PLACEMENT_NOTICE, placementCards, placementConfig, placementLine, placementPlan, placementPool, placementScriptOf,
+  placesKana,
+} from './placement';
+import { KANA_LIST_VERSION, type KanaScript } from './shared/kana';
 
 type Screen = 'title' | 'setup' | 'game' | 'stats' | 'import' | 'settings';
 
@@ -51,11 +56,14 @@ function isPlannablePool(pool: string): pool is PlayablePool {
  */
 const REPLAY_NOTICE = 'Replay — review only, no new words this run.';
 
-function runFromUrl(): { mode: GameMode; pool: PlayablePool } | null {
+function runFromUrl(): { mode: GameMode; pool: PlayablePool } | { placement: KanaScript } | null {
   const params = new URLSearchParams(window.location.search);
   const mode = params.get('mode') as GameMode | null;
   const pool = params.get('pool');
   if (mode === null || pool === null || !VALID_MODES.includes(mode)) return null;
+  // ?mode=kana&pool=placement:hiragana starts a placement wave (kana phase 3).
+  const placement = placementScriptOf(pool);
+  if (placement !== null) return mode === 'kana' ? { placement } : null;
   if ((VALID_POOLS as readonly string[]).includes(pool) || isListPool(pool)) {
     return { mode, pool: pool as PlayablePool };
   }
@@ -216,6 +224,8 @@ export default function App() {
   // Reset alongside planNotice so a replay never shows a stale prior run's
   // achievement before its own gameOver has had a chance to recompute it.
   const [tierAdvance, setTierAdvance] = useState<string | null>(null);
+  // A placement wave's results line (kana phase 3 design §2.5), or null.
+  const [placementResult, setPlacementResult] = useState<string | null>(null);
   // Every word dropped this sitting and not cleared since, newest first, each
   // entry in the mode it was dropped in (src/revengePool.ts). Fed by every
   // run's events below; never reset — a word dropped two runs ago is still
@@ -228,6 +238,9 @@ export default function App() {
   const [runMode, setRunMode] = useState<GameMode>('reading');
   // Its pool likewise: the atmosphere picks the field's backdrop by it.
   const [runPool, setRunPool] = useState<string | null>(null);
+  // Kana placed by the placement wave on screen (kana phase 3 design §2.5),
+  // counted as the server will count them.
+  const placedCountRef = useRef(0);
   // This run's slowest clear per card, by the time spent on the word
   // (src/slowestClears.ts), for the results screen. Unlike the pool above it
   // is one run's own: emptied in beginRun.
@@ -265,6 +278,7 @@ export default function App() {
       setRunPool(pool);
       setPlanNotice(notice);
       setTierAdvance(null);
+      setPlacementResult(null);
       // A daily challenge is the same run for the whole day (src/daily.ts):
       // its seed comes from its date, and its pace is always the normal one.
       const dailyDate = dailyDateOf(pool);
@@ -273,11 +287,17 @@ export default function App() {
       const paceWaveOffset = dailyDate !== null ? 0 : pace ?? START_PACE_WAVE_OFFSET[getSettings().startPace];
       const dailyTry = dailyDate === null ? null : { tryNumber: (dailyTriesRef.current.get(pool) ?? 0) + 1 };
       setDailyResult(dailyTry);
-      // A revenge round is its own short game and has no best.
-      const bestKey = pool === 'revenge' ? null : bestKeyFor(mode, pool, paceWaveOffset);
+      // A revenge round is its own short game and has no best; nor has a
+      // placement wave, which is a test (kana phase 3 design §2.5).
+      const placementScript = placementScriptOf(pool);
+      placedCountRef.current = 0;
+      const bestKey = pool === 'revenge' || placementScript !== null ? null : bestKeyFor(mode, pool, paceWaveOffset);
       setBestBefore(bestKey === null ? null : knownBestRef.current.get(bestKey) ?? null);
       setSlowClearLog(EMPTY_SLOW_CLEAR_LOG);
-      const baseConfig = dailyDate !== null ? DAILY_CONFIG : pool === 'revenge' ? REVENGE_CONFIG : undefined;
+      const baseConfig = dailyDate !== null ? DAILY_CONFIG
+        : pool === 'revenge' ? REVENGE_CONFIG
+          : placementScript !== null ? placementConfig(cards.length)
+            : undefined;
       const recorder = new RunRecorder({
         runId: crypto.randomUUID(), mode, pool, cards, listVersion, paceWaveOffset,
       });
@@ -301,7 +321,12 @@ export default function App() {
             }
           }
           if (event.type === 'wordKilled') clearedIdsRef.current[mode].add(event.word.card.id);
-          setRevengePool((current) => updateRevengePool(current, event, mode));
+          if (placementScript !== null) {
+            // A kana that lands in placement was never taught: it is not owed.
+            if (placesKana(event)) placedCountRef.current += 1;
+          } else {
+            setRevengePool((current) => updateRevengePool(current, event, mode));
+          }
           const eventAtMs = view.snapshot.timeMs; // the engine clock, read now and not when React runs the updater
           setSlowClearLog((current) => updateSlowestClears(current, event, eventAtMs));
           recorder.onEvent(event, view);
@@ -474,6 +499,21 @@ export default function App() {
     }
   }, [beginRun]);
 
+  // The placement wave (kana phase 3 design §2): every kana of the script,
+  // each once, no hearts, nothing taught. Built here, like a daily: no plan
+  // to fetch, no words to load. A fresh run, as in beginFromPool.
+  const beginPlacement = useCallback((script: KanaScript) => {
+    setupModeRef.current = undefined;
+    setLoadError(null);
+    introducedIdsRef.current = new Set();
+    ownedIdsRef.current = new Set();
+    const cards = placementCards(script);
+    const plan = placementPlan(cards);
+    lastPlanRef.current = plan;
+    lastTiersRef.current = null;
+    beginRun('kana', cards, KANA_LIST_VERSION, placementPool(script), plan, PLACEMENT_NOTICE);
+  }, [beginRun]);
+
   // The reason a daily could not start is about that one press: it is gone
   // once the player has moved on from the title.
   useEffect(() => {
@@ -491,10 +531,29 @@ export default function App() {
   useEffect(() => {
     if (snapshot.status === 'gameOver') void refreshKanaSolid();
   }, [snapshot.status]);
+  // A placement wave's results say what it placed and where the rows now
+  // stand (kana phase 3 design §2.5), asked of the server once the run's
+  // attempts have been sent, so the answer includes them.
   useEffect(() => {
     if (snapshot.status !== 'gameOver') return;
     const run = lastRunRef.current;
-    if (run === null || !isPlannablePool(run.pool)) return; // 'revenge' skips the round-trip entirely
+    const script = run === null ? null : placementScriptOf(run.pool);
+    if (run === null || script === null) return;
+    const placed = placedCountRef.current;
+    let cancelled = false;
+    void (recorderRef.current?.settled() ?? Promise.resolve())
+      .then(() => fetchRunPlan(script, 'kana'))
+      .then((fetched) => {
+        if (!cancelled) setPlacementResult(placementLine(script, placed, run.cards.length, fetched?.tiers ?? null));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [snapshot.status]);
+  useEffect(() => {
+    if (snapshot.status !== 'gameOver') return;
+    const run = lastRunRef.current;
+    if (run === null || !isPlannablePool(run.pool)) return; // 'revenge' and placement skip the round-trip entirely
     let cancelled = false;
     void fetchRunPlan(run.pool, run.mode).then((fetched) => {
       if (cancelled) return;
@@ -516,11 +575,12 @@ export default function App() {
   const autoRun = useRef(runFromUrl());
   useEffect(() => {
     if (autoRun.current !== null) {
-      const { mode, pool } = autoRun.current;
+      const run = autoRun.current;
       autoRun.current = null;
-      void beginFromPool(mode, pool);
+      if ('placement' in run) beginPlacement(run.placement);
+      else void beginFromPool(run.mode, run.pool);
     }
-  }, [beginFromPool]);
+  }, [beginFromPool, beginPlacement]);
 
   // Replays any offline-queued run/event/finalize payloads from a prior
   // session, once at boot. Never blocks: fire-and-forget. The queue is shared
@@ -558,6 +618,7 @@ export default function App() {
         slowestClears={slowClearLog.clears}
         planNotice={planNotice}
         tierAdvance={tierAdvance}
+        placementLine={placementResult}
         revengePool={owedInMode(revengePool, runMode)}
         daily={dailyResult}
         metIds={new Set([...(lastPlanRef.current?.seenCards.map((s) => s.id) ?? []), ...introducedIdsRef.current])}
@@ -646,6 +707,7 @@ export default function App() {
         loading={loading}
         error={loadError}
         onBegin={(mode, pool) => void beginFromPool(mode, pool)}
+        onPlacement={(script) => beginPlacement(script)}
         onBack={() => setScreen('title')}
         onImport={() => setScreen('import')}
         initialListSelection={importedListRef.current}
@@ -666,6 +728,7 @@ export default function App() {
         dailyLoading={dailyLoading}
         dailyError={dailyError}
         onKanaStart={() => void beginFromPool('kana', 'hiragana')}
+        onKanaPlacement={() => beginPlacement('hiragana')}
       />
     );
   }

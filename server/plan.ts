@@ -1,7 +1,8 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import type { GameMode, RunPlan, TierProgress } from '../src/shared/api';
 import { KANA_CARDS, isTaughtKana, kanaUnits, readingScript, type KanaScript } from '../src/shared/kana';
-import { cardStrength, evaluateDirection, groupByCard, isKanaSolid, type CardAttemptGroup } from './cardScoring';
+import { cardStrength, evaluateDirection, groupByCard, type CardAttemptGroup } from './cardScoring';
+import { isSolidWithPlacement, loadPlacement, withoutPlacementMisses } from './placement';
 import { startOfLocalDay } from './dates';
 import { attempts } from './db/schema';
 import type { DbHandle } from './db/connect';
@@ -164,19 +165,23 @@ function loadPlanningState(handle: DbHandle, nowMs: number): {
   grouped: Map<string, CardAttemptGroup>;
   introduced: Set<string>;
 } {
+  // Placed kana are met (kana phase 3 design §2.3): no ceremony, seen at
+  // once. They are not in `introductions`, so they spend no daily budget.
+  const placement = loadPlacement(handle, nowMs);
   const attemptRows = handle.db
     .select()
     .from(attempts)
     .orderBy(asc(attempts.createdAt))
     .all()
     .filter((a) => a.createdAt <= nowMs);
-  const grouped = groupByCard(attemptRows);
+  const grouped = groupByCard(withoutPlacementMisses(attemptRows, placement));
   const introduced = new Set<string>();
   for (const row of handle.sqlite.prepare('SELECT card_id AS id FROM introductions').all() as {
     id: string;
   }[]) {
     introduced.add(row.id);
   }
+  for (const id of placement.placedAt.keys()) introduced.add(id);
   return { grouped, introduced };
 }
 
@@ -257,7 +262,11 @@ function computeKanaRunPlan(handle: DbHandle, script: KanaScript, idPrefix: stri
     .prepare(`SELECT id, jlpt, tier, kanji FROM cards WHERE source = 'kana' AND id LIKE ?`)
     .all(`${idPrefix}%`) as PoolCardRow[])
     .sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
-  const plan = planOverTiers(handle, nowMs, poolCards, [{ level: script, cards: poolCards }], 'kana', isKanaSolid);
+  // A kana's solid is R17's, or placed and not shown otherwise (phase 3
+  // design §2.3). The group is never empty, so its first attempt names it.
+  const placement = loadPlacement(handle, nowMs);
+  const isSolid = (group: CardAttemptGroup) => isSolidWithPlacement(group.all[0].cardId, group, placement);
+  const plan = planOverTiers(handle, nowMs, poolCards, [{ level: script, cards: poolCards }], 'kana', isSolid);
   const progress = plan.tiers[0];
   const baseDone = progress !== undefined && (progress.index === null || progress.index > PLAN.kanaBaseRows);
   if (!baseDone) return plan;
@@ -286,6 +295,7 @@ function kanaWordPlan(
   const introduced = new Set(
     (handle.sqlite.prepare('SELECT card_id AS id FROM introductions').all() as { id: string }[]).map((r) => r.id),
   );
+  for (const id of loadPlacement(handle, nowMs).placedAt.keys()) introduced.add(id); // placed is met (phase 3 §2.3)
   const metGlyphs = new Set(KANA_CARDS[script].filter((card) => introduced.has(card.id)).map((card) => card.kana[0]));
   const rows = handle.sqlite
     .prepare(`SELECT id, jlpt, kana FROM cards WHERE source = 'jlpt' AND kanji IS NULL`)
