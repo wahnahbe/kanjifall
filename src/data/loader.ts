@@ -4,9 +4,13 @@ import { KANA_CARDS, KANA_LIST_VERSION, readingScript } from '../shared/kana';
 import { levelFileSchema, toCards } from './schema';
 
 export type LevelId = 'n5' | 'n4' | 'n3' | 'n2';
-/** The kana pools, played in kana mode only (kana phase 1 design §2.3). */
+/** The kana pools, one per script, played in kana mode and, by ear, in
+ *  listening mode (kana phase 1 design §2.3, phase 5 §2). */
 export type KanaPoolId = 'hiragana' | 'katakana';
-export type PoolId = LevelId | 'mixed' | KanaPoolId;
+/** Both scripts' base kana together, for review in kana mode only (kana
+ *  phase 5 design §3). */
+export const KANA_MIX_POOL = 'kana-mix';
+export type PoolId = LevelId | 'mixed' | KanaPoolId | typeof KANA_MIX_POOL;
 export type ListPoolId = `list:${number}`;
 export type PlayablePool = PoolId | ListPoolId;
 
@@ -18,17 +22,22 @@ export function isKanaPool(pool: string): pool is KanaPoolId {
   return pool === 'hiragana' || pool === 'katakana';
 }
 
-/** Kana mode plays the kana pools and nothing else, and no other mode plays
- *  them (kana phase 1 design §2.3): the chooser offers only matching pairs,
- *  and a URL that names another pair is sent back to it. */
+/** Kana mode plays the kana pools and nothing else (kana phase 1 design
+ *  §2.3). Listening plays the word pools, and the two scripts' pools by ear
+ *  (phase 5 §2.1). Both scripts is kana mode's alone (§3.1). No other mode
+ *  plays a kana pool. The chooser offers only matching pairs, and a URL that
+ *  names another pair is sent back to it. */
 export function poolFitsMode(pool: string, mode: GameMode): boolean {
-  return isKanaPool(pool) === (mode === 'kana');
+  if (pool === KANA_MIX_POOL) return mode === 'kana';
+  if (isKanaPool(pool)) return mode === 'kana' || mode === 'listening';
+  return mode !== 'kana';
 }
 
 export const POOL_LABELS: Record<PoolId, string> = {
   n5: 'JLPT N5', n4: 'JLPT N4', n3: 'JLPT N3', n2: 'JLPT N2',
   mixed: 'Mixed (N5–N2)',
   hiragana: 'Hiragana', katakana: 'Katakana',
+  'kana-mix': 'Both scripts',
 };
 
 const MIXED_ORDER: LevelId[] = ['n5', 'n4', 'n3', 'n2'];
@@ -130,6 +139,11 @@ export async function loadPool(pool: PlayablePool): Promise<LoadedPool> {
     const levels = await Promise.all(MIXED_ORDER.map(loadLevel));
     const words = levels.flat().filter((card) => card.kanji === null && readingScript(card.kana[0]) === pool);
     return { cards: [...KANA_CARDS[pool], ...words], listVersion: KANA_LIST_VERSION };
+  }
+  // Both scripts: the base kana (rows 1 to 10) of each, and no words.
+  if (pool === KANA_MIX_POOL) {
+    const base = [...KANA_CARDS.hiragana, ...KANA_CARDS.katakana].filter((card) => (card.tier ?? Infinity) <= 10);
+    return { cards: base, listVersion: KANA_LIST_VERSION };
   }
   if (pool !== 'mixed') {
     const cards = await loadLevel(pool);

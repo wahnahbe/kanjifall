@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearDataCache, isKanaPool, loadPool, poolFitsMode, POOL_LABELS } from '../loader';
+import { clearDataCache, isKanaPool, KANA_MIX_POOL, loadPool, poolFitsMode, POOL_LABELS } from '../loader';
 import { KANA_CARDS, KANA_LIST_VERSION } from '../../shared/kana';
 
 /** Kana phase 1 design §2.3, §2.4; phase 2 design §3.4. */
@@ -50,15 +50,24 @@ describe('the kana pools', () => {
     expect(isKanaPool('n5')).toBe(false);
   });
 
-  it('go with kana mode only, and kana mode with them only', () => {
+  it('go with kana mode, and by ear with listening (phase 5 §2.1); kana mode plays nothing else', () => {
     expect(poolFitsMode('hiragana', 'kana')).toBe(true);
     expect(poolFitsMode('katakana', 'kana')).toBe(true);
     expect(poolFitsMode('n5', 'kana')).toBe(false);
     expect(poolFitsMode('list:3', 'kana')).toBe(false);
     expect(poolFitsMode('revenge', 'kana')).toBe(false);
-    for (const mode of ['reading', 'recall', 'listening', 'kanji'] as const) {
-      expect(poolFitsMode('hiragana', mode)).toBe(false);
-      expect(poolFitsMode('n5', mode)).toBe(true);
-    }
+    expect(poolFitsMode('hiragana', 'listening')).toBe(true);
+    expect(poolFitsMode('katakana', 'listening')).toBe(true);
+    for (const mode of ['reading', 'recall', 'kanji'] as const) expect(poolFitsMode('hiragana', mode)).toBe(false);
+    for (const mode of ['reading', 'recall', 'listening', 'kanji'] as const) expect(poolFitsMode('n5', mode)).toBe(true);
+  });
+
+  it('Both scripts goes with kana mode only, and holds the 92 base kana (phase 5 §3.1)', async () => {
+    expect(poolFitsMode(KANA_MIX_POOL, 'kana')).toBe(true);
+    for (const mode of ['reading', 'recall', 'listening', 'kanji'] as const) expect(poolFitsMode(KANA_MIX_POOL, mode)).toBe(false);
+    expect(POOL_LABELS[KANA_MIX_POOL]).toBe('Both scripts');
+    const { cards } = await loadPool(KANA_MIX_POOL);
+    expect(cards).toHaveLength(92);
+    expect(cards.every((c) => c.source === 'kana' && (c.tier ?? 99) <= 10)).toBe(true);
   });
 });

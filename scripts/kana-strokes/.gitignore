@@ -1,0 +1,5 @@
+.work/
+__pycache__/
+*.partial.json
+contact-sheet.partial.png
+traced.json

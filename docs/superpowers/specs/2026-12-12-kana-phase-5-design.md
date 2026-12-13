@@ -67,7 +67,7 @@ Kana mode gains a third pool, **Both scripts**, holding the 92 base kana (rows 1
 
 ### 3.2 When it opens
 
-Once both scripts' base kana are solid (R17, placement included). Until then, the pool is listed but disabled, with the line **Opens when both scripts' first ten rows are solid** (§8, Q-D).
+Once both scripts' base kana are solid (R17, placement included). Until then, the pool can be chosen but Begin is held, with the line **Opens when both scripts' first ten rows are solid: N of 92 are**, so the player sees how far there is to go (§8, Q-D).
 
 ### 3.3 Look-alikes across the scripts
 
@@ -108,8 +108,9 @@ A hook for every kana, about 220 in all, written for this game (§8, Q-B, decide
 - **The stroke data is written for this game.** Each base kana's strokes are written as centre-line curves, in the standard stroke order, as a committed data file: `scripts/kana-strokes/strokes.json`. Kana have 1–4 strokes each.
   - Built kana reuse their parts: dakuten and handakuten marks are added as the last strokes, and small kana are their base kana scaled down.
   - So only the base kana, the small kana's bases, and the two marks are written by hand.
-- **Checked against the font.** A Blender script lays each kana's strokes over the Noto Serif CJK JP glyph and measures how much of the glyph's ink the strokes cover.
-  - A kana whose coverage falls short of the threshold fails the check, so a missing or misplaced stroke is caught.
+- **Checked against the font.** A Blender script lays each kana's strokes over the Noto Sans CJK JP glyph and measures how much of the glyph's ink the strokes cover. The sans face is used because its even strokes thin to a clean centre line, which the strokes are traced along.
+  - A kana whose coverage falls short of 97% fails the check, so a missing or misplaced stroke is caught.
+  - One kana has a lower bar: ム, at 90%, because the font runs its base line out past the corner, where no stroke is written.
   - Stroke order and direction can't be checked by a font. They rest on the standard order, and on the owner's review of the contact sheet (§5.3).
 - **Rendered in Blender.** The same script renders one picture per kana: the strokes as brush lines, each numbered at its start, on a transparent background.
 
@@ -135,9 +136,9 @@ The render script also writes a contact sheet of every picture, `scripts/kana-st
   - The loader and pool labels.
 - **Client:**
   - `SetupScreen.tsx`: kana pools in Listening (§2.2); the Both scripts pool with its gate (§3.2).
-  - `GameEngine.ts`: cross-script look-alikes in `kana-mix` (§3.3).
+  - No engine change: the Spawner already pulls look-alikes for any kana pool, so the cross-script groups apply in `kana-mix` as data (§3.3).
   - `AcquisitionCeremony.tsx`: the hook (§4.2) and the stroke picture (§5.2).
-- **Data:** `src/shared/kanaHooks.ts`, `src/shared/kanaLookalikes.ts` (cross-script groups), `scripts/kana-strokes/` (stroke data, the Blender script, the contact sheet) and `public/strokes/`.
+- **Data:** `src/shared/kanaHooks.ts`, `src/shared/kanaLookalikes.ts` (cross-script groups), `scripts/kana-strokes/` (stroke data, the Blender script, the contact sheet), `public/strokes/`, and `src/shared/kanaStrokes.ts` (each kana's stroke count, written by the Blender script).
 
 ## 7. What this amends
 

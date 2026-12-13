@@ -41,7 +41,7 @@ import { KANA_LIST_VERSION, type KanaScript } from './shared/kana';
 type Screen = 'title' | 'setup' | 'game' | 'stats' | 'import' | 'settings';
 
 const VALID_MODES: GameMode[] = ['reading', 'recall', 'listening', 'kanji', 'kana'];
-const VALID_POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed', 'hiragana', 'katakana'];
+const VALID_POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed', 'hiragana', 'katakana', 'kana-mix'];
 
 /** 'revenge' isn't a plannable pool (it bypasses planning entirely, spec
  *  §5.5); JLPT pools, the kana pools and list pools all are. */

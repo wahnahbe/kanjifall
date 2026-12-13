@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { KanaScript } from '../../shared/kana';
-import { isKanaPool, isListPool, loadPool, POOL_LABELS, type PlayablePool, type PoolId } from '../../data/loader';
+import {
+  isKanaPool, isListPool, KANA_MIX_POOL, loadPool, POOL_LABELS, poolFitsMode, type PlayablePool, type PoolId,
+} from '../../data/loader';
+import { kanaReviewAvailability, needsKanaReviewCheck, type KanaReviewAvailability } from '../../kanaReview';
+import { useKanaSolid } from '../../romajiHelp';
 import { fetchLists } from '../../data/listsClient';
 import { fetchRunPlan } from '../../data/planClient';
 import { updateSettings } from '../../data/settings';
@@ -39,8 +43,12 @@ const MODES: { id: GameMode; label: string; blurb: string }[] = [
 ];
 const POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed'];
 /** Kana mode's pools, Hiragana first: both open from the start (kana phase 2
- *  design §2). */
-const KANA_POOLS: PoolId[] = ['hiragana', 'katakana'];
+ *  design §2). Both scripts comes last, held until both base sets are solid
+ *  (phase 5 §3.2). */
+const KANA_POOLS: PoolId[] = ['hiragana', 'katakana', KANA_MIX_POOL];
+/** Listening's pools: the words, then each script's kana by ear (kana phase 5
+ *  design §2.1). */
+const LISTENING_POOLS: PoolId[] = [...POOLS, 'hiragana', 'katakana'];
 
 export function SetupScreen(
   { loading, error, onBegin, onBack, onImport, initialListSelection, initialMode = 'reading', onPlacement }: SetupScreenProps,
@@ -54,13 +62,13 @@ export function SetupScreen(
   const [pool, setPool] = useState<PlayablePool>(
     initialListSelection ? `list:${initialListSelection.id}` : initialMode === 'kana' ? 'hiragana' : 'n5',
   );
-  // Kana mode plays the kana pools and no other mode does (kana phase 1
-  // design §2.3), so a change of mode across that line changes the pool too.
+  // Each mode plays only the pools that fit it (poolFitsMode), so a change of
+  // mode to one the pool does not fit changes the pool too.
   const setMode = (next: GameMode) => {
     setModeState(next);
-    if (next === 'kana' && !isKanaPool(pool)) setPool('hiragana');
-    if (next !== 'kana' && isKanaPool(pool)) setPool('n5');
+    if (!poolFitsMode(pool, next)) setPool(next === 'kana' ? 'hiragana' : 'n5');
   };
+  const pools = mode === 'kana' ? KANA_POOLS : mode === 'listening' ? LISTENING_POOLS : POOLS;
   const kanaMode = mode === 'kana';
 
   // Listening is played by ear: with the sound or the voice off it cannot
@@ -77,13 +85,20 @@ export function SetupScreen(
   // words and the plan have both answered; null when the mode is another, or
   // the words could not be loaded (Begin then reports that itself).
   const [kanji, setKanji] = useState<KanjiAvailability | 'checking' | null>(null);
+  // A review of met kana (kana phase 5 design §2.2, §3.2): whether it can be
+  // played yet, and the line that says so. 'checking' until the plan answers.
+  const solidKana = useKanaSolid();
+  const [reviewPlan, setReviewPlan] = useState<Awaited<ReturnType<typeof fetchRunPlan>> | 'checking'>('checking');
   useEffect(() => {
     let cancelled = false;
     setTiers(null);
     setKanji(mode === 'kanji' ? 'checking' : null);
+    setReviewPlan('checking');
     const plan = fetchRunPlan(pool, mode);
     void plan.then((fetched) => {
-      if (!cancelled) setTiers(fetched?.tiers ?? null);
+      if (cancelled) return;
+      setTiers(fetched?.tiers ?? null);
+      setReviewPlan(fetched);
     });
     if (mode === 'kanji') {
       void Promise.all([loadPool(pool), plan]).then(
@@ -121,6 +136,11 @@ export function SetupScreen(
   }, [listRow, pool]);
 
   const selectedList = isListPool(pool) ? listRow?.find((l) => `list:${l.id}` === pool) : undefined;
+  const review: KanaReviewAvailability | 'checking' | null = !needsKanaReviewCheck(pool, mode)
+    ? null
+    : reviewPlan === 'checking' && pool !== KANA_MIX_POOL
+      ? 'checking'
+      : kanaReviewAvailability(pool, mode, reviewPlan === 'checking' ? null : reviewPlan, solidKana);
 
   return (
     <div className="title-screen setup-screen" data-testid="setup" data-motion={bleed} data-flicker={flicker}>
@@ -142,7 +162,7 @@ export function SetupScreen(
         ))}
       </div>
       <div className="picker-row">
-        {(kanaMode ? KANA_POOLS : POOLS).map((p) => (
+        {pools.map((p) => (
           <button
             key={p}
             className={pool === p ? 'picker selected' : 'picker'}
@@ -211,6 +231,11 @@ export function SetupScreen(
           <button data-testid="listening-enable" onClick={() => updateSettings(blocked.fix)}>Turn it on</button>
         </p>
       )}
+      {review !== null && (
+        <p className="hint" data-testid="kana-review-availability">
+          {review === 'checking' ? 'Checking which kana you have met…' : review.line}
+        </p>
+      )}
       {/* State, shown at every effects level: what kanji mode will draw
           from, or why it cannot be played here yet. */}
       {kanji !== null && (
@@ -224,7 +249,10 @@ export function SetupScreen(
       </div>
       <div className="title-floor" style={{ backgroundImage: `url("${titleFloorUrl()}")` }} aria-hidden="true" />
       <div className="machine-band title-band">
-        <button className="primary" data-testid="begin-button" disabled={loading || blocked !== null || kanji === 'checking' || kanji?.available === false} onClick={() => onBegin(mode, pool)}>
+        <button className="primary" data-testid="begin-button" disabled={
+          loading || blocked !== null || kanji === 'checking' || kanji?.available === false
+          || review === 'checking' || (review !== null && !review.available)
+        } onClick={() => onBegin(mode, pool)}>
           {loading ? 'Loading words…' : 'Begin'}
         </button>
         <button onClick={onBack}>Back</button>

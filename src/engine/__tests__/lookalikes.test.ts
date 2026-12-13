@@ -47,6 +47,15 @@ describe('the look-alike groups', () => {
     expect([...(partners.get(id('さ')) ?? [])].sort()).toEqual([id('ち'), id('き')].sort());
     expect(partners.get(id('あ'))).toBeUndefined();
   });
+
+  it('pair across the scripts only in a pool that holds both (kana phase 5 design §3.3)', () => {
+    const both = [...KANA_CARDS.hiragana, ...KANA_CARDS.katakana];
+    const partners = lookalikePartners(both);
+    const id = (g: string) => both.find((c) => c.kana[0] === g)!.id;
+    expect(partners.get(id('か'))).toEqual([id('カ')]);
+    expect([...(partners.get(id('き')) ?? [])].sort()).toEqual([id('さ'), id('キ')].sort()); // き is in two groups
+    expect(lookalikePartners(KANA_CARDS.hiragana).get(id('か'))).toBeUndefined();
+  });
 });
 
 describe('a wave with look-alikes', () => {

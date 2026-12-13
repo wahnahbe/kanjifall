@@ -95,8 +95,11 @@ export function groupByCard(
  * romaji help (kana phase 1 design §4).
  */
 export function isKanaSolid(group: CardAttemptGroup): boolean {
-  if (!evaluateDirection(group.all).learned) return false;
-  const clears = group.all.filter((a) => a.outcome === 'kill');
+  // Kana-mode attempts only: solid is reading the glyph fast, and a kana
+  // heard in listening mode was never seen before it was cleared (kana phase
+  // 5 design §2.5).
+  if (!evaluateDirection(group.kana).learned) return false;
+  const clears = group.kana.filter((a) => a.outcome === 'kill');
   if (clears.length < PLAN.kanaSolidClears) return false;
   return clears
     .slice(-PLAN.kanaSolidClears)

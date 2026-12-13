@@ -1,0 +1,1102 @@
+{
+ "kana-h-a": {
+  "glyph": "あ",
+  "strokes": 3,
+  "coverage": 0.997
+ },
+ "kana-h-i": {
+  "glyph": "い",
+  "strokes": 2,
+  "coverage": 0.998
+ },
+ "kana-h-u": {
+  "glyph": "う",
+  "strokes": 2,
+  "coverage": 0.998
+ },
+ "kana-h-e": {
+  "glyph": "え",
+  "strokes": 2,
+  "coverage": 0.989
+ },
+ "kana-h-o": {
+  "glyph": "お",
+  "strokes": 3,
+  "coverage": 0.995
+ },
+ "kana-h-ka": {
+  "glyph": "か",
+  "strokes": 3,
+  "coverage": 0.996
+ },
+ "kana-h-ki": {
+  "glyph": "き",
+  "strokes": 4,
+  "coverage": 0.993
+ },
+ "kana-h-ku": {
+  "glyph": "く",
+  "strokes": 1,
+  "coverage": 0.979
+ },
+ "kana-h-ke": {
+  "glyph": "け",
+  "strokes": 3,
+  "coverage": 0.992
+ },
+ "kana-h-ko": {
+  "glyph": "こ",
+  "strokes": 2,
+  "coverage": 0.998
+ },
+ "kana-h-sa": {
+  "glyph": "さ",
+  "strokes": 3,
+  "coverage": 0.991
+ },
+ "kana-h-shi": {
+  "glyph": "し",
+  "strokes": 1,
+  "coverage": 0.997
+ },
+ "kana-h-su": {
+  "glyph": "す",
+  "strokes": 2,
+  "coverage": 0.982
+ },
+ "kana-h-se": {
+  "glyph": "せ",
+  "strokes": 3,
+  "coverage": 0.995
+ },
+ "kana-h-so": {
+  "glyph": "そ",
+  "strokes": 1,
+  "coverage": 0.996
+ },
+ "kana-h-ta": {
+  "glyph": "た",
+  "strokes": 4,
+  "coverage": 0.997
+ },
+ "kana-h-chi": {
+  "glyph": "ち",
+  "strokes": 2,
+  "coverage": 0.987
+ },
+ "kana-h-tsu": {
+  "glyph": "つ",
+  "strokes": 1,
+  "coverage": 0.992
+ },
+ "kana-h-te": {
+  "glyph": "て",
+  "strokes": 1,
+  "coverage": 0.996
+ },
+ "kana-h-to": {
+  "glyph": "と",
+  "strokes": 2,
+  "coverage": 0.999
+ },
+ "kana-h-na": {
+  "glyph": "な",
+  "strokes": 4,
+  "coverage": 0.996
+ },
+ "kana-h-ni": {
+  "glyph": "に",
+  "strokes": 3,
+  "coverage": 0.998
+ },
+ "kana-h-nu": {
+  "glyph": "ぬ",
+  "strokes": 2,
+  "coverage": 0.999
+ },
+ "kana-h-ne": {
+  "glyph": "ね",
+  "strokes": 2,
+  "coverage": 0.993
+ },
+ "kana-h-no": {
+  "glyph": "の",
+  "strokes": 1,
+  "coverage": 1.0
+ },
+ "kana-h-ha": {
+  "glyph": "は",
+  "strokes": 3,
+  "coverage": 0.995
+ },
+ "kana-h-hi": {
+  "glyph": "ひ",
+  "strokes": 1,
+  "coverage": 0.998
+ },
+ "kana-h-fu": {
+  "glyph": "ふ",
+  "strokes": 4,
+  "coverage": 0.998
+ },
+ "kana-h-he": {
+  "glyph": "へ",
+  "strokes": 1,
+  "coverage": 0.999
+ },
+ "kana-h-ho": {
+  "glyph": "ほ",
+  "strokes": 4,
+  "coverage": 0.997
+ },
+ "kana-h-ma": {
+  "glyph": "ま",
+  "strokes": 3,
+  "coverage": 0.997
+ },
+ "kana-h-mi": {
+  "glyph": "み",
+  "strokes": 2,
+  "coverage": 0.991
+ },
+ "kana-h-mu": {
+  "glyph": "む",
+  "strokes": 3,
+  "coverage": 0.997
+ },
+ "kana-h-me": {
+  "glyph": "め",
+  "strokes": 2,
+  "coverage": 0.999
+ },
+ "kana-h-mo": {
+  "glyph": "も",
+  "strokes": 3,
+  "coverage": 0.998
+ },
+ "kana-h-ya": {
+  "glyph": "や",
+  "strokes": 3,
+  "coverage": 0.997
+ },
+ "kana-h-yu": {
+  "glyph": "ゆ",
+  "strokes": 2,
+  "coverage": 0.998
+ },
+ "kana-h-yo": {
+  "glyph": "よ",
+  "strokes": 2,
+  "coverage": 0.996
+ },
+ "kana-h-ra": {
+  "glyph": "ら",
+  "strokes": 2,
+  "coverage": 0.996
+ },
+ "kana-h-ri": {
+  "glyph": "り",
+  "strokes": 2,
+  "coverage": 0.999
+ },
+ "kana-h-ru": {
+  "glyph": "る",
+  "strokes": 1,
+  "coverage": 0.99
+ },
+ "kana-h-re": {
+  "glyph": "れ",
+  "strokes": 2,
+  "coverage": 0.994
+ },
+ "kana-h-ro": {
+  "glyph": "ろ",
+  "strokes": 1,
+  "coverage": 0.995
+ },
+ "kana-h-wa": {
+  "glyph": "わ",
+  "strokes": 2,
+  "coverage": 0.994
+ },
+ "kana-h-wo": {
+  "glyph": "を",
+  "strokes": 3,
+  "coverage": 0.995
+ },
+ "kana-h-n": {
+  "glyph": "ん",
+  "strokes": 1,
+  "coverage": 0.996
+ },
+ "kana-h-ga": {
+  "glyph": "が",
+  "strokes": 5,
+  "coverage": 0.998
+ },
+ "kana-h-gi": {
+  "glyph": "ぎ",
+  "strokes": 6,
+  "coverage": 0.994
+ },
+ "kana-h-gu": {
+  "glyph": "ぐ",
+  "strokes": 3,
+  "coverage": 0.978
+ },
+ "kana-h-ge": {
+  "glyph": "げ",
+  "strokes": 5,
+  "coverage": 0.988
+ },
+ "kana-h-go": {
+  "glyph": "ご",
+  "strokes": 4,
+  "coverage": 0.997
+ },
+ "kana-h-za": {
+  "glyph": "ざ",
+  "strokes": 5,
+  "coverage": 0.993
+ },
+ "kana-h-ji": {
+  "glyph": "じ",
+  "strokes": 3,
+  "coverage": 0.998
+ },
+ "kana-h-zu": {
+  "glyph": "ず",
+  "strokes": 4,
+  "coverage": 0.985
+ },
+ "kana-h-ze": {
+  "glyph": "ぜ",
+  "strokes": 5,
+  "coverage": 0.995
+ },
+ "kana-h-zo": {
+  "glyph": "ぞ",
+  "strokes": 3,
+  "coverage": 0.986
+ },
+ "kana-h-da": {
+  "glyph": "だ",
+  "strokes": 6,
+  "coverage": 0.996
+ },
+ "kana-h-di": {
+  "glyph": "ぢ",
+  "strokes": 4,
+  "coverage": 0.979
+ },
+ "kana-h-du": {
+  "glyph": "づ",
+  "strokes": 3,
+  "coverage": 0.993
+ },
+ "kana-h-de": {
+  "glyph": "で",
+  "strokes": 3,
+  "coverage": 0.997
+ },
+ "kana-h-do": {
+  "glyph": "ど",
+  "strokes": 4,
+  "coverage": 0.999
+ },
+ "kana-h-ba": {
+  "glyph": "ば",
+  "strokes": 5,
+  "coverage": 0.996
+ },
+ "kana-h-bi": {
+  "glyph": "び",
+  "strokes": 3,
+  "coverage": 0.998
+ },
+ "kana-h-bu": {
+  "glyph": "ぶ",
+  "strokes": 6,
+  "coverage": 0.992
+ },
+ "kana-h-be": {
+  "glyph": "べ",
+  "strokes": 3,
+  "coverage": 1.0
+ },
+ "kana-h-bo": {
+  "glyph": "ぼ",
+  "strokes": 6,
+  "coverage": 0.989
+ },
+ "kana-h-pa": {
+  "glyph": "ぱ",
+  "strokes": 4,
+  "coverage": 0.994
+ },
+ "kana-h-pi": {
+  "glyph": "ぴ",
+  "strokes": 2,
+  "coverage": 0.996
+ },
+ "kana-h-pu": {
+  "glyph": "ぷ",
+  "strokes": 5,
+  "coverage": 0.988
+ },
+ "kana-h-pe": {
+  "glyph": "ぺ",
+  "strokes": 2,
+  "coverage": 0.987
+ },
+ "kana-h-po": {
+  "glyph": "ぽ",
+  "strokes": 5,
+  "coverage": 0.988
+ },
+ "kana-h-kya": {
+  "glyph": "きゃ",
+  "strokes": 7,
+  "coverage": 0.997
+ },
+ "kana-h-kyu": {
+  "glyph": "きゅ",
+  "strokes": 6,
+  "coverage": 0.997
+ },
+ "kana-h-kyo": {
+  "glyph": "きょ",
+  "strokes": 6,
+  "coverage": 0.997
+ },
+ "kana-h-sha": {
+  "glyph": "しゃ",
+  "strokes": 4,
+  "coverage": 0.999
+ },
+ "kana-h-shu": {
+  "glyph": "しゅ",
+  "strokes": 3,
+  "coverage": 0.998
+ },
+ "kana-h-sho": {
+  "glyph": "しょ",
+  "strokes": 3,
+  "coverage": 0.997
+ },
+ "kana-h-cha": {
+  "glyph": "ちゃ",
+  "strokes": 5,
+  "coverage": 0.991
+ },
+ "kana-h-chu": {
+  "glyph": "ちゅ",
+  "strokes": 4,
+  "coverage": 0.991
+ },
+ "kana-h-cho": {
+  "glyph": "ちょ",
+  "strokes": 4,
+  "coverage": 0.991
+ },
+ "kana-h-nya": {
+  "glyph": "にゃ",
+  "strokes": 6,
+  "coverage": 0.999
+ },
+ "kana-h-nyu": {
+  "glyph": "にゅ",
+  "strokes": 5,
+  "coverage": 0.998
+ },
+ "kana-h-nyo": {
+  "glyph": "にょ",
+  "strokes": 5,
+  "coverage": 0.997
+ },
+ "kana-h-hya": {
+  "glyph": "ひゃ",
+  "strokes": 4,
+  "coverage": 0.999
+ },
+ "kana-h-hyu": {
+  "glyph": "ひゅ",
+  "strokes": 3,
+  "coverage": 0.998
+ },
+ "kana-h-hyo": {
+  "glyph": "ひょ",
+  "strokes": 3,
+  "coverage": 0.997
+ },
+ "kana-h-mya": {
+  "glyph": "みゃ",
+  "strokes": 5,
+  "coverage": 0.991
+ },
+ "kana-h-myu": {
+  "glyph": "みゅ",
+  "strokes": 4,
+  "coverage": 0.991
+ },
+ "kana-h-myo": {
+  "glyph": "みょ",
+  "strokes": 4,
+  "coverage": 0.991
+ },
+ "kana-h-rya": {
+  "glyph": "りゃ",
+  "strokes": 5,
+  "coverage": 0.999
+ },
+ "kana-h-ryu": {
+  "glyph": "りゅ",
+  "strokes": 4,
+  "coverage": 0.998
+ },
+ "kana-h-ryo": {
+  "glyph": "りょ",
+  "strokes": 4,
+  "coverage": 0.997
+ },
+ "kana-h-gya": {
+  "glyph": "ぎゃ",
+  "strokes": 9,
+  "coverage": 0.998
+ },
+ "kana-h-gyu": {
+  "glyph": "ぎゅ",
+  "strokes": 8,
+  "coverage": 0.998
+ },
+ "kana-h-gyo": {
+  "glyph": "ぎょ",
+  "strokes": 8,
+  "coverage": 0.997
+ },
+ "kana-h-ja": {
+  "glyph": "じゃ",
+  "strokes": 6,
+  "coverage": 0.998
+ },
+ "kana-h-ju": {
+  "glyph": "じゅ",
+  "strokes": 5,
+  "coverage": 0.998
+ },
+ "kana-h-jo": {
+  "glyph": "じょ",
+  "strokes": 5,
+  "coverage": 0.997
+ },
+ "kana-h-bya": {
+  "glyph": "びゃ",
+  "strokes": 6,
+  "coverage": 0.999
+ },
+ "kana-h-byu": {
+  "glyph": "びゅ",
+  "strokes": 5,
+  "coverage": 0.998
+ },
+ "kana-h-byo": {
+  "glyph": "びょ",
+  "strokes": 5,
+  "coverage": 0.997
+ },
+ "kana-h-pya": {
+  "glyph": "ぴゃ",
+  "strokes": 5,
+  "coverage": 0.998
+ },
+ "kana-h-pyu": {
+  "glyph": "ぴゅ",
+  "strokes": 4,
+  "coverage": 0.998
+ },
+ "kana-h-pyo": {
+  "glyph": "ぴょ",
+  "strokes": 4,
+  "coverage": 0.997
+ },
+ "kana-k-a": {
+  "glyph": "ア",
+  "strokes": 2,
+  "coverage": 0.989
+ },
+ "kana-k-i": {
+  "glyph": "イ",
+  "strokes": 2,
+  "coverage": 0.996
+ },
+ "kana-k-u": {
+  "glyph": "ウ",
+  "strokes": 3,
+  "coverage": 0.994
+ },
+ "kana-k-e": {
+  "glyph": "エ",
+  "strokes": 3,
+  "coverage": 0.995
+ },
+ "kana-k-o": {
+  "glyph": "オ",
+  "strokes": 3,
+  "coverage": 0.996
+ },
+ "kana-k-ka": {
+  "glyph": "カ",
+  "strokes": 2,
+  "coverage": 0.996
+ },
+ "kana-k-ki": {
+  "glyph": "キ",
+  "strokes": 3,
+  "coverage": 0.993
+ },
+ "kana-k-ku": {
+  "glyph": "ク",
+  "strokes": 2,
+  "coverage": 0.997
+ },
+ "kana-k-ke": {
+  "glyph": "ケ",
+  "strokes": 3,
+  "coverage": 0.996
+ },
+ "kana-k-ko": {
+  "glyph": "コ",
+  "strokes": 2,
+  "coverage": 0.996
+ },
+ "kana-k-sa": {
+  "glyph": "サ",
+  "strokes": 3,
+  "coverage": 0.994
+ },
+ "kana-k-shi": {
+  "glyph": "シ",
+  "strokes": 3,
+  "coverage": 1.0
+ },
+ "kana-k-su": {
+  "glyph": "ス",
+  "strokes": 2,
+  "coverage": 0.99
+ },
+ "kana-k-se": {
+  "glyph": "セ",
+  "strokes": 2,
+  "coverage": 0.99
+ },
+ "kana-k-so": {
+  "glyph": "ソ",
+  "strokes": 2,
+  "coverage": 0.998
+ },
+ "kana-k-ta": {
+  "glyph": "タ",
+  "strokes": 3,
+  "coverage": 0.994
+ },
+ "kana-k-chi": {
+  "glyph": "チ",
+  "strokes": 3,
+  "coverage": 0.995
+ },
+ "kana-k-tsu": {
+  "glyph": "ツ",
+  "strokes": 3,
+  "coverage": 0.998
+ },
+ "kana-k-te": {
+  "glyph": "テ",
+  "strokes": 3,
+  "coverage": 0.995
+ },
+ "kana-k-to": {
+  "glyph": "ト",
+  "strokes": 2,
+  "coverage": 0.997
+ },
+ "kana-k-na": {
+  "glyph": "ナ",
+  "strokes": 2,
+  "coverage": 0.993
+ },
+ "kana-k-ni": {
+  "glyph": "ニ",
+  "strokes": 2,
+  "coverage": 0.996
+ },
+ "kana-k-nu": {
+  "glyph": "ヌ",
+  "strokes": 2,
+  "coverage": 0.989
+ },
+ "kana-k-ne": {
+  "glyph": "ネ",
+  "strokes": 4,
+  "coverage": 0.986
+ },
+ "kana-k-no": {
+  "glyph": "ノ",
+  "strokes": 1,
+  "coverage": 0.998
+ },
+ "kana-k-ha": {
+  "glyph": "ハ",
+  "strokes": 2,
+  "coverage": 0.999
+ },
+ "kana-k-hi": {
+  "glyph": "ヒ",
+  "strokes": 2,
+  "coverage": 0.996
+ },
+ "kana-k-fu": {
+  "glyph": "フ",
+  "strokes": 1,
+  "coverage": 0.997
+ },
+ "kana-k-he": {
+  "glyph": "ヘ",
+  "strokes": 1,
+  "coverage": 1.0
+ },
+ "kana-k-ho": {
+  "glyph": "ホ",
+  "strokes": 4,
+  "coverage": 0.996
+ },
+ "kana-k-ma": {
+  "glyph": "マ",
+  "strokes": 2,
+  "coverage": 0.989
+ },
+ "kana-k-mi": {
+  "glyph": "ミ",
+  "strokes": 3,
+  "coverage": 0.997
+ },
+ "kana-k-mu": {
+  "glyph": "ム",
+  "strokes": 2,
+  "coverage": 0.925
+ },
+ "kana-k-me": {
+  "glyph": "メ",
+  "strokes": 2,
+  "coverage": 0.999
+ },
+ "kana-k-mo": {
+  "glyph": "モ",
+  "strokes": 3,
+  "coverage": 0.995
+ },
+ "kana-k-ya": {
+  "glyph": "ヤ",
+  "strokes": 2,
+  "coverage": 0.986
+ },
+ "kana-k-yu": {
+  "glyph": "ユ",
+  "strokes": 2,
+  "coverage": 0.995
+ },
+ "kana-k-yo": {
+  "glyph": "ヨ",
+  "strokes": 3,
+  "coverage": 0.996
+ },
+ "kana-k-ra": {
+  "glyph": "ラ",
+  "strokes": 2,
+  "coverage": 0.995
+ },
+ "kana-k-ri": {
+  "glyph": "リ",
+  "strokes": 2,
+  "coverage": 0.994
+ },
+ "kana-k-ru": {
+  "glyph": "ル",
+  "strokes": 2,
+  "coverage": 0.991
+ },
+ "kana-k-re": {
+  "glyph": "レ",
+  "strokes": 1,
+  "coverage": 0.995
+ },
+ "kana-k-ro": {
+  "glyph": "ロ",
+  "strokes": 3,
+  "coverage": 0.995
+ },
+ "kana-k-wa": {
+  "glyph": "ワ",
+  "strokes": 2,
+  "coverage": 0.993
+ },
+ "kana-k-wo": {
+  "glyph": "ヲ",
+  "strokes": 3,
+  "coverage": 0.996
+ },
+ "kana-k-n": {
+  "glyph": "ン",
+  "strokes": 2,
+  "coverage": 1.0
+ },
+ "kana-k-ga": {
+  "glyph": "ガ",
+  "strokes": 4,
+  "coverage": 0.996
+ },
+ "kana-k-gi": {
+  "glyph": "ギ",
+  "strokes": 5,
+  "coverage": 0.991
+ },
+ "kana-k-gu": {
+  "glyph": "グ",
+  "strokes": 4,
+  "coverage": 0.999
+ },
+ "kana-k-ge": {
+  "glyph": "ゲ",
+  "strokes": 5,
+  "coverage": 0.997
+ },
+ "kana-k-go": {
+  "glyph": "ゴ",
+  "strokes": 4,
+  "coverage": 0.995
+ },
+ "kana-k-za": {
+  "glyph": "ザ",
+  "strokes": 5,
+  "coverage": 0.99
+ },
+ "kana-k-ji": {
+  "glyph": "ジ",
+  "strokes": 5,
+  "coverage": 1.0
+ },
+ "kana-k-zu": {
+  "glyph": "ズ",
+  "strokes": 4,
+  "coverage": 0.995
+ },
+ "kana-k-ze": {
+  "glyph": "ゼ",
+  "strokes": 4,
+  "coverage": 0.992
+ },
+ "kana-k-zo": {
+  "glyph": "ゾ",
+  "strokes": 4,
+  "coverage": 0.996
+ },
+ "kana-k-da": {
+  "glyph": "ダ",
+  "strokes": 5,
+  "coverage": 0.994
+ },
+ "kana-k-di": {
+  "glyph": "ヂ",
+  "strokes": 5,
+  "coverage": 0.994
+ },
+ "kana-k-du": {
+  "glyph": "ヅ",
+  "strokes": 5,
+  "coverage": 0.994
+ },
+ "kana-k-de": {
+  "glyph": "デ",
+  "strokes": 5,
+  "coverage": 0.997
+ },
+ "kana-k-do": {
+  "glyph": "ド",
+  "strokes": 4,
+  "coverage": 0.994
+ },
+ "kana-k-ba": {
+  "glyph": "バ",
+  "strokes": 4,
+  "coverage": 0.998
+ },
+ "kana-k-bi": {
+  "glyph": "ビ",
+  "strokes": 4,
+  "coverage": 0.997
+ },
+ "kana-k-bu": {
+  "glyph": "ブ",
+  "strokes": 3,
+  "coverage": 0.971
+ },
+ "kana-k-be": {
+  "glyph": "ベ",
+  "strokes": 3,
+  "coverage": 1.0
+ },
+ "kana-k-bo": {
+  "glyph": "ボ",
+  "strokes": 6,
+  "coverage": 0.997
+ },
+ "kana-k-pa": {
+  "glyph": "パ",
+  "strokes": 3,
+  "coverage": 0.993
+ },
+ "kana-k-pi": {
+  "glyph": "ピ",
+  "strokes": 3,
+  "coverage": 0.995
+ },
+ "kana-k-pu": {
+  "glyph": "プ",
+  "strokes": 2,
+  "coverage": 0.995
+ },
+ "kana-k-pe": {
+  "glyph": "ペ",
+  "strokes": 2,
+  "coverage": 0.99
+ },
+ "kana-k-po": {
+  "glyph": "ポ",
+  "strokes": 5,
+  "coverage": 0.993
+ },
+ "kana-k-kya": {
+  "glyph": "キャ",
+  "strokes": 5,
+  "coverage": 0.994
+ },
+ "kana-k-kyu": {
+  "glyph": "キュ",
+  "strokes": 5,
+  "coverage": 0.994
+ },
+ "kana-k-kyo": {
+  "glyph": "キョ",
+  "strokes": 6,
+  "coverage": 0.994
+ },
+ "kana-k-sha": {
+  "glyph": "シャ",
+  "strokes": 5,
+  "coverage": 0.998
+ },
+ "kana-k-shu": {
+  "glyph": "シュ",
+  "strokes": 5,
+  "coverage": 0.998
+ },
+ "kana-k-sho": {
+  "glyph": "ショ",
+  "strokes": 6,
+  "coverage": 0.997
+ },
+ "kana-k-cha": {
+  "glyph": "チャ",
+  "strokes": 5,
+  "coverage": 0.997
+ },
+ "kana-k-chu": {
+  "glyph": "チュ",
+  "strokes": 5,
+  "coverage": 0.997
+ },
+ "kana-k-cho": {
+  "glyph": "チョ",
+  "strokes": 6,
+  "coverage": 0.997
+ },
+ "kana-k-nya": {
+  "glyph": "ニャ",
+  "strokes": 4,
+  "coverage": 0.998
+ },
+ "kana-k-nyu": {
+  "glyph": "ニュ",
+  "strokes": 4,
+  "coverage": 0.998
+ },
+ "kana-k-nyo": {
+  "glyph": "ニョ",
+  "strokes": 5,
+  "coverage": 0.997
+ },
+ "kana-k-hya": {
+  "glyph": "ヒャ",
+  "strokes": 4,
+  "coverage": 0.997
+ },
+ "kana-k-hyu": {
+  "glyph": "ヒュ",
+  "strokes": 4,
+  "coverage": 0.997
+ },
+ "kana-k-hyo": {
+  "glyph": "ヒョ",
+  "strokes": 5,
+  "coverage": 0.997
+ },
+ "kana-k-mya": {
+  "glyph": "ミャ",
+  "strokes": 5,
+  "coverage": 0.998
+ },
+ "kana-k-myu": {
+  "glyph": "ミュ",
+  "strokes": 5,
+  "coverage": 0.998
+ },
+ "kana-k-myo": {
+  "glyph": "ミョ",
+  "strokes": 6,
+  "coverage": 0.997
+ },
+ "kana-k-rya": {
+  "glyph": "リャ",
+  "strokes": 4,
+  "coverage": 0.998
+ },
+ "kana-k-ryu": {
+  "glyph": "リュ",
+  "strokes": 4,
+  "coverage": 0.998
+ },
+ "kana-k-ryo": {
+  "glyph": "リョ",
+  "strokes": 5,
+  "coverage": 0.997
+ },
+ "kana-k-gya": {
+  "glyph": "ギャ",
+  "strokes": 7,
+  "coverage": 0.992
+ },
+ "kana-k-gyu": {
+  "glyph": "ギュ",
+  "strokes": 7,
+  "coverage": 0.992
+ },
+ "kana-k-gyo": {
+  "glyph": "ギョ",
+  "strokes": 8,
+  "coverage": 0.992
+ },
+ "kana-k-ja": {
+  "glyph": "ジャ",
+  "strokes": 7,
+  "coverage": 0.998
+ },
+ "kana-k-ju": {
+  "glyph": "ジュ",
+  "strokes": 7,
+  "coverage": 0.998
+ },
+ "kana-k-jo": {
+  "glyph": "ジョ",
+  "strokes": 8,
+  "coverage": 0.997
+ },
+ "kana-k-bya": {
+  "glyph": "ビャ",
+  "strokes": 6,
+  "coverage": 0.998
+ },
+ "kana-k-byu": {
+  "glyph": "ビュ",
+  "strokes": 6,
+  "coverage": 0.998
+ },
+ "kana-k-byo": {
+  "glyph": "ビョ",
+  "strokes": 7,
+  "coverage": 0.997
+ },
+ "kana-k-pya": {
+  "glyph": "ピャ",
+  "strokes": 5,
+  "coverage": 0.997
+ },
+ "kana-k-pyu": {
+  "glyph": "ピュ",
+  "strokes": 5,
+  "coverage": 0.997
+ },
+ "kana-k-pyo": {
+  "glyph": "ピョ",
+  "strokes": 6,
+  "coverage": 0.997
+ },
+ "kana-k-fa": {
+  "glyph": "ファ",
+  "strokes": 3,
+  "coverage": 0.993
+ },
+ "kana-k-fi": {
+  "glyph": "フィ",
+  "strokes": 3,
+  "coverage": 0.999
+ },
+ "kana-k-fe": {
+  "glyph": "フェ",
+  "strokes": 4,
+  "coverage": 0.999
+ },
+ "kana-k-fo": {
+  "glyph": "フォ",
+  "strokes": 4,
+  "coverage": 0.998
+ },
+ "kana-k-thi": {
+  "glyph": "ティ",
+  "strokes": 5,
+  "coverage": 0.999
+ },
+ "kana-k-dhi": {
+  "glyph": "ディ",
+  "strokes": 7,
+  "coverage": 0.999
+ },
+ "kana-k-she": {
+  "glyph": "シェ",
+  "strokes": 6,
+  "coverage": 0.999
+ },
+ "kana-k-je": {
+  "glyph": "ジェ",
+  "strokes": 8,
+  "coverage": 0.999
+ },
+ "kana-k-che": {
+  "glyph": "チェ",
+  "strokes": 6,
+  "coverage": 0.997
+ },
+ "kana-k-wi": {
+  "glyph": "ウィ",
+  "strokes": 5,
+  "coverage": 0.996
+ },
+ "kana-k-we": {
+  "glyph": "ウェ",
+  "strokes": 6,
+  "coverage": 0.996
+ },
+ "kana-k-who": {
+  "glyph": "ウォ",
+  "strokes": 6,
+  "coverage": 0.996
+ }
+}

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Card } from '../../engine/types';
 
 vi.mock('../../audio/sfx', () => ({ sfx: { tierFanfare: vi.fn(), ceremonyChime: vi.fn() } }));
@@ -17,8 +19,10 @@ const words: Card[] = [
 vi.mock('../../data/loader', () => ({ loadPool: vi.fn(async () => ({ cards: words, listVersion: 'v' })) }));
 
 import { speech } from '../../audio/speech';
-import { KANA_CARDS } from '../../shared/kana';
-import { AcquisitionCeremony } from '../screens/AcquisitionCeremony';
+import { ALL_KANA_CARDS, KANA_CARDS } from '../../shared/kana';
+import { kanaHook } from '../../shared/kanaHooks';
+import { KANA_STROKE_COUNTS } from '../../shared/kanaStrokes';
+import { AcquisitionCeremony, STROKES_DIR } from '../screens/AcquisitionCeremony';
 
 const byId = (id: string) => KANA_CARDS.hiragana.find((c) => c.id === id)!;
 
@@ -121,3 +125,89 @@ describe('katakana and kana words in the ceremony', () => {
   });
 });
 
+
+/** Kana phase 5 design §4.2, §5.2. */
+describe('the hook and the stroke picture in the ceremony', () => {
+  /** A stand-in for the browser's Image: each picture loads, or fails, when
+   *  the test says so. */
+  class FakeImage {
+    static made: FakeImage[] = [];
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    src = '';
+    constructor() {
+      FakeImage.made.push(this);
+    }
+  }
+  const realImage = globalThis.Image;
+  beforeEach(() => {
+    FakeImage.made = [];
+    globalThis.Image = FakeImage as unknown as typeof Image;
+  });
+  afterEach(() => {
+    globalThis.Image = realImage;
+  });
+
+  it("shows a kana's hook under its romaji", () => {
+    render(<AcquisitionCeremony cards={[byId('kana-h-ka')]} onIntroduced={vi.fn()} onComplete={vi.fn()} />);
+    expect(screen.getByTestId('ceremony-hook')).toHaveTextContent(kanaHook('kana-h-ka')!);
+    const reading = screen.getByTestId('ceremony-reading');
+    expect(reading.nextElementSibling).toBe(screen.getByTestId('ceremony-hook'));
+  });
+
+  it('shows no hook or picture for a word', () => {
+    render(<AcquisitionCeremony cards={[words[0]]} onIntroduced={vi.fn()} onComplete={vi.fn()} />);
+    expect(screen.queryByTestId('ceremony-hook')).toBeNull();
+    expect(screen.queryByTestId('ceremony-strokes')).toBeNull();
+    expect(FakeImage.made).toHaveLength(0);
+  });
+
+  it('shows the stroke picture beside the glyph once it loads, named for the kana and its strokes', () => {
+    render(<AcquisitionCeremony cards={[byId('kana-h-ka')]} onIntroduced={vi.fn()} onComplete={vi.fn()} />);
+    expect(screen.queryByTestId('ceremony-strokes')).toBeNull();
+    const image = FakeImage.made.at(-1)!;
+    expect(image.src).toBe(`${STROKES_DIR}/kana-h-ka.png`);
+    act(() => image.onload?.());
+    const picture = screen.getByRole('img', { name: 'Stroke order for か: 3 strokes' });
+    expect(picture.style.getPropertyValue('--strokes')).toBe(`url("${STROKES_DIR}/kana-h-ka.png")`);
+    expect(picture.parentElement?.querySelector('.ceremony-word')).toHaveTextContent('か');
+  });
+
+  it('says "1 stroke" for a one-stroke kana', () => {
+    render(<AcquisitionCeremony cards={[byId('kana-h-ku')]} onIntroduced={vi.fn()} onComplete={vi.fn()} />);
+    act(() => FakeImage.made.at(-1)!.onload?.());
+    expect(screen.getByRole('img', { name: 'Stroke order for く: 1 stroke' })).toBeInTheDocument();
+  });
+
+  it('leaves the picture out when it fails to load', () => {
+    render(<AcquisitionCeremony cards={[byId('kana-h-ka')]} onIntroduced={vi.fn()} onComplete={vi.fn()} />);
+    act(() => FakeImage.made.at(-1)!.onerror?.());
+    expect(screen.queryByTestId('ceremony-strokes')).toBeNull();
+    expect(screen.getByTestId('ceremony-hook')).toBeInTheDocument();
+  });
+});
+
+/** Kana phase 5 design §5: the pictures the build wrote. */
+describe('the stroke pictures', () => {
+  it('cover every kana card, each with 1 to 9 strokes (ぎゃ has 9)', () => {
+    for (const card of ALL_KANA_CARDS) {
+      expect(KANA_STROKE_COUNTS[card.id], card.id).toBeGreaterThanOrEqual(1);
+      expect(KANA_STROKE_COUNTS[card.id], card.id).toBeLessThanOrEqual(9);
+    }
+    expect(Object.keys(KANA_STROKE_COUNTS)).toHaveLength(ALL_KANA_CARDS.length);
+  });
+
+  it('exist as files in public/strokes', () => {
+    // Vitest runs from the project's root.
+    for (const card of ALL_KANA_CARDS) expect(existsSync(resolve('public/strokes', `${card.id}.png`)), card.id).toBe(true);
+  });
+
+  it('give the base kana their standard stroke counts', () => {
+    expect(KANA_STROKE_COUNTS['kana-h-a']).toBe(3);
+    expect(KANA_STROKE_COUNTS['kana-h-ki']).toBe(4);
+    expect(KANA_STROKE_COUNTS['kana-k-ne']).toBe(4);
+    expect(KANA_STROKE_COUNTS['kana-k-ro']).toBe(3);
+    expect(KANA_STROKE_COUNTS['kana-h-ga']).toBe(5);
+    expect(KANA_STROKE_COUNTS['kana-h-pa']).toBe(4);
+  });
+});

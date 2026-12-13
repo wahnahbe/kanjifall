@@ -15,6 +15,8 @@ vi.mock('../../data/planClient', () => ({
 vi.mock('../screens/titleFloor', () => ({ titleFloorUrl: () => 'title-floor-sentinel.svg' }));
 
 import { fetchRunPlan } from '../../data/planClient';
+import { BASE_KANA_GLYPHS } from '../../kanaReview';
+import { refreshKanaSolid, resetKanaSolid } from '../../romajiHelp';
 import type { GameMode } from '../../engine/types';
 import { SetupScreen } from '../screens/SetupScreen';
 
@@ -115,3 +117,84 @@ describe('the Placement button', () => {
   });
 });
 
+
+/** Kana phase 5 design §2 and §3: kana by ear, and Both scripts. */
+describe('reviews of met kana in the chooser', () => {
+  beforeEach(() => { localStorage.clear(); resetSettingsCache(); resetKanaSolid(); });
+  afterEach(() => {
+    localStorage.clear(); resetSettingsCache(); resetKanaSolid();
+    vi.mocked(fetchRunPlan).mockClear(); vi.unstubAllGlobals();
+  });
+  const planWith = (seen: string[]) => ({
+    newCardIds: [], seenCards: seen.map((id) => ({ id, weight: 1 })), runBudget: 0, perWaveNewCap: 0, tiers: [],
+  });
+  const setSolid = async (glyphs: readonly string[]) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ solid: glyphs }) }));
+    await refreshKanaSolid();
+  };
+
+  it('offers the word pools and then each script in Listening, and never Both scripts', () => {
+    renderSetup();
+    fireEvent.click(screen.getByTestId('mode-listening'));
+    const pools = screen.getAllByTestId(/^pool-[a-z0-9-]+$/).map((el) => el.getAttribute('data-testid'));
+    expect(pools).toEqual(['pool-n5', 'pool-n4', 'pool-n3', 'pool-n2', 'pool-mixed', 'pool-hiragana', 'pool-katakana']);
+  });
+
+  it('holds a listening run on a kana pool until a kana of the script is met', async () => {
+    vi.mocked(fetchRunPlan).mockResolvedValueOnce(planWith([]));
+    renderSetup();
+    fireEvent.click(screen.getByTestId('mode-listening'));
+    vi.mocked(fetchRunPlan).mockResolvedValueOnce(planWith([]));
+    fireEvent.click(screen.getByTestId('pool-hiragana'));
+    await waitFor(() => expect(fetchRunPlan).toHaveBeenLastCalledWith('hiragana', 'listening'));
+    expect(await screen.findByTestId('kana-review-availability')).toHaveTextContent('Meet some hiragana in Kana mode first.');
+    expect(screen.getByTestId('begin-button')).toBeDisabled();
+  });
+
+  it('begins a listening run on the met kana', async () => {
+    const onBegin = vi.fn();
+    renderSetup(onBegin);
+    const met = planWith(['kana-k-a', 'kana-k-i', 'kana-k-u']);
+    vi.mocked(fetchRunPlan).mockResolvedValueOnce(met).mockResolvedValueOnce(met).mockResolvedValueOnce(met);
+    fireEvent.click(screen.getByTestId('mode-listening'));
+    fireEvent.click(screen.getByTestId('pool-katakana'));
+    expect(await screen.findByText('The 3 katakana you have met, said aloud. Nothing new is taught.')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('begin-button'));
+    expect(onBegin).toHaveBeenCalledWith('listening', 'katakana');
+  });
+
+  it('keeps a kana pool when Kana mode is swapped for Listening', () => {
+    renderSetup(() => {}, 'kana');
+    fireEvent.click(screen.getByTestId('pool-katakana'));
+    fireEvent.click(screen.getByTestId('mode-listening'));
+    expect(screen.getByTestId('pool-katakana')).toHaveClass('selected');
+  });
+
+  it('holds Both scripts until both base sets are solid, saying how many are', async () => {
+    await setSolid(BASE_KANA_GLYPHS.slice(0, 50));
+    renderSetup(() => {}, 'kana');
+    fireEvent.click(screen.getByTestId('pool-kana-mix'));
+    expect(screen.getByTestId('pool-kana-mix')).toHaveTextContent('Both scripts');
+    expect(await screen.findByTestId('kana-review-availability'))
+      .toHaveTextContent("Opens when both scripts' first ten rows are solid: 50 of 92 are.");
+    expect(screen.getByTestId('begin-button')).toBeDisabled();
+    expect(screen.queryByTestId('placement-button')).toBeNull();
+  });
+
+  it('begins Both scripts once they are', async () => {
+    await setSolid(BASE_KANA_GLYPHS);
+    const onBegin = vi.fn();
+    renderSetup(onBegin, 'kana');
+    fireEvent.click(screen.getByTestId('pool-kana-mix'));
+    expect(await screen.findByTestId('kana-review-availability')).toHaveTextContent('The 92 base kana of both scripts');
+    fireEvent.click(screen.getByTestId('begin-button'));
+    expect(onBegin).toHaveBeenCalledWith('kana', 'kana-mix');
+  });
+
+  it('goes to Hiragana when Listening is chosen on Both scripts', () => {
+    renderSetup(() => {}, 'kana');
+    fireEvent.click(screen.getByTestId('pool-kana-mix'));
+    fireEvent.click(screen.getByTestId('mode-listening'));
+    expect(screen.getByTestId('pool-n5')).toHaveClass('selected');
+  });
+});
