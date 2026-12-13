@@ -37,6 +37,9 @@ export const STATS = {
   /** A wrong answer this close to a falling word's reading is a typo. */
   typoMaxEdits: 1,
   confusionLimit: 5,
+  /** The kana chart's time is the median of a kana's last this-many clears in
+   *  kana mode (kana phase 4 design §2.2). */
+  kanaMedianClears: 10,
   // --- The words still owed (GET /api/stats/owed) ---
   /** A word last dropped longer ago than this is no longer owed: the revenge
    *  pool is for recent sittings, and the planner brings back the rest. */

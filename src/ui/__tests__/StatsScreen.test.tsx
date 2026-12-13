@@ -475,4 +475,64 @@ describe('StatsScreen', () => {
       expect(screen.getByRole('tab', { name: 'Progress' })).toHaveAttribute('aria-selected', 'true');
     });
   });
+
+  /** Kana phase 4 design §2.1: the kana chart's tab, always there. */
+  describe('the Kana tab', () => {
+    const urls = (fetchMock: ReturnType<typeof vi.fn>): string[] => fetchMock.mock.calls.map((call) => String(call[0]));
+    const chart = {
+      hiragana: [{ id: 'kana-h-a', glyph: 'あ', sound: 'a', state: 'solid', medianMs: 800, clears: 5 }],
+      katakana: [],
+      speedBarMs: 1_500,
+      medianClears: 10,
+    };
+
+    it('is there, fetches the chart the first time it is opened, and keeps it', async () => {
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(ok(baseOverview)).mockResolvedValueOnce(ok(baseProfile))
+        .mockResolvedValueOnce(ok(chart));
+      vi.stubGlobal('fetch', fetchMock);
+
+      render(<StatsScreen onBack={() => {}} />);
+      await screen.findByTestId('stats-screen');
+      expect(urls(fetchMock)).toEqual(['/api/stats/overview', '/api/profile']);
+      await userEvent.click(screen.getByRole('tab', { name: 'Kana' }));
+      expect(await screen.findByTestId('kana-cell-kana-h-a')).toHaveTextContent('0.8 s');
+      expect(screen.getByTestId('stats-panel-progress')).not.toBeVisible();
+
+      await userEvent.click(screen.getByRole('tab', { name: 'Progress' }));
+      await userEvent.click(screen.getByRole('tab', { name: 'Kana' }));
+      expect(screen.getByTestId('kana-cell-kana-h-a')).toBeInTheDocument();
+      expect(urls(fetchMock)).toEqual(['/api/stats/overview', '/api/profile', '/api/stats/kana']);
+    });
+
+    it('a failed fetch stays inside the tab, and Retry fetches again', async () => {
+      vi.stubGlobal('fetch', vi.fn()
+        .mockResolvedValueOnce(ok(baseOverview)).mockResolvedValueOnce(ok(baseProfile))
+        .mockResolvedValueOnce(failResponse(500))
+        .mockResolvedValueOnce(ok(chart)));
+
+      render(<StatsScreen onBack={() => {}} />);
+      await screen.findByTestId('stats-screen');
+      await userEvent.click(screen.getByRole('tab', { name: 'Kana' }));
+      expect(await screen.findByTestId('kana-error')).toHaveTextContent('Could not load the kana chart');
+      await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(await screen.findByTestId('kana-cell-kana-h-a')).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Kana' })).toHaveFocus();
+    });
+
+    it('the arrow keys wrap from Kana to Progress', async () => {
+      vi.stubGlobal('fetch', vi.fn()
+        .mockResolvedValueOnce(ok(baseOverview)).mockResolvedValueOnce(ok(baseProfile))
+        .mockResolvedValueOnce(ok(chart)));
+
+      render(<StatsScreen onBack={() => {}} />);
+      await screen.findByTestId('stats-screen');
+      screen.getByRole('tab', { name: 'Progress' }).focus();
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(screen.getByRole('tab', { name: 'Kana' })).toHaveAttribute('aria-selected', 'true');
+      await screen.findByTestId('kana-cell-kana-h-a');
+      await userEvent.keyboard('{ArrowRight}');
+      expect(screen.getByRole('tab', { name: 'Progress' })).toHaveAttribute('aria-selected', 'true');
+    });
+  });
 });

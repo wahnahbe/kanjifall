@@ -172,6 +172,36 @@ function WrongView({ wrong }: { wrong: StatsPatterns['wrong'] }) {
   );
 }
 
+/** Kana read as another kana (kana PRD R12, kana phase 4 design §3.3).
+ *  Hidden for a player with no kana-mode play in the window. */
+function KanaMixupsView({ mixups }: { mixups: NonNullable<StatsPatterns['kanaMixups']> }) {
+  return (
+    <View
+      testId="pattern-kana-mixups" title="Kana mixed up"
+      about="In Kana mode, the kana you typed when another was falling. When a look-alike of what you typed was falling, it is taken as the one you read."
+    >
+      {mixups.pairs.length === 0 ? (
+        <p data-testid="pattern-kana-mixups-empty">No kana mixed up.</p>
+      ) : (
+        <table className="leech-table" data-testid="pattern-kana-mixups-rows">
+          <tbody>
+            {mixups.pairs.map((p) => (
+              <tr key={`${p.seen.id} ${p.typed.id}`}>
+                <td>{p.seen.glyph}</td>
+                <td>{p.seen.sound}</td>
+                <td>→ read as</td>
+                <td className="kana-mixup-typed">{p.typed.glyph}</td>
+                <td>{p.typed.sound}</td>
+                <td>×{p.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </View>
+  );
+}
+
 export function PatternsPanel({ patterns }: { patterns: StatsPatterns }) {
   const { minSample } = patterns;
   if (patterns.attempts === 0 && patterns.wrong.total === 0) {
@@ -201,6 +231,7 @@ export function PatternsPanel({ patterns }: { patterns: StatsPatterns }) {
         />
       </View>
       <WrongView wrong={patterns.wrong} />
+      {patterns.kanaMixups && patterns.kanaMixups.kanaAttempts > 0 && <KanaMixupsView mixups={patterns.kanaMixups} />}
       <View
         testId="pattern-minutes" title="Through a session"
         about="By minutes since you started playing. A break of more than ten minutes starts a new session."

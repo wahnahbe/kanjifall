@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { gameModeSchema } from '../../src/shared/api';
 import type { DbHandle } from '../db/connect';
+import { computeKanaChart } from '../kanaChart';
 import { computeOwed } from '../owed';
 import { computePatterns } from '../patterns';
 import { computeOverview, computeWordStats } from '../stats';
@@ -30,6 +31,9 @@ export function statsRoutes(handle: DbHandle): Hono {
   });
 
   app.get('/patterns', (c) => c.json(computePatterns(handle, Date.now())));
+
+  // The kana chart (kana phase 4 design §2.2).
+  app.get('/kana', (c) => c.json(computeKanaChart(handle, Date.now())));
 
   app.get('/words', (c) => {
     const sort = c.req.query('sort');

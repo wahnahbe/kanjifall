@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  profileSchema, statsOverviewSchema, statsPatternsSchema, type Profile, type StatsOverview, type StatsPatterns,
+  kanaChartSchema, profileSchema, statsOverviewSchema, statsPatternsSchema,
+  type KanaChart, type Profile, type StatsOverview, type StatsPatterns,
 } from '../../shared/api';
 import { LapsePanel, LeechTable, LevelBars, StreakGrid, TrendChart } from '../hud/charts';
+import { KanaChartPanel } from '../hud/kanaChart';
 import { PatternsPanel } from '../hud/patterns';
 import { ServerErrorScreen, type ServerErrorInfo } from './ServerErrorScreen';
 
@@ -115,9 +117,17 @@ type PatternsState =
   | { phase: 'error' }
   | { phase: 'ready'; patterns: StatsPatterns };
 
+/** The kana chart's tab works the same way (kana phase 4 design §2.1). */
+type KanaChartState =
+  | { phase: 'idle' }
+  | { phase: 'loading' }
+  | { phase: 'error' }
+  | { phase: 'ready'; chart: KanaChart };
+
 const TABS = [
   { id: 'progress', label: 'Progress' },
   { id: 'patterns', label: 'Patterns' },
+  { id: 'kana', label: 'Kana' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -131,6 +141,7 @@ export function StatsScreen({ onBack }: StatsScreenProps) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>('progress');
   const [patterns, setPatterns] = useState<PatternsState>({ phase: 'idle' });
+  const [kana, setKana] = useState<KanaChartState>({ phase: 'idle' });
 
   const loadPatterns = useCallback(async () => {
     setPatterns({ phase: 'loading' });
@@ -141,9 +152,19 @@ export function StatsScreen({ onBack }: StatsScreenProps) {
     }
   }, []);
 
+  const loadKana = useCallback(async () => {
+    setKana({ phase: 'loading' });
+    try {
+      setKana({ phase: 'ready', chart: kanaChartSchema.parse(await getJson('/api/stats/kana')) });
+    } catch {
+      setKana({ phase: 'error' });
+    }
+  }, []);
+
   const selectTab = (next: TabId): void => {
     setTab(next);
     if (next === 'patterns' && (patterns.phase === 'idle' || patterns.phase === 'error')) void loadPatterns();
+    if (next === 'kana' && (kana.phase === 'idle' || kana.phase === 'error')) void loadKana();
   };
 
   const load = useCallback(async () => {
@@ -311,6 +332,32 @@ export function StatsScreen({ onBack }: StatsScreenProps) {
             </section>
           )}
           {patterns.phase === 'ready' && <PatternsPanel patterns={patterns.patterns} />}
+        </div>
+      )}
+
+      {tab === 'kana' && (
+        <div
+          className="stats-tabpanel" role="tabpanel" id="stats-panel-kana" aria-labelledby="stats-tab-kana"
+          data-testid="stats-panel-kana"
+        >
+          {(kana.phase === 'idle' || kana.phase === 'loading') && (
+            <section><p data-testid="kana-loading">Loading the kana chart…</p></section>
+          )}
+          {kana.phase === 'error' && (
+            <section>
+              <p data-testid="kana-error">Could not load the kana chart. Is the server running?</p>
+              <button
+                type="button"
+                onClick={() => {
+                  document.getElementById('stats-tab-kana')?.focus();
+                  void loadKana();
+                }}
+              >
+                Retry
+              </button>
+            </section>
+          )}
+          {kana.phase === 'ready' && <KanaChartPanel chart={kana.chart} />}
         </div>
       )}
 
