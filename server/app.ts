@@ -4,6 +4,7 @@ import { DATABASE_ID_HEADER } from '../src/shared/api';
 import { DbOpenError, type DbHandle } from './db/connect';
 import { localOnly } from './localOnly';
 import { dailyRoutes } from './routes/daily';
+import { kanaRoutes } from './routes/kana';
 import { listsRoutes } from './routes/lists';
 import { planRoutes } from './routes/plan';
 import { profileRoutes } from './routes/profile';
@@ -51,6 +52,7 @@ export function buildApp(handle: DbHandle | DbOpenError, options: { voiceDir?: s
   app.route('/api/lists', listsRoutes(handle, options.voiceDir));
   app.route('/api/voice', voiceRoutes(options.voiceDir));
   app.route('/api/daily', dailyRoutes(handle));
+  app.route('/api/kana', kanaRoutes(handle));
 
   return app;
 }

@@ -15,7 +15,9 @@ function dayStart(nowMs: number, daysAgo: number): number {
 
 /**
  * What the title screen says about today: new words met against the daily
- * goal, and the run of consecutive days played. Days are LOCAL, as everywhere
+ * goal, and the run of consecutive days played. Also how many runs the
+ * database holds, for the first-run question and romaji help's default
+ * (kana phase 1 design §6.1, §7.1). Days are LOCAL, as everywhere
  * (server/dates.ts), and "new words today" is the same count the planner
  * spends the daily budget against (plan.computeBudget).
  *
@@ -41,5 +43,11 @@ export function computeToday(handle: DbHandle, nowMs: number): Today {
   for (let daysAgo = playedToday ? 0 : 1; daysAgo < STREAK_MAX_DAYS && played(daysAgo); daysAgo++) {
     streakDays += 1;
   }
-  return { newWords: introduced.n, dailyWordGoal: goalRow?.goal ?? 0, streakDays, playedToday };
+  const runs = handle.sqlite
+    .prepare(`SELECT COUNT(*) AS runs, COALESCE(SUM(mode = 'reading'), 0) AS readingRuns FROM runs WHERE started_at <= ?`)
+    .get(nowMs) as { runs: number; readingRuns: number };
+  return {
+    newWords: introduced.n, dailyWordGoal: goalRow?.goal ?? 0, streakDays, playedToday,
+    runs: runs.runs, readingRuns: runs.readingRuns,
+  };
 }

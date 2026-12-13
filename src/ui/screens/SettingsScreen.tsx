@@ -7,6 +7,7 @@ import { useSettings } from '../useSettings';
 // them) stay lowercase; these are only their names on screen.
 const EFFECTS_LABELS: Record<Settings['effects'], string> = { full: 'Full', reduced: 'Reduced', off: 'Off' };
 const PACE_LABELS: Record<Settings['startPace'], string> = { normal: 'Normal', fast: 'Fast', faster: 'Faster' };
+const ROMAJI_LABELS: Record<NonNullable<Settings['romajiHelp']>, string> = { auto: 'Auto', always: 'Always', off: 'Off' };
 
 interface SettingsScreenProps {
   onBack: () => void;
@@ -127,6 +128,28 @@ export function SettingsScreen({ onBack }: SettingsScreenProps) {
               onClick={() => updateSettings({ startPace: pace })}
             >
               {PACE_LABELS[pace]}
+            </button>
+          ))}
+        </div>
+      </div>
+      {/* Kana phase 1 design §6.1. Unset (never chosen, server not yet asked)
+          reads as Always, so Always is what is marked. */}
+      <div className="setting-group">
+        <p id="romaji-label">Romaji help</p>
+        <p className="hint" id="romaji-hint" data-testid="romaji-hint">
+          Romaji under a word&rsquo;s reading. Auto shows it until you&rsquo;ve learned its kana in Kana mode.
+        </p>
+        <div className="picker-row setting-choices" role="radiogroup" aria-labelledby="romaji-label" aria-describedby="romaji-hint">
+          {(['auto', 'always', 'off'] as const).map((help) => (
+            <button
+              key={help}
+              data-testid={`romaji-${help}`}
+              className={(settings.romajiHelp ?? 'always') === help ? 'picker selected' : 'picker'}
+              role="radio"
+              aria-checked={(settings.romajiHelp ?? 'always') === help}
+              onClick={() => updateSettings({ romajiHelp: help })}
+            >
+              {ROMAJI_LABELS[help]}
             </button>
           ))}
         </div>

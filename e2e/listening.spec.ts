@@ -37,7 +37,7 @@ test('listening mode: a marker falls, Space is the replay key, the reading clear
 test('listening mode: with sound off the run is not started, and the chooser says why', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('kotoba-settings-v1', JSON.stringify({
-      sound: false, volume: 0.6, voice: true, effects: 'off', crt: false, startPace: 'normal',
+      sound: false, volume: 0.6, voice: true, effects: 'off', crt: false, startPace: 'normal', kanaAnswer: 'yes',
     }));
   });
   await page.goto('/?seed=42&mode=listening&pool=n5');

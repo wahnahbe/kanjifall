@@ -15,9 +15,15 @@ export default defineConfig({
   // e2e database's daily goal of new words so the specs cannot spend it
   // between them (e2e/budget.setup.ts has the arithmetic). Every spec waits
   // for it, also when a single spec file is run by name.
+  //
+  // Every spec starts with the first-run question answered Yes (kana phase 1
+  // design §10): the e2e database starts with no runs, so the title would
+  // otherwise ask "Can you read hiragana?" over whatever a spec came to test.
+  // The settings stored are the defaults plus that answer. kana.spec.ts,
+  // which tests the question, starts from empty storage instead.
   projects: [
     { name: 'setup', testMatch: /.*\.setup\.ts$/ },
-    { name: 'specs', dependencies: ['setup'] },
+    { name: 'specs', dependencies: ['setup'], use: { storageState: 'e2e/kana-answered.storage.json' } },
   ],
   webServer: {
     // dev:e2e hardcodes the client port (5183) and points the API at a

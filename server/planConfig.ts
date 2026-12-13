@@ -14,6 +14,13 @@ export const PLAN = {
    *  amnesty is a planning decision, and retuning the stats leech window must
    *  not silently move the tier gate (§5.2). */
   amnestyMinEncounters: 8,
+  /** A kana is solid only when it is also fast: each of its last
+   *  kanaSolidClears clears took under kanaSolidMs of time on the kana
+   *  (attempts.ms_on_word). Kana only; words keep the accuracy rule alone
+   *  (kana PRD R17, kana phase 1 design §4). 1.5 s is the PRD's starting
+   *  point, to be checked against real play (design §4.3). */
+  kanaSolidMs: 1_500,
+  kanaSolidClears: 3,
   /** Review-draw weight = floor + weakness·w + staleness·w (§3.4). The floor
    *  keeps a perfect card rare but never unreachable. */
   reviewWeightFloor: 0.1,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
-import { DataLoadError, isListPool, loadPool, type PlayablePool, type PoolId } from './data/loader';
+import { DataLoadError, isListPool, loadPool, poolFitsMode, type PlayablePool, type PoolId } from './data/loader';
 import { bestKey as bestKeyFor, fetchBestScore } from './data/bestClient';
 import { fetchDaily } from './data/dailyClient';
 import { askDatabaseId } from './data/databaseId';
@@ -31,14 +31,15 @@ import { SetupScreen } from './ui/screens/SetupScreen';
 import { StatsScreen } from './ui/screens/StatsScreen';
 import { TitleScreen } from './ui/screens/TitleScreen';
 import { useEngine } from './ui/useEngine';
+import { refreshKanaSolid } from './romajiHelp';
 
 type Screen = 'title' | 'setup' | 'game' | 'stats' | 'import' | 'settings';
 
-const VALID_MODES: GameMode[] = ['reading', 'recall', 'listening', 'kanji'];
-const VALID_POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed'];
+const VALID_MODES: GameMode[] = ['reading', 'recall', 'listening', 'kanji', 'kana'];
+const VALID_POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed', 'hiragana'];
 
 /** 'revenge' isn't a plannable pool (it bypasses planning entirely, spec
- *  §5.5); JLPT pools and list pools both are. */
+ *  §5.5); JLPT pools, the Hiragana pool and list pools all are. */
 function isPlannablePool(pool: string): pool is PlayablePool {
   return (VALID_POOLS as readonly string[]).includes(pool) || isListPool(pool);
 }
@@ -235,7 +236,9 @@ export default function App() {
   // can be a moment behind (a run's kills reach it at the wave's end, or wait
   // in the outbox), and a word cleared here must not be restored as still
   // owed in the mode it was cleared in. A kill in the other mode says nothing.
-  const clearedIdsRef = useRef<Record<GameMode, Set<string>>>({ reading: new Set(), recall: new Set(), listening: new Set(), kanji: new Set() });
+  const clearedIdsRef = useRef<Record<GameMode, Set<string>>>({
+    reading: new Set(), recall: new Set(), listening: new Set(), kanji: new Set(), kana: new Set(),
+  });
   const {
     snapshot, hostRef, start, resume, unpause, endRun, introCards, lastWon, perfectWave, heartBackWave, lastGain,
   } = useEngine();
@@ -314,6 +317,14 @@ export default function App() {
     // says so and holds its Begin button; this is for a run asked for by URL,
     // which is sent to the chooser, on that mode, to read why.
     if (mode === 'listening' && listeningBlock(getSettings()) !== null) {
+      setupModeRef.current = mode;
+      setScreen('setup');
+      return;
+    }
+    // Kana mode plays only the kana pools, and they only kana mode (kana phase 1
+    // design §2.3). The chooser never offers another pair; one named by URL is
+    // sent to the chooser on its mode, which picks a pool that fits.
+    if (!poolFitsMode(pool, mode)) {
       setupModeRef.current = mode;
       setScreen('setup');
       return;
@@ -475,6 +486,11 @@ export default function App() {
   // celebration itself is sub-project C's scope). An effect, not something
   // computed inline at gameOver time, because the "after" side needs a fresh
   // network round-trip that doesn't exist until the run has actually ended.
+  // A run may have made kana solid or taken them out: romaji help on Auto
+  // reads the fresh list (kana phase 1 design §6.3). Any run, revenge too.
+  useEffect(() => {
+    if (snapshot.status === 'gameOver') void refreshKanaSolid();
+  }, [snapshot.status]);
   useEffect(() => {
     if (snapshot.status !== 'gameOver') return;
     const run = lastRunRef.current;
@@ -544,6 +560,7 @@ export default function App() {
         tierAdvance={tierAdvance}
         revengePool={owedInMode(revengePool, runMode)}
         daily={dailyResult}
+        metIds={new Set([...(lastPlanRef.current?.seenCards.map((s) => s.id) ?? []), ...introducedIdsRef.current])}
         onIntroduced={(cardId) => {
           introducedIdsRef.current.add(cardId);
           recorderRef.current?.recordIntroduction(cardId);
@@ -648,6 +665,7 @@ export default function App() {
         onDaily={() => void beginDaily()}
         dailyLoading={dailyLoading}
         dailyError={dailyError}
+        onKanaStart={() => void beginFromPool('kana', 'hiragana')}
       />
     );
   }

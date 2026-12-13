@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isListPool, loadPool, POOL_LABELS, type PlayablePool, type PoolId } from '../../data/loader';
+import { isKanaPool, isListPool, loadPool, POOL_LABELS, type PlayablePool, type PoolId } from '../../data/loader';
 import { fetchLists } from '../../data/listsClient';
 import { fetchRunPlan } from '../../data/planClient';
 import { updateSettings } from '../../data/settings';
@@ -8,7 +8,9 @@ import type { GameMode } from '../../engine/types';
 import { listVoiceLine } from '../../listVoiceLine';
 import { listeningBlock } from '../../listeningMode';
 import { kanjiAvailability, type KanjiAvailability } from '../../kanjiMode';
-import type { ListSummary, TierProgress } from '../../shared/api';
+import {
+  capitaliseTierUnit, compareTierLevels, tierPoolLabel, tierUnit, type ListSummary, type TierProgress,
+} from '../../shared/api';
 import { useSettings } from '../useSettings';
 import { TitleGhosts } from './TitleGhosts';
 import { titleFloorUrl } from './titleFloor';
@@ -30,8 +32,11 @@ const MODES: { id: GameMode; label: string; blurb: string }[] = [
   { id: 'recall', label: 'Recall', blurb: 'English falls — type the Japanese' },
   { id: 'listening', label: 'Listening', blurb: 'A word is said — type what you hear' },
   { id: 'kanji', label: 'Kanji', blurb: 'One kanji falls — type a word that uses it' },
+  { id: 'kana', label: 'Kana', blurb: 'A kana falls — type how it sounds' },
 ];
 const POOLS: PoolId[] = ['n5', 'n4', 'n3', 'n2', 'mixed'];
+/** Kana mode's pools. Katakana joins in kana phase 2. */
+const KANA_POOLS: PoolId[] = ['hiragana'];
 
 export function SetupScreen(
   { loading, error, onBegin, onBack, onImport, initialListSelection, initialMode = 'reading' }: SetupScreenProps,
@@ -41,10 +46,18 @@ export function SetupScreen(
   const settings = useSettings();
   const { effects } = settings;
   const { flicker, bleed } = visualParams(effects);
-  const [mode, setMode] = useState<GameMode>(initialMode);
+  const [mode, setModeState] = useState<GameMode>(initialMode);
   const [pool, setPool] = useState<PlayablePool>(
-    initialListSelection ? `list:${initialListSelection.id}` : 'n5',
+    initialListSelection ? `list:${initialListSelection.id}` : initialMode === 'kana' ? 'hiragana' : 'n5',
   );
+  // Kana mode plays the kana pools and no other mode does (kana phase 1
+  // design §2.3), so a change of mode across that line changes the pool too.
+  const setMode = (next: GameMode) => {
+    setModeState(next);
+    if (next === 'kana' && !isKanaPool(pool)) setPool('hiragana');
+    if (next !== 'kana' && isKanaPool(pool)) setPool('n5');
+  };
+  const kanaMode = mode === 'kana';
 
   // Listening is played by ear: with the sound or the voice off it cannot
   // be, so the chooser says why and holds Begin until it can (listeningMode).
@@ -125,7 +138,7 @@ export function SetupScreen(
         ))}
       </div>
       <div className="picker-row">
-        {POOLS.map((p) => (
+        {(kanaMode ? KANA_POOLS : POOLS).map((p) => (
           <button
             key={p}
             className={pool === p ? 'picker selected' : 'picker'}
@@ -136,7 +149,7 @@ export function SetupScreen(
           </button>
         ))}
       </div>
-      {listRow !== null && (
+      {!kanaMode && listRow !== null && (
         <div className="picker-row" data-testid="list-row">
           {listRow.map((l) => (
             <button
@@ -151,7 +164,7 @@ export function SetupScreen(
           <button data-testid="import-button" onClick={onImport}>Import…</button>
         </div>
       )}
-      {listRow === null && (
+      {!kanaMode && listRow === null && (
         <div className="picker-row">
           <button data-testid="import-button" onClick={onImport}>Import…</button>
         </div>
@@ -168,11 +181,11 @@ export function SetupScreen(
           {/* Sorted by level descending (N5 first) so the line order never
               depends on the server's array order — same defensive posture
               noticeFor takes (final-review Fix 3). */}
-          {[...tiers].sort((a, b) => b.level - a.level).map((t) => (
+          {[...tiers].sort((a, b) => compareTierLevels(a.level, b.level)).map((t) => (
             <p key={t.level} className="hint">
               {t.index === null
-                ? `N${t.level} · All ${t.totalTiers} tiers cleared`
-                : `N${t.level} · Tier ${t.index} of ${t.totalTiers} — `
+                ? `${tierPoolLabel(t.level)} · All ${t.totalTiers} ${tierUnit(t.level)}s cleared`
+                : `${tierPoolLabel(t.level)} · ${capitaliseTierUnit(tierUnit(t.level))} ${t.index} of ${t.totalTiers} — `
                   + `${t.solid}/${t.size - t.unreachable} solid`
                   + (t.unreachable > 0 ? ` · ${t.unreachable} kana-only` : '')}
             </p>

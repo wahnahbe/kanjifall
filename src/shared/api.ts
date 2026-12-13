@@ -8,7 +8,9 @@ import { cardSchema } from '../data/schema';
  */
 export const DATABASE_ID_HEADER = 'X-Kotoba-Db';
 
-export const gameModeSchema = z.union([z.literal('reading'), z.literal('recall'), z.literal('listening'), z.literal('kanji')]);
+export const gameModeSchema = z.union([
+  z.literal('reading'), z.literal('recall'), z.literal('listening'), z.literal('kanji'), z.literal('kana'),
+]);
 export type GameMode = z.infer<typeof gameModeSchema>;
 
 /** A starting pace as its wave offset: 0 is the normal pace. */
@@ -151,8 +153,20 @@ export const todaySchema = z.object({
    *  today has none yet. */
   streakDays: z.number().int().nonnegative(),
   playedToday: z.boolean(),
+  /** Every run the database holds, finished or not, and those in Reading:
+   *  the first-run question asks only on none, and romaji help defaults to
+   *  Off from 50 Reading runs (kana phase 1 design §6.1, §7.1). Optional so
+   *  an older server's answer still parses: unknown, the question is not
+   *  asked and the default is not decided. */
+  runs: z.number().int().nonnegative().optional(),
+  readingRuns: z.number().int().nonnegative().optional(),
 });
 export type Today = z.infer<typeof todaySchema>;
+
+/** GET /api/kana/solid: the glyph of every solid kana, both scripts (kana PRD
+ *  R17, kana phase 1 design §6.3). What romaji help on Auto reads. */
+export const kanaSolidSchema = z.object({ solid: z.array(z.string()) });
+export type KanaSolid = z.infer<typeof kanaSolidSchema>;
 
 /** GET /api/stats/owed?mode=: the words still owed in one mode, newest drop
  *  first. A word is owed when its most recent attempt in the mode is a miss. */
@@ -206,7 +220,11 @@ export const statsPatternsSchema = z.object({
 export type StatsPatterns = z.infer<typeof statsPatternsSchema>;
 
 export const tierProgressSchema = z.object({
-  level: z.union([z.literal(5), z.literal(4), z.literal(3), z.literal(2)]),
+  /** A JLPT level, or a kana pool's script, whose tiers are rows (kana
+   *  phase 1 design §3.3). Print it with tierPoolLabel and tierUnit. */
+  level: z.union([
+    z.literal(5), z.literal(4), z.literal(3), z.literal(2), z.literal('hiragana'), z.literal('katakana'),
+  ]),
   /** Active tier for the level, or null when every tier passes. */
   index: z.number().int().positive().nullable(),
   totalTiers: z.number().int().nonnegative(),
@@ -222,6 +240,31 @@ export const tierProgressSchema = z.object({
   unreachable: z.number().int().nonnegative(),
 });
 export type TierProgress = z.infer<typeof tierProgressSchema>;
+export type TierLevel = TierProgress['level'];
+
+/** What a tier's pool is called: `N5`, or `Hiragana`. */
+export function tierPoolLabel(level: TierLevel): string {
+  if (level === 'hiragana') return 'Hiragana';
+  if (level === 'katakana') return 'Katakana';
+  return `N${level}`;
+}
+
+/** What one of its tiers is called: a JLPT level has tiers, a kana pool rows. */
+export function tierUnit(level: TierLevel): 'tier' | 'row' {
+  return typeof level === 'number' ? 'tier' : 'row';
+}
+
+/** The order tiers are listed in: N5 before N2 (the order they are learned
+ *  in), and a kana pool before any level. For Array.sort. */
+export function compareTierLevels(a: TierLevel, b: TierLevel): number {
+  const rank = (level: TierLevel) => (typeof level === 'number' ? 10 - level : 0);
+  return rank(a) - rank(b);
+}
+
+/** `Tier`, or `Row`, to start a sentence. */
+export function capitaliseTierUnit(unit: 'tier' | 'row'): 'Tier' | 'Row' {
+  return unit === 'tier' ? 'Tier' : 'Row';
+}
 
 export const runPlanSchema = z.object({
   newCardIds: z.array(z.string()),

@@ -72,10 +72,10 @@ describe('App replays the offline outbox at boot', () => {
       expect(info).toHaveBeenCalledWith('kotoba outbox: 1 entries held for another database');
     });
     // The entry held for db-b was never sent to db-a's server.
-    // (The title screen's own reads, of today's numbers and of the daily
-    // challenge, are not the outbox's.)
-    const outboxRequests = fetchMock.mock.calls.map(([url]) => url)
-      .filter((url) => url !== '/api/stats/today' && url !== '/api/daily');
+    // (The title screen's own reads, of today's numbers, the daily challenge
+    // and the solid kana, are not the outbox's.)
+    const titleReads = ['/api/stats/today', '/api/daily', '/api/kana/solid'];
+    const outboxRequests = fetchMock.mock.calls.map(([url]) => url).filter((url) => !titleReads.includes(url));
     expect(outboxRequests).toEqual(['/api/health', '/api/runs/run-1/events']);
   });
 

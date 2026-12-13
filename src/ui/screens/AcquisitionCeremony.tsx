@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sfx } from '../../audio/sfx';
 import { speech, SPEECH_WAIT_MS } from '../../audio/speech';
+import { loadPool } from '../../data/loader';
 import { InputBuffer } from '../../engine/InputBuffer';
+import { chooseKanaExample } from '../../kanaExample';
+import { romajiFor, useKanaSolid } from '../../romajiHelp';
+import { useSettings } from '../useSettings';
+import { kanaGlyph } from '../../shared/kana';
 import { matchesReading } from '../../engine/matcher';
 import type { Card } from '../../engine/types';
 import { InkEnso } from '../InkEnso';
@@ -10,7 +15,12 @@ interface AcquisitionCeremonyProps {
   cards: Card[];
   onIntroduced: (cardId: string) => void;
   onComplete: () => void;
+  /** Cards the player has met before this ceremony: what a kana's example
+   *  word is chosen against (kana phase 1 design §5.1). */
+  metIds?: ReadonlySet<string>;
 }
+
+const NOTHING_MET: ReadonlySet<string> = new Set();
 
 /**
  * The moment a word becomes yours (spec §3.1): one new word at a time, with
@@ -19,12 +29,49 @@ interface AcquisitionCeremonyProps {
  * Escape always skips — a word you can't type must never trap you, and a
  * skip still counts as introduced because you did see it.
  */
-export function AcquisitionCeremony({ cards, onIntroduced, onComplete }: AcquisitionCeremonyProps) {
+export function AcquisitionCeremony({ cards, onIntroduced, onComplete, metIds = NOTHING_MET }: AcquisitionCeremonyProps) {
   const [index, setIndex] = useState(0);
   const [buffer] = useState(() => new InputBuffer());
   const [kana, setKana] = useState('');
   const [rejected, setRejected] = useState(false);
   const card = cards[index];
+
+  // A kana's ceremony shows an example word from N5 (kana phase 1 design §5).
+  // The words are loaded once, from the loader's cache, and only when a kana
+  // is being introduced; until they arrive, or if they cannot be had, the
+  // kana is introduced without an example.
+  const teachesKana = cards.some((c) => c.source === 'kana');
+  const [exampleWords, setExampleWords] = useState<readonly Card[] | null>(null);
+  useEffect(() => {
+    if (!teachesKana) return undefined;
+    let cancelled = false;
+    loadPool('n5').then(
+      ({ cards: words }) => {
+        if (!cancelled) setExampleWords(words);
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [teachesKana]);
+  // Met: the kana met before, and every kana of this ceremony (§5.1).
+  const metGlyphs = useMemo(() => {
+    const glyphs = new Set<string>();
+    for (const id of [...metIds, ...cards.map((c) => c.id)]) {
+      const glyph = kanaGlyph(id);
+      if (glyph !== undefined) glyphs.add(glyph);
+    }
+    return glyphs;
+  }, [cards, metIds]);
+  // Romaji help under a word's reading (kana phase 1 design §6.2). A kana's
+  // reading line is its romaji already.
+  const { romajiHelp } = useSettings();
+  const solidKana = useKanaSolid();
+  const romaji = card !== undefined && card.source !== 'kana' ? romajiFor(card.kana[0], romajiHelp, solidKana) : null;
+  const example = card !== undefined && card.source === 'kana' && exampleWords !== null
+    ? chooseKanaExample(card.kana[0], exampleWords, metGlyphs)
+    : null;
 
   const done = cards.length === 0 || index >= cards.length;
   const completedRef = useRef(false);
@@ -105,10 +152,22 @@ export function AcquisitionCeremony({ cards, onIntroduced, onComplete }: Acquisi
     <div className="overlay ceremony" data-testid="ceremony">
       {/* Keyed by word: each new word gets its own drop of ink. */}
       <InkEnso key={card.id} />
-      <p className="ceremony-label">New word</p>
-      <p className="ceremony-word">{card.kanji ?? card.kana[0]}</p>
-      <p className="ceremony-reading" data-testid="ceremony-reading">{card.kana[0]}</p>
-      <p className="ceremony-gloss">{card.gloss}</p>
+      <p className="ceremony-label">{card.source === 'kana' ? 'New kana' : 'New word'}</p>
+      {/* A kana is its own reading: the glyph, then its romaji where a word's
+          reading goes, and no meaning line (kana phase 1 design §5). */}
+      <p className="ceremony-word" lang="ja">{card.source === 'kana' ? card.kana[0] : card.kanji ?? card.kana[0]}</p>
+      <p className="ceremony-reading" data-testid="ceremony-reading">
+        {card.source === 'kana' ? card.gloss : card.kana[0]}
+      </p>
+      {romaji !== null && <p className="ceremony-romaji" data-testid="ceremony-romaji">{romaji}</p>}
+      {card.source !== 'kana' && <p className="ceremony-gloss">{card.gloss}</p>}
+      {example !== null && (
+        <div className="ceremony-sentence ceremony-example" data-testid="ceremony-example">
+          <p className="ceremony-sentence-ja" lang="ja">{example.kana}</p>
+          <p className="ceremony-example-romaji">{example.romaji}</p>
+          <p className="ceremony-sentence-en">{example.gloss}</p>
+        </div>
+      )}
 
       {card.kanjiParts && (
         <p className="ceremony-parts" data-testid="ceremony-parts">

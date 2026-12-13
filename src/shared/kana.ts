@@ -118,3 +118,47 @@ export function kanaClipName(sound: string): string {
 export function kanaSounds(): string[] {
   return [...new Set(ALL_KANA_CARDS.map((card) => kanaSound(card)!))];
 }
+
+/** Every kana's glyph, both scripts: か, きゃ, ティ. */
+const GLYPHS: ReadonlySet<string> = new Set(ALL_KANA_CARDS.map((card) => card.kana[0]));
+const GLYPH_BY_ID: ReadonlyMap<string, string> = new Map(ALL_KANA_CARDS.map((card) => [card.id, card.kana[0]]));
+
+/** The glyph of a kana card by its id, or undefined for any other id. */
+export function kanaGlyph(id: string): string | undefined {
+  return GLYPH_BY_ID.get(id);
+}
+
+/**
+ * A reading split into the kana it is made of, as the table names them
+ * (kana phase 1 design §6.2): a kana and a following small ゃ, ゅ, ょ (or, in
+ * katakana, a small ァ–ォ) are one unit when the table has them together, so
+ * きょう is きょ and う. っ, ッ and ー are not kana of their own and are
+ * skipped, as is anything the table does not hold (ゔ, punctuation, kanji).
+ */
+export function kanaUnits(reading: string): string[] {
+  const chars = [...reading];
+  const units: string[] = [];
+  for (let i = 0; i < chars.length; i++) {
+    const pair = i + 1 < chars.length ? chars[i] + chars[i + 1] : '';
+    if (pair !== '' && GLYPHS.has(pair)) {
+      units.push(pair);
+      i += 1;
+    } else if (GLYPHS.has(chars[i])) {
+      units.push(chars[i]);
+    }
+  }
+  return units;
+}
+
+/** An example for a kana's ceremony, shown in kana (kana phase 1 design §5). */
+export interface KanaExample {
+  kana: string;
+  romaji: string;
+  gloss: string;
+}
+
+/** Kana no N5 reading contains, with an example written for them. を is only
+ *  ever a particle (design §5.1). */
+export const KANA_FIXED_EXAMPLES: Readonly<Record<string, KanaExample>> = {
+  を: { kana: 'ほんを よむ', romaji: 'hon o yomu', gloss: 'read a book' },
+};

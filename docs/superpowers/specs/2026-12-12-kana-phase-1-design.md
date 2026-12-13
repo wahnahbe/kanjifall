@@ -1,7 +1,7 @@
 # Kana, Phase 1: Kana Mode, Hiragana, Romaji Help and the First-Run Question — Design Spec
 
 **Date:** 2026-12-12
-**Status:** Approved for building. Both questions in §11 were settled on 2026-12-12.
+**Status:** Implemented on `kana-phase-1`. Both questions in §11 were settled on 2026-12-12 before building. Where the build departed from this text, the text was changed to match (§2.3, §3.3, §5, §10).
 **Branch:** `kana-phase-1`, cut from `kana-phase-0` (PR #36).
 **Scope:** The first phase a player can see. A new player is asked whether they read hiragana; one who does not is taught it in a new kana mode, a row at a time, and plays Reading from day one with romaji under the words whose kana they have not learned yet. PRD R2, R4 (hiragana only), R6, R16 and R17.
 **Builds on:** `2026-12-12-kana-prd.md`, `2026-12-12-kana-phase-0-design.md` (the cards, the typing, the clips, `msOnWord`; its §9 is this phase's starting list), `2026-07-27-tiered-vocabulary-design.md` (tiers, the gate, amnesty), and the word-intro and answer-flank specs (the ceremony, the flanks). §9 lists what it amends.
@@ -55,7 +55,7 @@ The flanks need nothing new: the reading flank shows the kana, and the gloss fla
 
 Kana is a fifth mode button: **Kana**, "A kana falls — type how it sounds". Choosing it swaps the pool row for the kana pools: **Hiragana** alone in this phase (Katakana joins in phase 2). Choosing any other mode swaps back. A kana pool is never offered with another mode, and a JLPT pool or a list never with kana mode, so neither mismatch can be started. A URL that names one anyway (`?mode=reading&pool=hiragana`) is sent to the chooser, as kanji mode's are.
 
-The chooser's tier line for a kana pool reads **Hiragana · Row 3 of 21 — 2 of 5 solid** (§3.3).
+The chooser's tier line for a kana pool reads **Hiragana · Row 3 of 21 — 2/5 solid** (§3.3), in the JLPT line's format.
 
 ### 2.4 The pool
 
@@ -75,12 +75,13 @@ Introductions are global, and so is the daily budget: a kana introduced today co
 
 ### 3.3 TierProgress names its pool
 
-`tierProgressSchema.level` is `5 | 4 | 3 | 2` today, and the chooser, `planNotice.ts` and `tierAdvanceLine` print it as `N5`. It becomes `5 | 4 | 3 | 2 | 'hiragana' | 'katakana'`, with two helpers in `src/shared/api.ts` that every printer and sorter uses:
+`tierProgressSchema.level` is `5 | 4 | 3 | 2` today, and the chooser, `planNotice.ts` and `tierAdvanceLine` print it as `N5`. It becomes `5 | 4 | 3 | 2 | 'hiragana' | 'katakana'`, with helpers in `src/shared/api.ts` that every printer and sorter uses:
 
 - `tierPoolLabel(level)`: `N5`, or `Hiragana`.
-- `tierUnit(level)`: `Tier`, or `Row`.
+- `tierUnit(level)`: `tier`, or `row` (and `capitaliseTierUnit` to start a sentence).
+- `compareTierLevels(a, b)`: N5 before N2, a kana pool first.
 
-A kana pool's plan has one entry in `tiers`. The notices read **Row 4 is new** and **Every hiragana row is solid**, by the same branches the JLPT notices use.
+A kana pool's plan has one entry in `tiers`. The notices and the results line use the JLPT branches with these words: **Row 4 isn't solid yet — this run is review**, **You've cleared every Hiragana row — this run is review**, **Hiragana row 2 cleared — row 3 is next**. Every JLPT line reads as before.
 
 ## 4. Solid, for a kana (R17)
 
@@ -112,6 +113,7 @@ PRD R17 asks for the bar to be checked against real play and recorded here. Ther
 
 `AcquisitionCeremony` gets a kana layout, chosen by `card.source === 'kana'`:
 
+- The label **New kana**, where a word's says **New word**.
 - The kana, large, where a word's kanji goes.
 - Its romaji (the gloss), under it, where the reading goes. There is no separate gloss line: for a kana, the reading *is* the meaning.
 - Its sound, said as it is shown (already, through `speech.speak`).
@@ -129,7 +131,7 @@ From the N5 cards (loaded once, from the cache the loader keeps), a word qualifi
 
 Small っ, ゃ, ゅ, ょ and ー are judged as parts of their neighbours (§6.2). Few N5 words are written in kana alone (お, き, せ, つ and others have none), so a word with a kanji form qualifies, shown in kana: the ceremony is about the kana, not the word.
 
-Checked against `jlpt-n5.json`: every base kana but one has at least four candidates (ぬ, へ and ほ have four; い has 143). The exception is **を**, which is only ever a particle and is in no N5 reading. It gets a fixed example in `src/shared/kana.ts`: **ほんを よむ** / hon o yomu / read a book. Dakuten and yōon kana with no candidate show no example; the table test lists them.
+A one-kana word wins when there is one, so え's example is **え** / e / picture: the kana is a word by itself. Checked against `jlpt-n5.json`: every base kana but one has at least four candidates (ぬ, へ and ほ have four; い has 143). The exception is **を**, which is only ever a particle and is in no N5 reading. It gets a fixed example in `src/shared/kana.ts`: **ほんを よむ** / hon o yomu / read a book. Dakuten and yōon kana with no candidate show no example; the test lists all 19 (ぢ, づ, ぺ and 16 yōon, among them きゃ).
 
 ## 6. Romaji help (R6)
 
@@ -217,8 +219,8 @@ Kana cards are not words. `server/stats.ts` drops `source = 'kana'` cards from w
 
 **End to end (Playwright)**
 
-- The e2e database starts empty, so every spec would meet the question. The setup project (`e2e/budget.setup.ts`) also writes a Playwright storage state holding settings with `kanaAnswer: 'yes'`, and the specs project loads it (`use.storageState`), which keeps every existing spec as it is. A spec that stores its own settings (`listening.spec.ts`) includes the answer too.
-- A new `kana.spec.ts`, with an empty storage state: the question appears; N starts a Hiragana run; the ceremony shows あ, its romaji and an example; typing `a` clears it; a falling kana clears on its romaji; the run ends and the results show kana mode.
+- The e2e database starts empty, so every spec would meet the question. A committed storage state, `e2e/kana-answered.storage.json`, holds the default settings plus `kanaAnswer: 'yes'`, and the specs project loads it (`use.storageState`), which keeps every existing spec as it is. A spec that stores its own settings (`listening.spec.ts`) includes the answer too.
+- A new `kana.spec.ts`, with an empty storage state. The question needs a database with no runs, and the other specs make runs in whatever order they run, so the test answers the title's request for today with `runs: 0` and changes nothing else. The question appears; N starts a Hiragana run; the ceremony shows a kana of the あ row, its romaji and an example; typing the romaji clears each; a falling kana clears on its romaji, with no romaji line under the flank; the run ends and the answer is stored.
 - A Reading run with *Romaji help* on Always shows `flank-romaji` after a kill, and never romaji on the field.
 
 ## 11. Before building
