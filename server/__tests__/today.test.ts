@@ -40,7 +40,9 @@ function introduce(handle: DbHandle, cardId: string, introducedAt: number): void
 
 describe('computeToday', () => {
   it('an empty database: the goal, and nothing else', () => {
-    expect(computeToday(setup(), NOW)).toEqual({ newWords: 0, dailyWordGoal: 6, streakDays: 0, playedToday: false });
+    expect(computeToday(setup(), NOW)).toEqual({
+      newWords: 0, dailyWordGoal: 6, streakDays: 0, playedToday: false, runs: 1, readingRuns: 1,
+    });
   });
 
   it('counts only the words introduced since local midnight', () => {
@@ -79,6 +81,17 @@ describe('computeToday', () => {
     expect(computeToday(handle, NOW)).toMatchObject({ streakDays: 1, playedToday: true });
     expect(computeToday(handle, at(0, 8))).toMatchObject({ streakDays: 0, playedToday: false });
   });
+
+  it('counts every run and the Reading ones, for the first-run question (kana phase 1 design §7.1)', () => {
+    const handle = setup();
+    const run = (id: string, mode: string, startedAt = at(1)) =>
+      handle.db.insert(runs).values({ id, startedAt, mode, pool: 'n5', appVersion: '1', listVersion: 'v1' }).run();
+    run('kana-run', 'kana');
+    run('recall-run', 'recall');
+    run('reading-run', 'reading');
+    run('later', 'reading', at(-1)); // started after "now"
+    expect(computeToday(handle, NOW)).toMatchObject({ runs: 4, readingRuns: 2 });
+  });
 });
 
 describe('GET /api/stats/today', () => {
@@ -87,6 +100,8 @@ describe('GET /api/stats/today', () => {
     cleanup = t.cleanup;
     const res = await buildApp(t.handle).request('/api/stats/today');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ newWords: 0, dailyWordGoal: 20, streakDays: 0, playedToday: false });
+    expect(await res.json()).toEqual({
+      newWords: 0, dailyWordGoal: 20, streakDays: 0, playedToday: false, runs: 0, readingRuns: 0,
+    });
   });
 });

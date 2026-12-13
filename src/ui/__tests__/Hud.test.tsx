@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetSettingsCache, updateSettings } from '../../data/settings';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import { HEART_BACK_ALPHA, INK_SHEETS, PERFECT_ENSO_ALPHA, STRIKE_ALPHA } from '../../render/inkFlipbook';
+import { refreshKanaSolid, resetKanaSolid } from '../../romajiHelp';
 import { Hud } from '../hud/Hud';
 
 const snapshot: EngineSnapshot = {
@@ -123,7 +124,8 @@ describe('answer flanks (answer-flanks spec)', () => {
     render(<Hud snapshot={snapshot} lastWon={aoi} />);
     const band = screen.getByTestId('kana-buffer').closest('.hud-band')!;
     expect([...band.children].map((el) => el.getAttribute('data-testid')))
-      .toEqual(['flank-reading', 'kana-buffer', 'flank-gloss']);
+      .toEqual(['flank-reading-cell', 'kana-buffer', 'flank-gloss']);
+    expect(screen.getByTestId('flank-reading-cell').firstElementChild).toBe(screen.getByTestId('flank-reading'));
     expect(screen.getByTestId('flank-reading')).toHaveTextContent(/^あおい$/);
     expect(screen.getByTestId('flank-reading')).toHaveAttribute('lang', 'ja');
     expect(screen.getByTestId('flank-gloss')).toHaveTextContent(/^blue$/);
@@ -393,3 +395,46 @@ describe('Hud: what the last kill scored', () => {
   });
 });
 
+describe('Hud romaji help (kana phase 1 design §6.2)', () => {
+  const aoi: Card = { id: 'aoi', kanji: '青い', kana: ['あおい'], gloss: 'blue', pos: 'adj', jlpt: 5, source: 'jlpt' };
+  beforeEach(() => { localStorage.clear(); resetSettingsCache(); resetKanaSolid(); });
+  afterEach(() => { localStorage.clear(); resetSettingsCache(); resetKanaSolid(); });
+
+  it('puts the romaji under the reading flank on Always, leaving the reading as it was', () => {
+    updateSettings({ romajiHelp: 'always' });
+    render(<Hud snapshot={snapshot} lastWon={aoi} />);
+    expect(screen.getByTestId('flank-reading')).toHaveTextContent(/^あおい$/);
+    expect(screen.getByTestId('flank-romaji')).toHaveTextContent(/^aoi$/);
+  });
+
+  it('shows none on Off', () => {
+    updateSettings({ romajiHelp: 'off' });
+    render(<Hud snapshot={snapshot} lastWon={aoi} />);
+    expect(screen.queryByTestId('flank-romaji')).toBeNull();
+  });
+
+  it('on Auto, shows it until every kana is solid', async () => {
+    updateSettings({ romajiHelp: 'auto' });
+    render(<Hud snapshot={snapshot} lastWon={aoi} />);
+    expect(screen.getByTestId('flank-romaji')).toHaveTextContent('aoi'); // solid kana unknown yet
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ solid: ['あ', 'お', 'い'] })));
+    await act(async () => { await refreshKanaSolid(); });
+    expect(screen.queryByTestId('flank-romaji')).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it('shows none in kana mode, whose gloss flank is the romaji', () => {
+    updateSettings({ romajiHelp: 'always' });
+    const ka: Card = { id: 'kana-h-ka', kanji: null, kana: ['か'], gloss: 'ka', pos: 'kana', jlpt: null, source: 'kana' };
+    render(<Hud snapshot={{ ...snapshot, mode: 'kana' }} lastWon={ka} />);
+    expect(screen.getByTestId('flank-reading')).toHaveTextContent(/^か$/);
+    expect(screen.getByTestId('flank-gloss')).toHaveTextContent(/^ka$/);
+    expect(screen.queryByTestId('flank-romaji')).toBeNull();
+  });
+
+  it('shows none with nothing won', () => {
+    updateSettings({ romajiHelp: 'always' });
+    render(<Hud snapshot={snapshot} />);
+    expect(screen.queryByTestId('flank-romaji')).toBeNull();
+  });
+});

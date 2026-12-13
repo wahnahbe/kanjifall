@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { fieldText } from '../../render/fieldText';
+import { KANA_CARDS } from '../../shared/kana';
+import { GameEngine } from '../GameEngine';
+import type { Card, GameEvent } from '../types';
+
+/** Kana phase 1 design §2.1: kana mode is Reading's game with the kana
+ *  falling and matched by ear. */
+
+const kana = (id: string): Card => KANA_CARDS.hiragana.find((c) => c.id === id)!;
+const config = {
+  baseWaveSize: 4, waveSizeGrowth: 0, maxWaveSize: 4, maxAirborne: 6,
+  baseFallSpeed: 0.02, baseSpawnIntervalMs: 50, minSpawnIntervalMs: 50, interWaveDelayMs: 100,
+};
+
+function play(cards: Card[]) {
+  const engine = new GameEngine({ cards, mode: 'kana', seed: 3, config });
+  const events: GameEvent[] = [];
+  engine.subscribe((e) => events.push(e));
+  engine.start();
+  let now = 0;
+  // Until every card of the wave is in the air.
+  while (engine.getWords().length < Math.min(cards.length, config.baseWaveSize) && now < 10_000) {
+    now += 16;
+    engine.tick(now);
+  }
+  const type = (text: string) => {
+    for (const ch of text) engine.handleKey(ch);
+    engine.handleKey('Enter');
+  };
+  const killed = () => events.flatMap((e) => (e.type === 'wordKilled' ? [e.word.card.id] : []));
+  return { engine, type, killed };
+}
+
+describe('kana mode', () => {
+  it('draws the kana itself', () => {
+    expect(fieldText(kana('kana-h-ka'), 'kana')).toBe('か');
+  });
+
+  it('clears a falling か on ka', () => {
+    const { type, killed } = play([kana('kana-h-ka'), kana('kana-h-ki')]);
+    type('ka');
+    expect(killed()).toEqual(['kana-h-ka']);
+  });
+
+  it('clears を on o by ear, and on wo', () => {
+    let game = play([kana('kana-h-wo'), kana('kana-h-ka')]);
+    game.type('o');
+    expect(game.killed()).toEqual(['kana-h-wo']);
+    game = play([kana('kana-h-wo'), kana('kana-h-ka')]);
+    game.type('wo');
+    expect(game.killed()).toEqual(['kana-h-wo']);
+  });
+
+  it('clears ぢ on ji and on di', () => {
+    let game = play([kana('kana-h-di'), kana('kana-h-ka')]);
+    game.type('ji');
+    expect(game.killed()).toEqual(['kana-h-di']);
+    game = play([kana('kana-h-di'), kana('kana-h-ka')]);
+    game.type('di');
+    expect(game.killed()).toEqual(['kana-h-di']);
+  });
+
+  it('lets the exact spelling win: o clears お, not を, when both fall', () => {
+    const { type, killed } = play([kana('kana-h-o'), kana('kana-h-wo')]);
+    type('o');
+    expect(killed()).toEqual(['kana-h-o']);
+    type('o');
+    expect(killed()).toEqual(['kana-h-o', 'kana-h-wo']);
+  });
+
+  it('puts the time on the kana on its clear', () => {
+    const { engine, type } = play([kana('kana-h-ka')]);
+    const events: GameEvent[] = [];
+    engine.subscribe((e) => events.push(e));
+    type('ka');
+    const kill = events.find((e) => e.type === 'wordKilled');
+    expect(kill?.type === 'wordKilled' && kill.msOnWord).toBeGreaterThanOrEqual(0);
+  });
+});

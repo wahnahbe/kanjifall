@@ -1,7 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DAILY_OFFLINE, dailyIsWaiting, dailyLine } from '../../daily';
 import { fetchDaily } from '../../data/dailyClient';
+import { getSettings, updateSettings } from '../../data/settings';
 import { fetchToday } from '../../data/todayClient';
+import { kanaAnswerStartsRun, settingsForKanaAnswer, shouldAskKana, type KanaAnswer } from '../../kanaQuestion';
+import { refreshKanaSolid, romajiDefault } from '../../romajiHelp';
+import { KanaQuestion } from './KanaQuestion';
 import { cssHex, PALETTE } from '../../design/palette';
 import { visualParams } from '../../design/visualParams';
 import { brushStrokeDataUri } from '../../render/brushStroke';
@@ -44,13 +48,16 @@ interface TitleScreenProps {
   dailyLoading?: boolean;
   /** Why the last press could not start a challenge, or null. */
   dailyError?: string | null;
+  /** Start a Hiragana run in kana mode: the first-run question's No (kana
+   *  phase 1 design §7.2). */
+  onKanaStart?: () => void;
 }
 
 /** Second-pass spec §5.1: the title is an arcade screen — hazard stripe,
  *  ghost words falling in the outer lanes, a neon sign that flickers on,
  *  the floor raised to a horizon, the controls in the machine band. */
 export function TitleScreen({
-  onStart, onStats, onSettings, onDaily, dailyLoading = false, dailyError = null,
+  onStart, onStats, onSettings, onDaily, dailyLoading = false, dailyError = null, onKanaStart,
 }: TitleScreenProps) {
   const { effects } = useSettings();
   const { flicker, bleed } = visualParams(effects);
@@ -58,15 +65,38 @@ export function TitleScreen({
   // (so it is fresh after a run). Null until it is known, and for good when
   // the server does not answer.
   const [today, setToday] = useState<string | null>(null);
+  // The same answer decides the first-run question and, for a device that has
+  // never chosen, romaji help's default (kana phase 1 design §6.1, §7.1). The
+  // solid kana are asked for too, for romaji help on Auto (§6.3).
+  const [askKana, setAskKana] = useState(false);
   useEffect(() => {
     let cancelled = false;
+    void refreshKanaSolid();
     void fetchToday().then((fetched) => {
-      if (!cancelled && fetched !== null) setToday(todayLine(fetched));
+      if (cancelled) return;
+      if (fetched !== null) setToday(todayLine(fetched));
+      const settings = getSettings();
+      if (shouldAskKana(settings, fetched)) {
+        setAskKana(true);
+        return;
+      }
+      if (settings.romajiHelp === undefined) {
+        const help = romajiDefault(fetched);
+        if (help !== null) updateSettings({ romajiHelp: help });
+      }
     });
     return () => {
       cancelled = true;
     };
   }, []);
+  const answerKana = useCallback(
+    (answer: KanaAnswer) => {
+      updateSettings(settingsForKanaAnswer(answer));
+      setAskKana(false);
+      if (kanaAnswerStartsRun(answer)) onKanaStart?.();
+    },
+    [onKanaStart],
+  );
   // Today's daily challenge: 'unknown' until the server has answered, null
   // when it does not. Asked for when the title is shown and again whenever
   // the window is looked at, so a title left open overnight does not go on
@@ -137,6 +167,7 @@ export function TitleScreen({
         <button data-testid="stats-button" onClick={onStats}>Stats</button>
         <button data-testid="settings-button" onClick={onSettings}>Settings</button>
       </div>
+      {askKana && <KanaQuestion onAnswer={answerKana} />}
     </div>
   );
 }

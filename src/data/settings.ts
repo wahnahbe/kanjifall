@@ -19,6 +19,13 @@ export const settingsSchema = z.object({
    *  Defaulted, like `voice`, for older stored settings. index.html reads
    *  this key before first paint, so the page never opens in another theme. */
   theme: z.enum(THEME_IDS).default(DEFAULT_THEME),
+  /** Romaji under a reading (kana PRD R6, kana phase 1 design §6). Unset
+   *  until decided: by the first-run question, or once from the database
+   *  (Off from 50 Reading runs, Auto below). Unset reads as Always. */
+  romajiHelp: z.enum(['auto', 'always', 'off']).optional(),
+  /** The answer to "Can you read hiragana?" (kana PRD R16, design §7). Once
+   *  set, the question is never asked on this device again. */
+  kanaAnswer: z.enum(['no', 'little', 'yes']).optional(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 

@@ -19,8 +19,9 @@ export interface Card {
 }
 
 /** `listening`: the word is heard, not read. A marker falls, the word's clip
- *  is said, and the answer is the word's kana, as in reading mode. */
-export type GameMode = 'reading' | 'recall' | 'listening' | 'kanji';
+ *  is said, and the answer is the word's kana, as in reading mode. `kana`:
+ *  one kana falls and the answer is how it sounds (kana phase 1 design §2). */
+export type GameMode = 'reading' | 'recall' | 'listening' | 'kanji' | 'kana';
 
 /** One kanji of a word, with the data's short meaning for it (null when the
  *  card carries none, as imported cards do). */

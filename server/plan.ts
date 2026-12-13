@@ -1,6 +1,7 @@
 import { asc, sql } from 'drizzle-orm';
 import type { GameMode, RunPlan, TierProgress } from '../src/shared/api';
-import { cardStrength, evaluateDirection, groupByCard, type CardAttemptGroup } from './cardScoring';
+import { KANA_CARDS, type KanaScript } from '../src/shared/kana';
+import { cardStrength, evaluateDirection, groupByCard, isKanaSolid, type CardAttemptGroup } from './cardScoring';
 import { startOfLocalDay } from './dates';
 import { attempts } from './db/schema';
 import type { DbHandle } from './db/connect';
@@ -18,16 +19,24 @@ const POOL_LEVELS: Record<string, Level[]> = {
 
 const LIST_POOL_RE = /^list:\d+$/;
 
+/** The kana pools (kana phase 1 design §3): each script's cards, by the id
+ *  prefix src/shared/kana.ts gives them. */
+const KANA_POOLS: Record<string, { script: KanaScript; idPrefix: string }> = {
+  hiragana: { script: 'hiragana', idPrefix: 'kana-h-' },
+  katakana: { script: 'katakana', idPrefix: 'kana-k-' },
+};
+
 /** Pools the planner knows. The route rejects anything else; computeRunPlan
  *  itself stays total, returning an empty plan for an unknown pool — and for
  *  a well-formed list pool whose id doesn't exist. */
 export function isKnownPool(pool: string): boolean {
-  return Object.hasOwn(POOL_LEVELS, pool) || LIST_POOL_RE.test(pool);
+  return Object.hasOwn(POOL_LEVELS, pool) || Object.hasOwn(KANA_POOLS, pool) || LIST_POOL_RE.test(pool);
 }
 
 interface PoolCardRow {
   id: string;
-  jlpt: number;
+  /** Null for a kana. */
+  jlpt: number | null;
   /** Non-null for every source='jlpt' row: seedCards backfills the column
    *  from the committed data on every boot, before any route exists. */
   tier: number;
@@ -57,12 +66,19 @@ function isModeUnreachable(card: PoolCardRow, mode: Mode | undefined): boolean {
 function classifyCard(
   group: CardAttemptGroup | undefined,
   unreachable: boolean,
+  isSolid: (group: CardAttemptGroup) => boolean,
 ): 'solid' | 'unreachable' | 'amnestied' | 'neither' {
   if (group === undefined) return unreachable ? 'unreachable' : 'neither';
-  if (evaluateDirection(group.all).learned) return 'solid';
+  if (isSolid(group)) return 'solid';
   if (unreachable) return 'unreachable';
   if (group.all.length >= PLAN.amnestyMinEncounters) return 'amnestied';
   return 'neither';
+}
+
+/** A word is solid when it passes the learned gate; a kana must also be fast
+ *  (isKanaSolid, kana PRD R17). */
+function isWordSolid(group: CardAttemptGroup): boolean {
+  return evaluateDirection(group.all).learned;
 }
 
 /** §3.4: weight = floor + weakness·w₁ + staleness·w₂, range [0.1, 1.1]. A
@@ -98,8 +114,9 @@ function isOwned(group: CardAttemptGroup | undefined): boolean {
 function resolveActiveTier(
   levelCards: readonly PoolCardRow[],
   grouped: ReadonlyMap<string, CardAttemptGroup>,
-  level: Level,
+  level: TierProgress['level'],
   mode: Mode | undefined,
+  isSolid: (group: CardAttemptGroup) => boolean = isWordSolid,
 ): { progress: TierProgress; activeCardIds: string[] } {
   const byTier = new Map<number, PoolCardRow[]>();
   for (const card of levelCards) {
@@ -116,7 +133,7 @@ function resolveActiveTier(
     let amnestied = 0;
     let unreachable = 0;
     for (const card of cards) {
-      const kind = classifyCard(grouped.get(card.id), isModeUnreachable(card, mode));
+      const kind = classifyCard(grouped.get(card.id), isModeUnreachable(card, mode), isSolid);
       if (kind === 'solid') solid += 1;
       else if (kind === 'unreachable') unreachable += 1;
       else if (kind === 'amnestied') amnestied += 1;
@@ -208,6 +225,8 @@ export function computeRunPlan(
   if (LIST_POOL_RE.test(pool)) {
     return computeListRunPlan(handle, Number(pool.slice('list:'.length)), nowMs, mode);
   }
+  const kanaPool = Object.hasOwn(KANA_POOLS, pool) ? KANA_POOLS[pool] : undefined;
+  if (kanaPool !== undefined) return computeKanaRunPlan(handle, kanaPool.script, kanaPool.idPrefix, nowMs);
 
   const levels = POOL_LEVELS[pool];
   if (!levels) return { newCardIds: [], seenCards: [], runBudget: 0, tiers: [] };
@@ -218,14 +237,45 @@ export function computeRunPlan(
       `SELECT id, jlpt, tier, kanji FROM cards WHERE source = 'jlpt' AND jlpt IN (${placeholders}) ORDER BY id`,
     )
     .all(...levels) as PoolCardRow[];
+  return planOverTiers(handle, nowMs, poolCards, levels.map((level) => ({
+    level,
+    cards: poolCards.filter((c) => c.jlpt === level),
+  })), mode);
+}
+
+/**
+ * A kana pool (kana phase 1 design §3): the script's cards, tiered by row
+ * (phase 0 §2.4), through the same gate as a JLPT level, but with a kana's
+ * solid (isKanaSolid: accurate AND fast). One entry in `tiers`, named by the
+ * script. The cards are in the table's order, so a row's ceremonies come
+ * あいうえお, not by id. Introductions spend the shared daily budget (§3.2).
+ */
+function computeKanaRunPlan(handle: DbHandle, script: KanaScript, idPrefix: string, nowMs: number): RunPlan {
+  const order = new Map(KANA_CARDS[script].map((card, i) => [card.id, i]));
+  const poolCards = (handle.sqlite
+    .prepare(`SELECT id, jlpt, tier, kanji FROM cards WHERE source = 'kana' AND id LIKE ?`)
+    .all(`${idPrefix}%`) as PoolCardRow[])
+    .sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+  return planOverTiers(handle, nowMs, poolCards, [{ level: script, cards: poolCards }], 'kana', isKanaSolid);
+}
+
+/** What every tiered pool shares: the active tier of each group, then the
+ *  new, seen and locked split over the pool's cards (§5.3). */
+function planOverTiers(
+  handle: DbHandle,
+  nowMs: number,
+  poolCards: readonly PoolCardRow[],
+  groups: readonly { level: TierProgress['level']; cards: readonly PoolCardRow[] }[],
+  mode: Mode | undefined,
+  isSolid: (group: CardAttemptGroup) => boolean = isWordSolid,
+): RunPlan {
 
   const { grouped, introduced } = loadPlanningState(handle, nowMs);
 
   const tiers: TierProgress[] = [];
   const activeTierIds = new Set<string>();
-  for (const level of levels) {
-    const levelCards = poolCards.filter((c) => c.jlpt === level);
-    const { progress, activeCardIds } = resolveActiveTier(levelCards, grouped, level, mode);
+  for (const { level, cards: levelCards } of groups) {
+    const { progress, activeCardIds } = resolveActiveTier(levelCards, grouped, level, mode, isSolid);
     tiers.push(progress);
     for (const id of activeCardIds) activeTierIds.add(id);
   }

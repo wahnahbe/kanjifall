@@ -1,9 +1,12 @@
-import type { Card } from '../engine/types';
+import type { Card, GameMode } from '../engine/types';
 import { listCardsResponseSchema } from '../shared/api';
+import { KANA_CARDS, KANA_LIST_VERSION } from '../shared/kana';
 import { levelFileSchema, toCards } from './schema';
 
 export type LevelId = 'n5' | 'n4' | 'n3' | 'n2';
-export type PoolId = LevelId | 'mixed';
+/** The kana pools, played in kana mode only (kana phase 1 design §2.3). */
+export type KanaPoolId = 'hiragana' | 'katakana';
+export type PoolId = LevelId | 'mixed' | KanaPoolId;
 export type ListPoolId = `list:${number}`;
 export type PlayablePool = PoolId | ListPoolId;
 
@@ -11,9 +14,21 @@ export function isListPool(pool: string): pool is ListPoolId {
   return /^list:\d+$/.test(pool);
 }
 
+export function isKanaPool(pool: string): pool is KanaPoolId {
+  return pool === 'hiragana' || pool === 'katakana';
+}
+
+/** Kana mode plays the kana pools and nothing else, and no other mode plays
+ *  them (kana phase 1 design §2.3): the chooser offers only matching pairs,
+ *  and a URL that names another pair is sent back to it. */
+export function poolFitsMode(pool: string, mode: GameMode): boolean {
+  return isKanaPool(pool) === (mode === 'kana');
+}
+
 export const POOL_LABELS: Record<PoolId, string> = {
   n5: 'JLPT N5', n4: 'JLPT N4', n3: 'JLPT N3', n2: 'JLPT N2',
   mixed: 'Mixed (N5–N2)',
+  hiragana: 'Hiragana', katakana: 'Katakana',
 };
 
 const MIXED_ORDER: LevelId[] = ['n5', 'n4', 'n3', 'n2'];
@@ -108,6 +123,8 @@ async function loadListPool(pool: ListPoolId): Promise<LoadedPool> {
 /** Mixed = uniform concatenation in M2; profile-weighted mixing arrives in M3. */
 export async function loadPool(pool: PlayablePool): Promise<LoadedPool> {
   if (isListPool(pool)) return loadListPool(pool);
+  // The kana are a table in code (kana phase 0 design §2.1): nothing to fetch.
+  if (isKanaPool(pool)) return { cards: [...KANA_CARDS[pool]], listVersion: KANA_LIST_VERSION };
   if (pool !== 'mixed') {
     const cards = await loadLevel(pool);
     return { cards, listVersion: listVersions.get(pool)! };

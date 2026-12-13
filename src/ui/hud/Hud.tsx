@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { visualParams } from '../../design/visualParams';
+import { romajiFor, useKanaSolid } from '../../romajiHelp';
 import type { Card, EngineSnapshot } from '../../engine/types';
 import { useSettings } from '../useSettings';
 import { warmInkCanvas } from '../inkCanvas';
@@ -27,7 +28,8 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
   // only — flat at `reduced` and `off`. useSettings() (not a one-off
   // getSettings() read) so a live settings change repaints immediately,
   // matching every other effects-driven surface in the HUD/playfield.
-  const { effects } = useSettings();
+  const { effects, romajiHelp } = useSettings();
+  const solidKana = useKanaSolid();
   const glowFull = effects === 'full';
   // Ink-miss spec §4: a wrong answer is shown on the buffer. Counted here,
   // not read off the snapshot's total, so only a rejection that happens
@@ -77,6 +79,10 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
   const wonReading = lastWon === null
     ? ''
     : showsWritten && lastWon.kanji !== null ? `${lastWon.kanji} ${lastWon.kana[0]}` : lastWon.kana[0];
+  // Romaji help (kana phase 1 design §6.2): under the reading of the word just
+  // won, never on a falling word. Kana mode's gloss flank is already the
+  // romaji, so it has none.
+  const wonRomaji = lastWon === null || snapshot.mode === 'kana' ? null : romajiFor(lastWon.kana[0], romajiHelp, solidKana);
   return (
     <div className={glowFull ? 'hud hud-glow' : 'hud'}>
       <div className="hud-stripe" />
@@ -129,7 +135,12 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
         </div>
       </div>
       <div className="hud-band">
-        <span key={`r${snapshot.kills}`} className={flankClass('reading')} data-testid="flank-reading" lang="ja">{wonReading}</span>
+        <div className="hud-flank-cell" data-testid="flank-reading-cell">
+          <span key={`r${snapshot.kills}`} className={flankClass('reading')} data-testid="flank-reading" lang="ja">{wonReading}</span>
+          {wonRomaji !== null && (
+            <span key={`m${snapshot.kills}`} className="hud-flank-romaji" data-testid="flank-romaji">{wonRomaji}</span>
+          )}
+        </div>
         <div className="hud-buffer" data-testid="kana-buffer">
           <span className="hud-buffer-tick">IN</span>
           <span className="hud-buffer-kana">{snapshot.bufferKana || ' '}</span>

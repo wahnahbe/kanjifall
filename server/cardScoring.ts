@@ -1,3 +1,4 @@
+import { PLAN } from './planConfig';
 import { STATS } from './statsConfig';
 import type { attempts } from './db/schema';
 import type { GameMode } from '../src/shared/api';
@@ -23,7 +24,7 @@ export interface CardAttemptGroup extends Record<GameMode, AttemptRow[]> {
   all: AttemptRow[];
 }
 
-const GAME_MODES: Record<GameMode, true> = { reading: true, recall: true, listening: true, kanji: true };
+const GAME_MODES: Record<GameMode, true> = { reading: true, recall: true, listening: true, kanji: true, kana: true };
 function isGameMode(mode: string): mode is GameMode {
   return Object.hasOwn(GAME_MODES, mode);
 }
@@ -62,7 +63,7 @@ export function groupByCard(attemptsAsc: readonly AttemptRow[]): Map<string, Car
     let group = map.get(a.cardId);
     if (!group) {
       // `kanji` is always empty: its attempts are dropped just above.
-      group = { all: [], reading: [], recall: [], listening: [], kanji: [] };
+      group = { all: [], reading: [], recall: [], listening: [], kanji: [], kana: [] };
       map.set(a.cardId, group);
     }
     group.all.push(a);
@@ -71,6 +72,25 @@ export function groupByCard(attemptsAsc: readonly AttemptRow[]): Map<string, Car
     if (isGameMode(a.mode)) group[a.mode].push(a);
   }
   return map;
+}
+
+/**
+ * Is this kana solid (kana PRD R17)? Accurate by the rule every card uses
+ * (evaluateDirection over all its attempts) AND fast: each of its last
+ * PLAN.kanaSolidClears clears took under PLAN.kanaSolidMs of time on the kana.
+ * The last clears, not the last attempts: a miss is already held against it
+ * by the accuracy half. A clear with no time on it (an attempt replayed from
+ * a build older than kana phase 0) counts as slow, and fewer clears than the
+ * bar asks for is not solid. The one definition, for the row gate and for
+ * romaji help (kana phase 1 design §4).
+ */
+export function isKanaSolid(group: CardAttemptGroup): boolean {
+  if (!evaluateDirection(group.all).learned) return false;
+  const clears = group.all.filter((a) => a.outcome === 'kill');
+  if (clears.length < PLAN.kanaSolidClears) return false;
+  return clears
+    .slice(-PLAN.kanaSolidClears)
+    .every((a) => a.msOnWord !== null && a.msOnWord < PLAN.kanaSolidMs);
 }
 
 export interface DirectionState {

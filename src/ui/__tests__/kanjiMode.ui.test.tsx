@@ -125,11 +125,11 @@ describe('SetupScreen: kanji mode on the run chooser', () => {
 
   beforeEach(() => clearDataCache());
 
-  it('offers Kanji as the last mode', () => {
+  it('offers Kanji after the word modes, with Kana after it (kana phase 1 design §2.3)', () => {
     stub([]);
     renderSetup();
     const modes = screen.getAllByTestId(/^mode-/).map((el) => el.getAttribute('data-testid'));
-    expect(modes[modes.length - 1]).toBe('mode-kanji');
+    expect(modes).toEqual(['mode-reading', 'mode-recall', 'mode-listening', 'mode-kanji', 'mode-kana']);
     expect(screen.getByTestId('mode-kanji')).toHaveTextContent('One kanji falls — type a word that uses it');
     expect(screen.queryByTestId('kanji-availability')).toBeNull(); // Reading is selected
   });

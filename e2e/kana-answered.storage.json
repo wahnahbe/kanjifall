@@ -1,0 +1,14 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://localhost:5183",
+      "localStorage": [
+        {
+          "name": "kotoba-settings-v1",
+          "value": "{\"sound\":true,\"volume\":0.6,\"voice\":true,\"effects\":\"full\",\"crt\":false,\"startPace\":\"normal\",\"kanaAnswer\":\"yes\"}"
+        }
+      ]
+    }
+  ]
+}

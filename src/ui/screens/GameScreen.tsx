@@ -35,6 +35,8 @@ interface GameScreenProps {
   /** Forwarded straight to ResultsScreen: set when the run is a daily challenge. */
   daily?: DailyResult | null;
   onIntroduced: (cardId: string) => void;
+  /** Cards met before this run's ceremonies (kana phase 1 design §5.1). */
+  metIds?: ReadonlySet<string>;
   onIntroComplete: () => void;
   /** Leave the pause (Escape does the same). */
   onUnpause?: () => void;
@@ -46,7 +48,7 @@ interface GameScreenProps {
 }
 
 export function GameScreen({
-  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, perfectWave, heartBackWave = null, lastGain = null, bestBefore = null, slowestClears, daily = null, onIntroduced, onIntroComplete,
+  snapshot, hostRef, introCards, planNotice, tierAdvance, revengePool, lastWon, perfectWave, heartBackWave = null, lastGain = null, bestBefore = null, slowestClears, daily = null, onIntroduced, metIds, onIntroComplete,
   onUnpause, onEndRun, onRevenge, onPlayAgain, onTitle,
 }: GameScreenProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -109,6 +111,7 @@ export function GameScreen({
         <AcquisitionCeremony
           cards={introCards}
           onIntroduced={onIntroduced}
+          metIds={metIds}
           onComplete={() => setIntroPhase('beat')}
         />
       )}

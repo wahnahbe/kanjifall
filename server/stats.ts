@@ -51,9 +51,16 @@ export function computeOverview(handle: DbHandle, nowMs: number): StatsOverview 
   // runtime-enforced, see connect.ts) is dropped here, at the single shared source, rather than
   // relying on each downstream consumer to re-check — so an orphaned attempt is invisible EVERYWHERE
   // (learned counts, pace, leeches, trend, streak), not just in the display-oriented ones.
+  // A kana is not a word (kana phase 1 design §8): kana cards are left out of
+  // every word number (learned, pace, leeches, lapses), while their attempts
+  // still count as play in the trend and the streak.
+  const isWord = (cardId: string) => {
+    const card = cardsById.get(cardId);
+    return card !== undefined && card.source !== 'kana';
+  };
   const cardStats = new Map(
     [...grouped]
-      .filter(([cardId]) => cardsById.has(cardId))
+      .filter(([cardId]) => isWord(cardId))
       .map(([id, g]) => [id, computeCardStats(g)]),
   );
 
@@ -69,7 +76,7 @@ export function computeOverview(handle: DbHandle, nowMs: number): StatsOverview 
   const pace = computePace(cardStats, levels, toLevel(profileRow.targetLevel), profileRow.examDate, nowMs);
   const { trend, streakDates } = computeTrendAndStreak(knownAttempts, nowMs);
   const leeches = computeLeeches(cardStats, cardsById);
-  const lapses = computeLapses(knownAttempts, cardsById);
+  const lapses = computeLapses(knownAttempts.filter((a) => isWord(a.cardId)), cardsById);
 
   const learned: StatsOverview['learned'] = { reading: 0, recall: 0, listening: 0 };
   for (const stats of cardStats.values()) {
@@ -99,6 +106,7 @@ export function computeWordStats(handle: DbHandle, nowMs: number): WordStat[] {
   for (const [cardId, group] of grouped) {
     const card = cardsById.get(cardId);
     if (!card) continue; // defensive: an attempt referencing an unknown card id
+    if (card.source === 'kana') continue; // not a word (kana phase 1 design §8)
     const stats = computeCardStats(group);
     rows.push({
       cardId,

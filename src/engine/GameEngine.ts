@@ -51,6 +51,9 @@ export class GameEngine {
    *  the word starts (engine/timeOnWord.ts). */
   private freeAtMs = 0;
   private readonly mode: GameMode;
+  /** Listening and kana mode match by sound, so を clears on `o` and ぢ on
+   *  `ji` (kana phase 0 design §3.2); the exact spelling still wins first. */
+  private readonly byEar: boolean;
   private kills = 0;
   private wrongSubmits = 0;
   private cleared = false;
@@ -93,6 +96,7 @@ export class GameEngine {
     this.config = { ...DEFAULT_CONFIG, ...opts.config };
     this.lives = this.config.lives;
     this.mode = opts.mode;
+    this.byEar = this.mode === 'listening' || this.mode === 'kana';
     const pool = this.mode === 'reading'
       ? opts.cards.filter((c) => c.kanji !== null)
       : opts.cards;
@@ -426,7 +430,7 @@ export class GameEngine {
     const kanjiKill = this.mode === 'kanji' ? findKanjiKill(kana, this.words) : null;
     const target = this.mode === 'kanji'
       ? kanjiKill?.word ?? null
-      : selectTarget(findExactMatches(kana, this.words, this.mode === 'listening'));
+      : selectTarget(findExactMatches(kana, this.words, this.byEar));
     if (target === null) {
       this.combo = 0;
       this.waveClean = false;
@@ -506,7 +510,7 @@ export class GameEngine {
   private refreshLocks(): void {
     const locks = this.mode === 'kanji'
       ? findKanjiPrefixMatches(this.buffer.kana, this.words)
-      : findPrefixMatches(this.buffer.kana, this.words, this.mode === 'listening');
+      : findPrefixMatches(this.buffer.kana, this.words, this.byEar);
     this.lockedIds = locks.map((w) => w.instanceId);
     for (const w of locks) {
       if (w.firstKeyAt === null) {
