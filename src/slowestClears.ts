@@ -1,3 +1,4 @@
+import { timeOnWord } from './engine/timeOnWord';
 import type { Card, GameEvent } from './engine/types';
 
 /** A card cleared this run, and the longest the player spent on it: `ms` is
@@ -47,7 +48,10 @@ export const SLOW_CLEARS_SHOWN = 3;
  * later of the word's spawn and the moment the player was last done with
  * another word, to the kill. Several words are in the air at once, and the
  * time since the spawn (the event's `msToKill`) would blame a word known at
- * once for the wait behind the two cleared before it.
+ * once for the wait behind the two cleared before it. The rule is
+ * engine/timeOnWord.ts, which the engine's own clock shares: the engine puts
+ * the same number on the event as `msOnWord`, and a test holds the two
+ * together.
  *
  * "Done with another word" is a kill or a word landing:
  * - A kill, plainly: the player's hands were on that word until then.
@@ -87,7 +91,7 @@ export function updateSlowestClears(
   const kanji = event.word.kanji?.char;
   const entry: SlowestClear = kanji === undefined ? { card, ms: 0 } : { card, ms: 0, kanji };
   const killedAt = spawnedAt + event.msToKill;
-  const ms = Math.max(0, killedAt - Math.max(spawnedAt, log.freeAtMs));
+  const ms = timeOnWord(spawnedAt, killedAt, log.freeAtMs);
   const known = log.clears.find((c) => slowClearKey(c) === slowClearKey(entry));
   let clears = log.clears;
   if (known === undefined) clears = [...clears, { ...entry, ms }];

@@ -182,7 +182,7 @@ describe('App: a kanji-mode results screen and its revenge round', () => {
     land(0, '校', gakkou);
     // 学 comes down again from another word and is cleared with 学校.
     options(0).onEvent?.(
-      { type: 'wordKilled', word: falling('学', single(0)), msToKill: 500, points: 100, speedBonus: 0, combo: 1, relit: false, answer: gakkou },
+      { type: 'wordKilled', word: falling('学', single(0)), msToKill: 500, msOnWord: 500, points: 100, speedBonus: 0, combo: 1, relit: false, answer: gakkou },
       { words: [], snapshot: mockSnapshot },
     );
     mockSnapshot = snap({ status: 'gameOver', missed: [gakkou, gakkou] });

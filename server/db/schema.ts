@@ -44,6 +44,9 @@ export const attempts = sqliteTable('attempts', {
   outcome: text('outcome').notNull(), // 'kill' | 'miss'
   msToFirstKey: integer('ms_to_first_key'),
   msToKill: integer('ms_to_kill'),
+  /** Time on the word alone (src/engine/timeOnWord.ts). Recorded since
+   *  2026-12-12 (kana phase 0 design §5); older rows and misses are null. */
+  msOnWord: integer('ms_on_word'),
   backspaceCount: integer('backspace_count').notNull(),
   hintShown: integer('hint_shown', { mode: 'boolean' }).notNull(),
   wasTargeted: integer('was_targeted', { mode: 'boolean' }).notNull(),

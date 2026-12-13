@@ -7,6 +7,7 @@ import {
 import { mulberry32 } from './rng';
 import { scoreKill } from './scoring';
 import { Spawner, type WavePlan } from './Spawner';
+import { timeOnWord } from './timeOnWord';
 import type {
   AirborneWord, Card, EngineConfig, EnginePlan, EngineSnapshot, GameEvent, GameMode, GameStatus, KanjiAnswer, KanjiPart,
 } from './types';
@@ -46,6 +47,9 @@ export class GameEngine {
   private combo = 0;
   private maxCombo = 0;
   private timeMs = 0;
+  /** Engine clock of the last kill or landing: where the next kill's time on
+   *  the word starts (engine/timeOnWord.ts). */
+  private freeAtMs = 0;
   private readonly mode: GameMode;
   private kills = 0;
   private wrongSubmits = 0;
@@ -357,6 +361,7 @@ export class GameEngine {
     this.lives -= 1;
     this.waveClean = false;
     this.combo = 0;
+    this.freeAtMs = this.timeMs;
     this.refreshLocks();
     // A lapse is a miss of a word that fell lit (lapse spec §5.3). A dark
     // instance (second drop) and a plain one (a lesson, even if its twin was
@@ -475,6 +480,8 @@ export class GameEngine {
   private killWord(word: AirborneWord, answer?: Card): void {
     this.words = this.words.filter((w) => w.instanceId !== word.instanceId);
     const msToKill = this.timeMs - word.spawnedAt;
+    const msOnWord = timeOnWord(word.spawnedAt, this.timeMs, this.freeAtMs);
+    this.freeAtMs = this.timeMs;
     // The wave bonus goes by the pace the word actually fell at, so a faster
     // start (paceWaveOffset) is paid for.
     const { points, speedBonus } = scoreKill(
@@ -491,7 +498,7 @@ export class GameEngine {
     const relit = word.light === 'dark';
     if (this.mode !== 'kanji') this.lightById.set(word.card.id, 'lit');
     this.emit({
-      type: 'wordKilled', word, msToKill, points, speedBonus, combo: this.combo, relit,
+      type: 'wordKilled', word, msToKill, msOnWord, points, speedBonus, combo: this.combo, relit,
       ...(answer === undefined ? {} : { answer }),
     });
   }

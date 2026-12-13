@@ -13,6 +13,12 @@
  *
  * Run: npm run build:voice
  *      npm run build:voice -- --only jm-1579110,jm-1206900 --out /tmp/sample
+ *
+ * The same build makes one clip per kana sound, public/voice/kana-<sound>.opus,
+ * shared by hiragana and katakana and by kana that sound alike (kana phase 0
+ * design §4). Each is asked for as its katakana. The kana alone:
+ *      npm run build:voice -- --kana
+ *      npm run build:voice -- --only kana-a,kana-n --out /tmp/kana-sample
  * Fails hard (exit 1) if any card cannot be read the way the card reads it.
  *
  * The same, for the words of the player's imported lists that no clip says
@@ -35,6 +41,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { jlptClipIndex, listedCustomWords, userClips, userVoiceDir } from '../server/userVoice.ts';
 import { levelFileSchema } from '../src/data/schema.ts';
+import { KANA_CARDS, kanaClipName, kanaSound, kanaSounds } from '../src/shared/kana.ts';
 import { accentOf, decodeWav, encodeWav, saidAs, shapeClip, spokenSpan, type AudioQuery, type ClipShape } from '../src/data/voiceClip.ts';
 import type { Card } from '../src/engine/types.ts';
 import { planListVoice, type SpokenWord } from '../src/shared/listVoice.ts';
@@ -222,12 +229,35 @@ function settings(): Record<string, unknown> {
   };
 }
 
-function writeManifest(file: string, entries: [string, Rendered][]): void {
-  const bytes = entries.reduce((sum, [, r]) => sum + r.bytes, 0);
+/** The manifest's word section `cards`, and `kana` beside it when there
+ *  are kana clips; `clips` and `bytes` count both. */
+function writeManifest(file: string, entries: [string, Rendered][], kana: [string, Rendered][] = []): void {
+  const bytes = [...entries, ...kana].reduce((sum, [, r]) => sum + r.bytes, 0);
   // One card to a line, so a change to one word is one line of a diff.
-  const head = JSON.stringify({ ...settings(), clips: entries.length, bytes }, null, 1).slice(0, -2);
-  const lines = entries.map(([id, r]) => `  ${JSON.stringify(id)}: ${JSON.stringify(r)}`);
-  writeFileSync(file, `${head},\n "cards": {\n${lines.join(',\n')}\n }\n}\n`);
+  const head = JSON.stringify({ ...settings(), clips: entries.length + kana.length, bytes }, null, 1).slice(0, -2);
+  const section = (name: string, rows: [string, Rendered][]) =>
+    ` ${JSON.stringify(name)}: {\n${rows.map(([id, r]) => `  ${JSON.stringify(id)}: ${JSON.stringify(r)}`).join(',\n')}\n }`;
+  const sections = [section('cards', entries), ...(kana.length > 0 ? [section('kana', kana)] : [])];
+  writeFileSync(file, `${head},\n${sections.join(',\n')}\n}\n`);
+}
+
+/** One spoken word per kana sound, named by its clip and asked for as its
+ *  katakana: the first katakana card with that sound (オ before ヲ, ジ
+ *  before ヂ). */
+function kanaWords(): SpokenWord[] {
+  return kanaSounds().map((sound) => {
+    const card = KANA_CARDS.katakana.find((c) => kanaSound(c) === sound);
+    if (card === undefined) throw new Error(`no katakana says ${sound}`);
+    return { id: kanaClipName(sound), kanji: null, kana: card.kana };
+  });
+}
+
+/** A section of the committed manifest, to keep when a build makes only the
+ *  other one. */
+function keptSection(name: 'cards' | 'kana'): [string, Rendered][] {
+  if (!existsSync(MANIFEST)) return [];
+  const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) as Record<string, unknown>;
+  return Object.entries((manifest[name] ?? {}) as Record<string, Rendered>);
 }
 
 /**
@@ -330,12 +360,15 @@ async function main(): Promise<void> {
   if (strange.length > 0) throw new Error(`card ids that cannot be file names: ${strange.slice(0, 5).map((c) => c.id).join(', ')}`);
   if (new Set(all.map((c) => c.id)).size !== all.length) throw new Error('card ids are not unique across levels');
 
+  const kana = kanaWords();
+  const kanaOnly = process.argv.includes('--kana');
   const only = argument('--only')?.split(',');
   const outDir = argument('--out') ?? OUT_DIR;
   const whole = only === undefined && outDir === OUT_DIR;
-  const cards = only === undefined ? all : only.map((id) => {
-    const card = all.find((c) => c.id === id);
-    if (card === undefined) throw new Error(`no card ${id}`);
+  const everything: SpokenWord[] = [...all, ...kana];
+  const cards: SpokenWord[] = only === undefined ? (kanaOnly ? kana : everything) : only.map((id) => {
+    const card = everything.find((c) => c.id === id);
+    if (card === undefined) throw new Error(`no card or kana clip ${id}`);
     return card;
   });
   mkdirSync(outDir, { recursive: true });
@@ -359,11 +392,19 @@ async function main(): Promise<void> {
     }
   }
   if (whole) {
-    // A clip whose card is gone goes too.
-    const known = new Set(all.map((c) => `${c.id}.opus`));
-    for (const file of readdirSync(OUT_DIR)) if (file.endsWith('.opus') && !known.has(file)) rmSync(join(OUT_DIR, file));
+    // A clip whose card or kana sound is gone goes too. A kana-only build
+    // leaves the word clips alone, and a word build keeps every kana clip:
+    // without that, building the words would delete the kana.
+    const knownWords = new Set(all.map((c) => `${c.id}.opus`));
+    const knownKana = new Set(kana.map((k) => `${k.id}.opus`));
+    for (const file of readdirSync(OUT_DIR)) {
+      if (!file.endsWith('.opus')) continue;
+      const gone = file.startsWith('kana-') ? !knownKana.has(file) : !kanaOnly && !knownWords.has(file);
+      if (gone) rmSync(join(OUT_DIR, file));
+    }
+    const isKana = ([id]: [string, Rendered]) => id.startsWith('kana-');
     mkdirSync('scripts/voice', { recursive: true });
-    writeManifest(MANIFEST, entries);
+    writeManifest(MANIFEST, kanaOnly ? keptSection('cards') : entries.filter((e) => !isKana(e)), entries.filter(isKana));
     console.log(`wrote ${MANIFEST}`);
   }
 }

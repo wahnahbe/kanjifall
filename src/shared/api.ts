@@ -33,6 +33,10 @@ export const attemptSchema = z.object({
   outcome: z.union([z.literal('kill'), z.literal('miss')]),
   msToFirstKey: z.number().int().nonnegative().nullable(),
   msToKill: z.number().int().nonnegative().nullable(),
+  /** Time on the word (engine/timeOnWord.ts); null for a miss. Optional as
+   *  well as nullable: the outbox may replay attempts queued by a build that
+   *  did not record it (kana phase 0 design §5.3). */
+  msOnWord: z.number().int().nonnegative().nullable().optional(),
   backspaceCount: z.number().int().nonnegative(),
   hintShown: z.boolean(),
   wasTargeted: z.boolean(),

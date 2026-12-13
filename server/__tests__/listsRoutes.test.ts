@@ -45,6 +45,16 @@ describe('POST /api/lists/preview', () => {
     expect(count(`SELECT COUNT(*) AS n FROM lists`)).toBe(0);
   });
 
+  it('never resolves a pasted kana to a kana card (kana phase 0 design §2.5)', async () => {
+    const { post } = setup();
+    const res = await post('/api/lists/preview', { text: 'ぬ\tぬ\tthe kana nu' });
+    expect(res.status).toBe(200);
+    const raw = await res.text();
+    expect(raw).not.toContain('kana-h-nu');
+    const body = previewResponseSchema.parse(JSON.parse(raw));
+    expect(body.lines[0].status).toBe('custom-new');
+  });
+
   it('rejects oversized pastes with 400', async () => {
     const { post } = setup();
     const tooMany = Array.from({ length: 1001 }, (_, i) => `word${i}`).join('\n');

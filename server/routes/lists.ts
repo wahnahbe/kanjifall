@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { eq } from 'drizzle-orm';
+import { eq, ne } from 'drizzle-orm';
 import { previewRequestSchema, listSaveRequestSchema } from '../../src/shared/api';
 import type { DbHandle } from '../db/connect';
 import { cards, listCards, lists } from '../db/schema';
@@ -23,12 +23,15 @@ function capsError(text: string): string | null {
 }
 
 /** The index sees the whole cards table — including prior custom cards,
- *  which is what makes duplicate detection honest (spec §3.3). ~5k rows,
- *  trivially rebuilt per request. */
+ *  which is what makes duplicate detection honest (spec §3.3) — except the
+ *  kana: a pasted line か is a word to import, not the kana card, which
+ *  would otherwise be reported as a JLPT word (kana phase 0 design §2.5).
+ *  ~5k rows, trivially rebuilt per request. */
 function loadIndex(handle: DbHandle): CardIndex {
   const rows = handle.db
     .select({ id: cards.id, kanji: cards.kanji, kana: cards.kana, gloss: cards.gloss, source: cards.source })
     .from(cards)
+    .where(ne(cards.source, 'kana'))
     .all();
   return buildCardIndex(rows);
 }

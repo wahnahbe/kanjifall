@@ -86,6 +86,14 @@ describe('voiceUrl', () => {
   it('a custom card with a clip the player rendered is said from the API', () => {
     expect(voiceUrl({ ...card('custom-0123456789ab', 'custom'), voice: 'custom-0123456789ab' })).toBe('/api/voice/custom-0123456789ab.opus');
   });
+  it('a kana card is said by the clip of its sound, shared by both scripts and same-sound kana', () => {
+    const kana = (id: string): Card => ({ id, kanji: null, kana: ['か'], gloss: 'ka', pos: 'kana', jlpt: null, source: 'kana' });
+    expect(voiceUrl(kana('kana-h-ka'))).toBe('/voice/kana-ka.opus');
+    expect(voiceUrl(kana('kana-k-ka'))).toBe('/voice/kana-ka.opus');
+    expect(voiceUrl(kana('kana-h-di'))).toBe('/voice/kana-ji.opus');
+    expect(voiceUrl(kana('kana-k-thi'))).toBe('/voice/kana-ti.opus');
+    expect(voiceUrl(kana('kana-h-nonesuch'))).toBeNull();
+  });
   it('a JLPT card is said by its own clip whatever else it carries', () => {
     expect(voiceUrl({ ...card('jm-1467640'), voice: 'custom-0123456789ab' })).toBe('/voice/jm-1467640.opus');
   });

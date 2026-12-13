@@ -64,7 +64,7 @@ describe('RunRecorder in kanji mode', () => {
     const r = recorder();
     const view = { words: [], snapshot };
     // 学 (from 学校) cleared by typing 学生; then 学 (from 学校) lands.
-    r.onEvent({ type: 'wordKilled', word: falling, msToKill: 2_400, points: 100, speedBonus: 0, combo: 1, relit: false, answer: gakusei }, view);
+    r.onEvent({ type: 'wordKilled', word: falling, msToKill: 2_400, msOnWord: 2_400, points: 100, speedBonus: 0, combo: 1, relit: false, answer: gakusei }, view);
     r.onEvent({ type: 'wordMissed', word: falling, lapse: false, light: 'plain' }, view);
     r.onEvent({ type: 'waveCleared', wave: 2 }, view);
     await vi.advanceTimersByTimeAsync(0);
@@ -82,7 +82,7 @@ describe('RunRecorder in kanji mode', () => {
   it('a clear by the card it was drawn from is recorded against that card', async () => {
     const r = recorder();
     const view = { words: [], snapshot };
-    r.onEvent({ type: 'wordKilled', word: falling, msToKill: 900, points: 100, speedBonus: 0, combo: 1, relit: false, answer: gakkou }, view);
+    r.onEvent({ type: 'wordKilled', word: falling, msToKill: 900, msOnWord: 900, points: 100, speedBonus: 0, combo: 1, relit: false, answer: gakkou }, view);
     r.onEvent({ type: 'waveCleared', wave: 2 }, view);
     await vi.advanceTimersByTimeAsync(0);
     expect(bodyOf('/events').attempts.map((a: { cardId: string }) => a.cardId)).toEqual(['gakkou']);

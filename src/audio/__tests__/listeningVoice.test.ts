@@ -8,7 +8,7 @@ import { SPEECH_WAIT_MS } from '../speech';
 const card = (id: string): Card => ({ id, kanji: '猫', kana: ['ねこ'], gloss: 'cat', pos: 'n', jlpt: 5, source: 'jlpt' });
 const word = (instanceId: number, y = 0): AirborneWord => ({ instanceId, y, card: card(`c${instanceId}`) }) as AirborneWord;
 const spawned = (w: AirborneWord): GameEvent => ({ type: 'wordSpawned', word: w });
-const killed = (w: AirborneWord): GameEvent => ({ type: 'wordKilled', word: w, msToKill: 1, points: 1, speedBonus: 0, combo: 1, relit: false });
+const killed = (w: AirborneWord): GameEvent => ({ type: 'wordKilled', word: w, msToKill: 1, msOnWord: 1, points: 1, speedBonus: 0, combo: 1, relit: false });
 const missed = (w: AirborneWord): GameEvent => ({ type: 'wordMissed', word: w, lapse: false, light: 'plain' });
 
 /** A player that says nothing and remembers what it was asked. `finish()`

@@ -17,7 +17,7 @@ describe('attachSfx', () => {
   it('maps the five in-run events to their voices, combo included', () => {
     const player = fakePlayer();
     const listen = attachSfx(player);
-    listen({ type: 'wordKilled', word, msToKill: 400, points: 10, speedBonus: 0, combo: 7, relit: false } as GameEvent, { cleared: false });
+    listen({ type: 'wordKilled', word, msToKill: 400, msOnWord: 400, points: 10, speedBonus: 0, combo: 7, relit: false } as GameEvent, { cleared: false });
     listen({ type: 'wordMissed', word, lapse: false, light: 'plain' } as GameEvent, { cleared: false });
     listen({ type: 'wrongSubmit', submittedKana: 'x' } as GameEvent, { cleared: false });
     listen({ type: 'waveCleared', wave: 1 } as GameEvent, { cleared: false });
@@ -42,8 +42,8 @@ describe('attachSfx', () => {
   it('a cross-cut is not a voice of its own: the fifth step goes to kill(combo), which hears it', () => {
     const player = fakePlayer();
     const listen = attachSfx(player);
-    listen({ type: 'wordKilled', word, msToKill: 1, points: 1, speedBonus: 0, combo: 5, relit: false } as GameEvent, { cleared: false });
-    listen({ type: 'wordKilled', word, msToKill: 1, points: 1, speedBonus: 0, combo: 10, relit: true } as GameEvent, { cleared: false });
+    listen({ type: 'wordKilled', word, msToKill: 1, msOnWord: 1, points: 1, speedBonus: 0, combo: 5, relit: false } as GameEvent, { cleared: false });
+    listen({ type: 'wordKilled', word, msToKill: 1, msOnWord: 1, points: 1, speedBonus: 0, combo: 10, relit: true } as GameEvent, { cleared: false });
     expect(player.kill).toHaveBeenCalledWith(5);
     expect(player.relit).toHaveBeenCalledWith(10);
   });
@@ -51,8 +51,8 @@ describe('attachSfx', () => {
   it('routes a relit kill to relit(combo), a plain kill to kill(combo)', () => {
     const player = fakePlayer();
     const listen = attachSfx(player);
-    listen({ type: 'wordKilled', word, msToKill: 1, points: 1, speedBonus: 0, combo: 3, relit: true } as GameEvent, { cleared: false });
-    listen({ type: 'wordKilled', word, msToKill: 1, points: 1, speedBonus: 0, combo: 4, relit: false } as GameEvent, { cleared: false });
+    listen({ type: 'wordKilled', word, msToKill: 1, msOnWord: 1, points: 1, speedBonus: 0, combo: 3, relit: true } as GameEvent, { cleared: false });
+    listen({ type: 'wordKilled', word, msToKill: 1, msOnWord: 1, points: 1, speedBonus: 0, combo: 4, relit: false } as GameEvent, { cleared: false });
     expect(player.relit).toHaveBeenCalledWith(3);
     expect(player.kill).toHaveBeenCalledWith(4);
   });
@@ -82,8 +82,8 @@ describe('attachSfx', () => {
     const player = fakePlayer();
     const listen = attachSfx(player);
     const others: GameEvent[] = [
-      { type: 'wordKilled', word, msToKill: 1, points: 1, speedBonus: 0, combo: 3, relit: false } as GameEvent,
-      { type: 'wordKilled', word, msToKill: 1, points: 1, speedBonus: 0, combo: 5, relit: true } as GameEvent,
+      { type: 'wordKilled', word, msToKill: 1, msOnWord: 1, points: 1, speedBonus: 0, combo: 3, relit: false } as GameEvent,
+      { type: 'wordKilled', word, msToKill: 1, msOnWord: 1, points: 1, speedBonus: 0, combo: 5, relit: true } as GameEvent,
       { type: 'wordMissed', word, lapse: false, light: 'plain' } as GameEvent,
       { type: 'wordMissed', word, lapse: true, light: 'lit' } as GameEvent,
       { type: 'wrongSubmit', submittedKana: 'x' } as GameEvent,

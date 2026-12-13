@@ -15,7 +15,7 @@ export const cardSchema = z.object({
   // Required, not optional: the pipeline guarantees it, and a missing tier
   // should fail loudly at load rather than silently degrade the gate (§4.1).
   tier: z.number().int().positive(),
-  source: z.union([z.literal('jlpt'), z.literal('custom')]),
+  source: z.union([z.literal('jlpt'), z.literal('custom'), z.literal('kana')]),
   sentence: z.object({ ja: z.string().min(1), en: z.string().min(1) }).optional(),
   kanjiParts: z.array(z.object({ char: z.string().min(1), meaning: z.string().min(1) })).optional(),
 });

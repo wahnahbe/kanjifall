@@ -51,7 +51,7 @@ describe('the revenge pool keeps listening\'s debts apart', () => {
   const neko: Card = { id: 'neko', kanji: '猫', kana: ['ねこ'], gloss: 'cat', pos: 'noun', jlpt: 5, source: 'jlpt' };
   const word = { card: neko } as AirborneWord;
   const miss: GameEvent = { type: 'wordMissed', word, lapse: false, light: 'plain' };
-  const kill: GameEvent = { type: 'wordKilled', word, msToKill: 1, points: 1, speedBonus: 0, combo: 1, relit: false };
+  const kill: GameEvent = { type: 'wordKilled', word, msToKill: 1, msOnWord: 1, points: 1, speedBonus: 0, combo: 1, relit: false };
 
   it('a word dropped by ear is owed in listening, and only a listening kill settles it', () => {
     let pool = updateRevengePool([], miss, 'listening');

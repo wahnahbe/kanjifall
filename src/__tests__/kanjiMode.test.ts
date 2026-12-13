@@ -25,7 +25,7 @@ const falling = (char: string, source: Card, spawnedAt = 0): AirborneWord => ({
 const landed = (char: string, source: Card): GameEvent =>
   ({ type: 'wordMissed', word: falling(char, source), lapse: false, light: 'plain' });
 const cleared = (char: string, source: Card, answer: Card, spawnedAt = 0, killedAt = 500): GameEvent => ({
-  type: 'wordKilled', word: falling(char, source, spawnedAt), msToKill: killedAt - spawnedAt,
+  type: 'wordKilled', word: falling(char, source, spawnedAt), msToKill: killedAt - spawnedAt, msOnWord: killedAt - spawnedAt,
   points: 100, speedBonus: 0, combo: 1, relit: false, answer,
 });
 
@@ -123,7 +123,7 @@ describe('the revenge pool in kanji mode: the debt is a kanji', () => {
     const both = updateRevengePool(updateRevengePool([], landed('学', gakkou), 'kanji'), wordMiss, 'reading');
     expect(owedInMode(both, 'kanji')).toHaveLength(1);
     expect(owedInMode(both, 'reading')).toEqual([{ card: gakkou, mode: 'reading', drops: 1, forgot: false }]);
-    const kill: GameEvent = { type: 'wordKilled', word: wordMiss.type === 'wordMissed' ? wordMiss.word : falling('学', gakkou), msToKill: 1, points: 1, speedBonus: 0, combo: 1, relit: false };
+    const kill: GameEvent = { type: 'wordKilled', word: wordMiss.type === 'wordMissed' ? wordMiss.word : falling('学', gakkou), msToKill: 1, msOnWord: 1, points: 1, speedBonus: 0, combo: 1, relit: false };
     expect(owedInMode(updateRevengePool(both, kill, 'reading'), 'kanji')).toHaveLength(1);
     expect(owedInMode(updateRevengePool(both, cleared('学', gakkou, gakusei), 'kanji'), 'reading')).toHaveLength(1);
   });

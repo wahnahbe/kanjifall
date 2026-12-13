@@ -1,5 +1,6 @@
 import { getSettings } from '../data/settings';
 import type { Card } from '../engine/types';
+import { kanaClipName, kanaSound } from '../shared/kana';
 import { isCustomCardId, USER_VOICE_ROUTE } from '../shared/listVoice';
 import { audioOutput } from './sfx';
 
@@ -48,6 +49,12 @@ export const SPEECH_CACHE = 64;
  *  kept with the player's data and served by the API. */
 export function voiceUrl(card: Pick<Card, 'id' | 'source' | 'voice'>): string | null {
   if (card.source === 'jlpt') return `${VOICE_DIR}/${card.id}.opus`;
+  // A kana is said by the clip of its sound, shared by both scripts and by
+  // kana that sound alike (kana phase 0 design §4.4).
+  if (card.source === 'kana') {
+    const sound = kanaSound(card);
+    return sound === null ? null : `${VOICE_DIR}/${kanaClipName(sound)}.opus`;
+  }
   if (card.voice === undefined) return null;
   return `${isCustomCardId(card.voice) ? USER_VOICE_ROUTE : VOICE_DIR}/${card.voice}.opus`;
 }

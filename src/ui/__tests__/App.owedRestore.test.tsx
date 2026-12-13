@@ -65,7 +65,7 @@ function dropWord(startCall: number, c: Card): void {
 }
 function clearWord(startCall: number, c: Card): void {
   options(startCall).onEvent?.(
-    { type: 'wordKilled', word: airborne(c), msToKill: 500, points: 100, speedBonus: 0, combo: 1, relit: false },
+    { type: 'wordKilled', word: airborne(c), msToKill: 500, msOnWord: 500, points: 100, speedBonus: 0, combo: 1, relit: false },
     { words: [], snapshot: mockSnapshot },
   );
 }

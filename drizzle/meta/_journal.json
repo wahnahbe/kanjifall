@@ -57,6 +57,13 @@
       "when": 1796868750349,
       "tag": "0007_run_pace_wave_offset",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797120716558,
+      "tag": "0008_attempt_ms_on_word",
+      "breakpoints": true
     }
   ]
 }

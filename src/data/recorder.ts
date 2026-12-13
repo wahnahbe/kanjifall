@@ -71,10 +71,10 @@ export class RunRecorder {
         // Kanji mode: the clear belongs to the card whose reading was typed
         // (event.answer), which is the word the player produced. A landing
         // (below) goes to the met card the kanji was drawn from.
-        this.attempts.push(this.attemptRow(event.word, 'kill', event.msToKill, false, view, event.answer));
+        this.attempts.push(this.attemptRow(event.word, 'kill', event.msToKill, event.msOnWord, false, view, event.answer));
         return;
       case 'wordMissed':
-        this.attempts.push(this.attemptRow(event.word, 'miss', null, event.lapse, view));
+        this.attempts.push(this.attemptRow(event.word, 'miss', null, null, event.lapse, view));
         return;
       case 'wrongSubmit':
         this.wrongSubmits.push(this.wrongSubmitRow(event.submittedKana, view.words));
@@ -100,6 +100,7 @@ export class RunRecorder {
     word: AirborneWord,
     outcome: 'kill' | 'miss',
     msToKill: number | null,
+    msOnWord: number | null,
     lapse: boolean,
     view: EventView,
     answer?: Card,
@@ -113,6 +114,9 @@ export class RunRecorder {
       // (stepCount * STEP_MS, STEP_MS = 1000/60), which are rarely whole
       // numbers — but attemptSchema.msToKill requires an integer.
       msToKill: msToKill === null ? null : Math.round(msToKill),
+      // The time on the word alone (engine/timeOnWord.ts), rounded the same
+      // way. Null for a miss (kana phase 0 design §5.3).
+      msOnWord: msOnWord === null ? null : Math.round(msOnWord),
       backspaceCount: word.backspaceCount,
       hintShown: word.hintShown,
       wasTargeted: word.wasTargeted,

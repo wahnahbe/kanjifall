@@ -1,7 +1,7 @@
 # Kana, Phase 0: Data, Typing, Clips and Time on the Word — Design Spec
 
 **Date:** 2026-12-12
-**Status:** Draft, ready to build. Not started. Both things in §10 are settled: the clips sound fine (§4.3), and the extended katakana keep their typing in the gloss (§2.3).
+**Status:** Implemented on `kana-phase-0`. Both things in §10 were settled before building. Where the build departed from this text, the text was changed to match and says so (§5.2, §7).
 **Branch:** `kana-phase-0` (not cut).
 **Scope:** The ground the kana mode stands on, with nothing a player can see: the 220 kana cards and their tiers (PRD R1), proof that every way of typing a kana reaches it (R3), one voice clip per kana sound (R5), and a new measure on every attempt, the time spent on the word (the column R17 needs). No new mode, pool, screen or setting.
 **Builds on:** `2026-12-12-kana-prd.md` (R1, R3, R5, R17), `2026-12-05-ink-voice-design.md` (the voice, the build, the manifest), `2026-07-27-tiered-vocabulary-design.md` (tiers and the gate), and `src/slowestClears.ts` (the time-on-the-word measure, which this phase moves into the engine). §8 lists what it amends.
@@ -214,7 +214,7 @@ Today the measure is computed in `App`, through the slowest-clears reducer, for 
 
 The one place that knows every kill and landing in order is the engine. `GameEngine` keeps `freeAtMs`, the engine-clock time the player was last done with a word: 0 at the start of a run, set at each kill and each landing. `wordKilled` gains `msOnWord: number`, which is `killedAt - max(spawnedAt, freeAtMs)` and never below 0.
 
-`updateSlowestClears` then reads `event.msOnWord` and drops its own `freeAtMs`, so there is one definition and not two that could drift. Its tests keep their cases; only where the number comes from changes. In kanji mode the measure is the same, per kanji.
+**As built, one rule kept by two clocks.** This spec first had `updateSlowestClears` read `event.msOnWord` and drop its own `freeAtMs`. That would have moved the reducer's carefully cased tests (a landing, a wrong answer, three words in turn) onto the engine for no gain to a player. Instead, the rule itself lives in one function, `timeOnWord` (`src/engine/timeOnWord.ts`), with the reasoning for what restarts the clock. The engine and the reducer both call it. A test (`src/engine/__tests__/timeOnWord.test.ts`) runs a real engine through a long run with kills, landings and wrong answers, feeds the same events to the reducer, and holds the two to the same number on every clear. One definition, one guard against drift, and the reducer's tests unchanged. In kanji mode the measure is the same, per kanji.
 
 This is a measurement, not a rule. Nothing the engine decides reads it.
 
@@ -235,7 +235,7 @@ Nothing in this phase draws, moves or sounds during play. The clips are made but
 ## 7. Testing
 
 **Unit tests**
-- `src/shared/__tests__/kana.test.ts`:
+- `src/data/__tests__/kanaTable.test.ts` (as built: under `src/data`, because the server's TypeScript project covers `src/shared` and the test needs the input buffer and matcher):
   - Every card passes `cardSchema`.
   - Ids are unique and match `/^kana-[hk]-[a-z]+$/`.
   - There are 104 hiragana and 116 katakana, and tiers run 1 to 21 and 1 to 24 with no gaps.
@@ -247,7 +247,7 @@ Nothing in this phase draws, moves or sounds during play. The clips are made but
   - its Kunrei spelling where that differs (`si`, `ti`, `tu`, `hu`, `zi`, `sya`, `tya`, `zya`…)
   - by sound: `ji` for ぢ, `zu` for づ, `o` for を
 
-  Also, with お and を both airborne, `o` clears お and `wo` clears を, and the same holds for ず and づ. No spelling of a kana clears a kana of a different sound.
+  Also, with お and を both airborne, `o` clears お and `wo` clears を. ず and づ are different (corrected as built): `canonical` already folds づ into ず for every mode, so `zu` and `du` each match both, and the lower one clears (§3.3). No spelling of a kana clears a kana of a different sound.
 - `server/__tests__/foundation.test.ts` (or a new seed test): connect seeds 220 kana cards with `source = 'kana'`. A `kana-v0` row is purged on the next connect. JLPT and custom rows are untouched.
 - `server/__tests__/listImport.test.ts`: a pasted line `か` does not resolve to `kana-h-ka`.
 - `src/audio/__tests__/speech.test.ts`: `voiceUrl` of `kana-h-ka` and of `kana-k-ka` is `/voice/kana-ka.opus`, and of `kana-h-di` is `/voice/kana-ji.opus`.
@@ -268,7 +268,7 @@ Nothing in this phase draws, moves or sounds during play. The clips are made but
 - **PRD R1:** the data is a table in `src/shared/kana.ts`, not `public/data/kana.json` (§2.1). The extended katakana are the 12 the data supports, not the PRD's longer list (§2.4).
 - **PRD R5:** 113 clips (§4.1), not "about 110".
 - **PRD R17:** the time-on-the-word column lands in phase 0, not phase 1, and the engine computes it rather than the client reducer (§5.2). R17's rule itself is unchanged.
-- **`src/slowestClears.ts`:** reads the time from the event instead of keeping its own clock (§5.2).
+- **`src/slowestClears.ts`:** keeps its own clock, but the rule it applies is now `timeOnWord`, shared with the engine and held to it by a test (§5.2).
 
 ## 9. Handed to phase 1
 

@@ -400,7 +400,7 @@ describe('ResultsScreen: slowest clears are timed on the word, not in the air', 
       instanceId: 1, card: c, lane: 0, x: 0.5, y: 1, speed: 0.1, spawnedAt, firstKeyAt: null,
       backspaceCount: 0, hintShown: false, wasTargeted: false, light: 'plain', comeback: false,
     };
-    return [{ type: 'wordKilled', word, msToKill: killedAt - spawnedAt, points: 1, speedBonus: 0, combo: 1, relit: false }, killedAt];
+    return [{ type: 'wordKilled', word, msToKill: killedAt - spawnedAt, msOnWord: killedAt - spawnedAt, points: 1, speedBonus: 0, combo: 1, relit: false }, killedAt];
   };
 
   it('a word that only waited its turn is not listed; one stared at for six seconds is, as 6.0s', () => {

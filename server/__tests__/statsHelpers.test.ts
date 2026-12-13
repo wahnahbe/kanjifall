@@ -18,6 +18,7 @@ function fakeAttempt(overrides: Partial<AttemptRow> = {}): AttemptRow {
     outcome: 'kill',
     msToFirstKey: 100,
     msToKill: 900,
+    msOnWord: null,
     backspaceCount: 0,
     hintShown: false,
     wasTargeted: true,

@@ -9,7 +9,8 @@ export interface Card {
    *  the tiered-vocabulary spec). Stamped by the build pipeline; absent for
    *  custom cards. The engine itself never reads it. */
   tier?: number;
-  source: 'jlpt' | 'custom';
+  /** `kana`: one hiragana or katakana (src/shared/kana.ts). */
+  source: 'jlpt' | 'custom' | 'kana';
   /** Custom cards only: the id of the clip that says the word, when there
    *  is one (src/shared/listVoice.ts). The engine never reads it. */
   voice?: string;
@@ -95,9 +96,11 @@ export interface AirborneWord {
 export type GameEvent =
   | { type: 'wordSpawned'; word: AirborneWord }
   /** `points` is everything the kill scored; `speedBonus` is the part of it
-   *  earned by clearing the word high on the field (scoring.scoreKill). */
+   *  earned by clearing the word high on the field (scoring.scoreKill).
+   *  `msToKill` runs from the spawn; `msOnWord` is the time the player spent
+   *  on this word alone (engine/timeOnWord.ts). */
   | {
-    type: 'wordKilled'; word: AirborneWord; msToKill: number; points: number; speedBonus: number; combo: number; relit: boolean;
+    type: 'wordKilled'; word: AirborneWord; msToKill: number; msOnWord: number; points: number; speedBonus: number; combo: number; relit: boolean;
     /** Kanji mode only: the card whose reading was typed. It contains the
      *  kanji that fell and need not be `word.card`. */
     answer?: Card;
