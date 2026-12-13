@@ -1,7 +1,7 @@
 # Kana, Phase 5: Kana by Ear, Mixed-Script Review, Memory Hooks and Stroke Pictures — Design Spec
 
 **Date:** 2026-12-12
-**Status:** Approved for building. All four questions in §8 were settled on 2026-12-12.
+**Status:** Implemented on `kana-phase-5` and merged (PR #41). All four questions in §8 were settled on 2026-12-12.
 **Branch:** `kana-phase-5`, cut from `kana-phase-4` (PR #40).
 **Scope:** The PRD's last four items, all chosen by the owner for this phase:
 - R13: listening for kana;
