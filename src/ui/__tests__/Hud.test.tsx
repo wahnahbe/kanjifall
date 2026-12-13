@@ -151,6 +151,14 @@ describe('answer flanks (answer-flanks spec)', () => {
     expect(screen.getByTestId('lives')).toBeInTheDocument();
   });
 
+  it('shows how many of the wave are left where the pips would be, in a run with no hearts', () => {
+    const { unmount } = render(<Hud snapshot={{ ...snapshot, lives: 0, noLives: true, waveLeft: { left: 62, size: 104 } }} />);
+    expect(screen.getByTestId('wave-left')).toHaveTextContent(/^62 of 104 left$/);
+    unmount();
+    render(<Hud snapshot={snapshot} />);
+    expect(screen.queryByTestId('wave-left')).toBeNull();
+  });
+
   it('shows a loanword in katakana, as written, in Recall and Listening (kana PRD R10)', () => {
     const camera = { ...aoi, id: 'n5-camera', kanji: null, kana: ['カメラ'], gloss: 'camera' };
     for (const mode of ['recall', 'listening'] as const) {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONFIG } from '../engine/constants';
 import { GameEngine } from '../engine/GameEngine';
 import type { GameEvent } from '../engine/types';
 import {
@@ -50,7 +51,14 @@ describe('a placement run', () => {
   it('is short enough for a fluent reader: about 100 s of spawning', () => {
     const c = placementConfig(104);
     expect((104 * c.baseSpawnIntervalMs!) / 1000).toBeLessThan(110);
-    expect(1 / c.baseFallSpeed!).toBeCloseTo(7.1, 1); // seconds to fall
+    expect(1 / c.baseFallSpeed!).toBeCloseTo(14.3, 1); // seconds to fall
+  });
+
+  it("falls at a normal run's wave-1 speed, and never speeds up", () => {
+    const c = placementConfig(104);
+    expect(c.baseFallSpeed).toBe(DEFAULT_CONFIG.baseFallSpeed);
+    expect(c.maxFallSpeed).toBe(DEFAULT_CONFIG.baseFallSpeed);
+    expect(c.fallSpeedGrowth).toBe(0);
   });
 
   it('teaches nothing: every kana seen at weight 1, nothing new', () => {
