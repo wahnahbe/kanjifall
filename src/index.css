@@ -477,6 +477,13 @@ input[type='checkbox'], input[type='range'] { accent-color: var(--color-system);
 }
 .hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
 .hud-pips { display: flex; gap: var(--space-1); }
+/* A no-hearts run's count, where the pips would be: mono like every count,
+   small like the wave's own label, the number itself in the accent. */
+.hud-left {
+  font-family: var(--font-mono); font-size: calc(var(--text-2xs) * var(--hud-scale));
+  letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-ink-faint); white-space: nowrap;
+}
+.hud-left-count { color: var(--color-accent); font-size: calc(var(--text-xs) * var(--hud-scale)); }
 .hud-pip {
   position: relative; width: calc(20px * var(--hud-scale)); height: calc(6px * var(--hud-scale));
   transform: skewX(-22deg);

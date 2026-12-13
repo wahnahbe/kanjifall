@@ -128,6 +128,11 @@ export interface EngineSnapshot {
    *  phase 3 design §2.5): nothing is lost when a word lands, and the HUD
    *  shows no pips. Absent for every other run. */
   noLives?: true;
+  /** In a run with no hearts, once a wave has begun: how many of the wave's
+   *  words are still to fall or still in the air, of how many in all. With no
+   *  pips to watch, it is what tells a placement wave's player how far along
+   *  they are. Absent for every other run. */
+  waveLeft?: { left: number; size: number };
   wave: number;
   combo: number;
   maxCombo: number;

@@ -105,5 +105,37 @@ describe('a run with no hearts (kana phase 3 design §2.5)', () => {
   it('is not set for an ordinary run', () => {
     const engine = new GameEngine({ cards: [kana('kana-h-a')], mode: 'kana', seed: 1, config });
     expect(engine.getSnapshot().noLives).toBeUndefined();
+    engine.start();
+    engine.tick(16);
+    expect(engine.getSnapshot().waveLeft).toBeUndefined();
+  });
+
+  it('counts down the wave left, cleared and landed alike, to none', () => {
+    const cards = ['kana-h-a', 'kana-h-i', 'kana-h-u'].map(kana);
+    const engine = new GameEngine({
+      cards, mode: 'kana', seed: 5,
+      config: { ...config, lives: 0, maxWaves: 1, baseWaveSize: 3, maxWaveSize: 3, maxRepeatsPerWave: 1, baseFallSpeed: 0.5 },
+      plan: { newCardIds: [], seenCards: cards.map((c) => ({ id: c.id, weight: 1, owned: false })), runBudget: 0, perWaveNewCap: 0 },
+    });
+    engine.start();
+    let now = 0;
+    while (engine.getWords().length === 0 && now < 10_000) {
+      now += 16;
+      engine.tick(now);
+    }
+    expect(engine.getSnapshot().waveLeft).toEqual({ left: 3, size: 3 });
+    // Clear the first kana to fall: one fewer left, though none has landed.
+    const first = engine.getWords()[0].card.id.replace('kana-h-', '');
+    for (const ch of first) engine.handleKey(ch);
+    engine.handleKey('Enter');
+    expect(engine.getSnapshot().waveLeft).toEqual({ left: 2, size: 3 });
+    // The rest land: the count reaches none.
+    let lowest = 2;
+    while (engine.getSnapshot().status !== 'gameOver' && now < 60_000) {
+      now += 16;
+      engine.tick(now);
+      lowest = Math.min(lowest, engine.getSnapshot().waveLeft!.left);
+    }
+    expect(lowest).toBe(0);
   });
 });

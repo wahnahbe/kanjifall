@@ -256,6 +256,9 @@ export class GameEngine {
       score: this.score,
       lives: this.lives,
       ...(this.config.lives === 0 ? { noLives: true as const } : {}),
+      ...(this.config.lives === 0 && this.wavePlan !== null
+        ? { waveLeft: { left: this.waveQueue.length + this.words.length, size: this.wavePlan.cards.length } }
+        : {}),
       wave: this.wave,
       combo: this.combo,
       maxCombo: this.maxCombo,

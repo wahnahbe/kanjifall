@@ -133,6 +133,14 @@ export function Hud({ snapshot, waveLabelHidden = false, lastWon = null, perfect
             {/* Ink for the pip that came back: decoration, under the pip. */}
             {perfect && heartBack && <HeartBackTick key={perfectWave} pip={snapshot.lives - 1} />}
           </div>}
+          {/* With no hearts there are no pips: their place says how many of
+              the wave are still to come, so a placement wave shows how far
+              along it is. State, so it renders at every effects level. */}
+          {snapshot.noLives && snapshot.waveLeft !== undefined && (
+            <div className="hud-left" data-testid="wave-left">
+              <span className="hud-left-count">{snapshot.waveLeft.left}</span> of {snapshot.waveLeft.size} left
+            </div>
+          )}
         </div>
       </div>
       <div className="hud-band">
